@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x_gm_msgid, internal_date, excerpt, parsed FROM inbound_message WHERE id = $1 AND owner_id = pw_uid()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x_gm_msgid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "x_gm_msgid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "internal_date",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "internal_date"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "excerpt",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "excerpt"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "parsed",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "parsed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "0fccb241c362fd556c7a6b09aa7c4272bdc3b3506f3a960d4a060fc215fa6ffb"
+}

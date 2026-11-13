@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bank_pattern SET shared = coalesce($2, shared), disabled = coalesce($3, disabled), updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7a9e41a2c718aea3ed6b2aef065e7db9ad8aa9454a68b881e1c1251fe76c442f"
+}

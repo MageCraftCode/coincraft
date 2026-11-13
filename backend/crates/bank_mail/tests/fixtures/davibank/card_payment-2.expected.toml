@@ -1,0 +1,8 @@
+template = "davibank.card_payment"
+kind = "CardPayment"
+bank = "DAVIbank"
+hint = "card:3333"
+amount = "598.30"
+currency = "USD"
+occurred_at = "2023-12-14T00:33:15Z"
+merchant = "Pago de tarjeta de crédito"

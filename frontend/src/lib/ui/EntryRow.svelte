@@ -1,0 +1,40 @@
+<script lang="ts">
+	import { ArrowLeftRight, CircleAlert, Paperclip, Sparkles, Users } from '@lucide/svelte';
+	import type { Schemas } from '#lib/api.ts';
+	import { iconFor } from '#lib/categoryIcons.ts';
+	import { i18n, t } from '#lib/i18n.svelte.ts';
+	import { formatMoney, unsigned } from '#lib/money.ts';
+	import InstallmentChip from './InstallmentChip.svelte';
+
+	let { entry, category, transfer, attachment = false, onopen }: { entry: Schemas['EntryOut']; category?: Schemas['CategoryOut']; transfer?: string; attachment?: boolean; onopen: (e: Schemas['EntryOut']) => void } = $props();
+	const isTransfer = $derived(entry.kind === 'transfer');
+	const Icon = $derived(isTransfer ? ArrowLeftRight : iconFor(category?.icon));
+	const name = $derived(isTransfer ? (transfer ?? t('lists.transfer')) : entry.category ? (entry.category.original && entry.category.owner ? `${entry.category.original} · ${entry.category.owner}` : entry.category.name) : t('entries.no_category'));
+	const foreignCurrency = $derived(entry.currency !== entry.main_currency);
+	const foreign = $derived(foreignCurrency && entry.amount_main != null);
+	const time = $derived(entry.time_known ? entry.when.split(' ')[1] : '');
+</script>
+
+<button type="button" class="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface2 focus-visible:ring-2 focus-visible:ring-acc" onclick={() => onopen(entry)}>
+	<span class="grid size-10 shrink-0 place-items-center rounded-full text-white" style="background:{isTransfer ? '#64748b' : (category?.color ?? '#64748b')}"><Icon class="size-5" aria-hidden="true" /></span>
+	<span class="min-w-0 flex-1">
+		<span class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+			<span class="text-[15px] font-semibold">{name}</span>
+			<InstallmentChip {entry} />
+			{#each entry.tags as tag (tag.id)}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{tag.name}</span>{/each}
+			{#if attachment}<span class="inline-flex text-muted"><Paperclip class="size-4" aria-hidden="true" /><span class="sr-only">{t('lists.attachment')}</span></span>{/if}
+			{#if entry.shared}<span class="inline-flex text-muted"><Users class="size-4" aria-hidden="true" /><span class="sr-only">{t('entries.shared')}</span></span>{/if}
+		</span>
+		{#if entry.description}<span class="block truncate text-sm text-muted">{entry.description}</span>{/if}
+		{#if time}<span class="num block text-xs text-muted">{time}</span>{/if}
+		{#if entry.review_state !== 'none'}
+			<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-budf/15 px-2 py-0.5 text-xs font-medium text-bud">
+				{#if entry.review_state === 'guessed'}<Sparkles class="size-3.5" aria-hidden="true" />{t('lists.guessed')}{:else}<CircleAlert class="size-3.5" aria-hidden="true" />{t('lists.to_review')}{/if}
+			</span>
+		{/if}
+	</span>
+	<span class="shrink-0 text-right">
+		<span class="num block font-semibold {entry.amount.startsWith('-') ? 'text-exp' : 'text-inc'}">{formatMoney(unsigned(entry.amount), entry.currency, i18n.lang)}</span>
+		{#if foreign}<span class="num block text-xs text-muted">≈ {formatMoney(unsigned(entry.amount_main!), entry.main_currency, i18n.lang)}</span>{:else if foreignCurrency}<span class="block text-xs text-muted">{t('lists.no_rate')}</span>{/if}
+	</span>
+</button>

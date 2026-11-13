@@ -1,0 +1,5675 @@
+[
+  {
+    "id": "1",
+    "amount": -10711.96,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-31",
+    "desc": "entry 1 [#715ebf21]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "2",
+    "amount": -13151.97,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-31",
+    "desc": "entry 2 [#b5202af1]",
+    "account": "22",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "3",
+    "amount": -15.83,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022018259
+    },
+    "date": "2026-10-31",
+    "desc": "entry 3 [#2f16a9fc]",
+    "account": "23",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "4",
+    "amount": -4627.5,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-30",
+    "desc": "entry 4 [#629af5a6]",
+    "account": "24",
+    "category": "21",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "5",
+    "amount": -143.45,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021988322
+    },
+    "date": "2026-10-30",
+    "desc": "entry 5 [#01aad51d]",
+    "account": "19",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "6",
+    "amount": -40388.25,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-30",
+    "desc": "entry 6 [#c81b653c]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "7",
+    "amount": -1690.91,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-29",
+    "desc": "entry 7 [#a875e655]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "8",
+    "amount": -23506.6,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-29",
+    "desc": "entry 8 [#37c05442]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "9",
+    "amount": -5894.4,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-29",
+    "desc": "entry 9 [#b7987859]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "10",
+    "amount": -4192.5,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-29",
+    "desc": "entry 10 [#079cc96c]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "11",
+    "amount": -43099.61,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-29",
+    "desc": "entry 11 [#dfeb890e]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "12",
+    "amount": -196416.6,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-29",
+    "desc": "entry 12 [#c026c4a8]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "13",
+    "amount": -4866.9,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-29",
+    "desc": "entry 13 [#96bb17e6]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "14",
+    "amount": -5380.69,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-29",
+    "desc": "entry 14 [#a5c04ce1]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "15",
+    "amount": 204027.34,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-28",
+    "desc": "entry 15 [#49bc6db9]",
+    "account": "20",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "16",
+    "amount": -148649.12,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-28",
+    "desc": "entry 16 [#460f8462]",
+    "account": "5",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "17",
+    "amount": -4013.88,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-28",
+    "desc": "entry 17 [#8f89df62]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "18",
+    "amount": -16332.21,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-28",
+    "desc": "entry 18 [#208d779f]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "19",
+    "amount": 69.46,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022004254
+    },
+    "date": "2026-10-28",
+    "desc": "entry 19 [#d5051fb8]",
+    "account": "19",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "20",
+    "amount": -5861.31,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-28",
+    "desc": "entry 20 [#f2a8d3ae]",
+    "account": "18",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "21",
+    "amount": -2188.91,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-28",
+    "desc": "entry 21 [#df51a3ab]",
+    "account": "6",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "22",
+    "amount": -50.92,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022004254
+    },
+    "date": "2026-10-28",
+    "desc": "entry 22 [#0d879650]",
+    "account": "14",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "23",
+    "amount": -21.93,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022004254
+    },
+    "date": "2026-10-28",
+    "desc": "entry 23 [#98215e9e]",
+    "account": "23",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "24",
+    "amount": -1339.2,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022004254
+    },
+    "date": "2026-10-28",
+    "desc": "entry 24 [#231dda09]",
+    "account": "1",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "25",
+    "amount": -1103.55,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022004254
+    },
+    "date": "2026-10-28",
+    "desc": "entry 25 [#ed0f1afd]",
+    "account": "14",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "26",
+    "amount": 847588.44,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-28",
+    "desc": "entry 26 [#d8acf50d]",
+    "account": "5",
+    "category": "7",
+    "tags": [
+      "66",
+      "65"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "27",
+    "amount": -1335.08,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022004254
+    },
+    "date": "2026-10-28",
+    "desc": "entry 27 [#dfea90e7]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "28",
+    "amount": -12.88,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022004254
+    },
+    "date": "2026-10-28",
+    "desc": "entry 28 [#9e77efa9]",
+    "account": "19",
+    "category": "17",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "29",
+    "amount": -9.22,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022002669
+    },
+    "date": "2026-10-27",
+    "desc": "entry 29 [#c8f7167d]",
+    "account": "17",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "30",
+    "amount": -2.35,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022002669
+    },
+    "date": "2026-10-27",
+    "desc": "entry 30 [#697f2937]",
+    "account": "23",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "31",
+    "amount": -7.83,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022002669
+    },
+    "date": "2026-10-27",
+    "desc": "entry 31 [#d81d5f76]",
+    "account": "23",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "32",
+    "amount": -0.41,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021965381
+    },
+    "date": "2026-10-26",
+    "desc": "entry 32 [#5f0b2133]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "33",
+    "amount": -2908.95,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-26",
+    "desc": "entry 33 [#c7ba35a7]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "34",
+    "amount": -3608.48,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-26",
+    "desc": "entry 34 [#d15277d1]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "35",
+    "amount": -11586.25,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-26",
+    "desc": "entry 35 [#c6632aaa]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "36",
+    "amount": -22823.15,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-26",
+    "desc": "entry 36 [#f6829c69]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "37",
+    "amount": -34184.07,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-25",
+    "desc": "entry 37 [#cc8448f0]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "38",
+    "amount": -4466.95,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-25",
+    "desc": "entry 38 [#4adeceae]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "39",
+    "amount": -14.68,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021928945
+    },
+    "date": "2026-10-25",
+    "desc": "entry 39 [#9f13dd11]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "40",
+    "amount": -75741.49,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-23",
+    "desc": "entry 40 [#c92aa62c]",
+    "account": "22",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "41",
+    "amount": -96815.72,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-23",
+    "desc": "entry 41 [#aae63cd2]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "42",
+    "amount": -5886.96,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-23",
+    "desc": "entry 42 [#361f29e8]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "43",
+    "amount": -12,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021892543
+    },
+    "date": "2026-10-22",
+    "desc": "entry 43 [#7074baa5]",
+    "account": "19",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "44",
+    "amount": -19.79,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021952505
+    },
+    "date": "2026-10-21",
+    "desc": "entry 44 [#ffa4df18]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "45",
+    "amount": -7393.92,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-20",
+    "desc": "entry 45 [#82cffd0e]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "46",
+    "amount": -2144.68,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-17",
+    "desc": "entry 46 [#0cdae2b6]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "47",
+    "amount": -11542.17,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-17",
+    "desc": "entry 47 [#df6ea6f1]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "48",
+    "amount": -13536.9,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-17",
+    "desc": "entry 48 [#71688eca]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "49",
+    "amount": -42142.8,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-17",
+    "desc": "entry 49 [#99ad55f6]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "50",
+    "amount": -16666.8,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-17",
+    "desc": "entry 50 [#37b03b00]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "51",
+    "amount": -2762.55,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-17",
+    "desc": "entry 51 [#ca6f153c]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "52",
+    "amount": -4282.95,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-15",
+    "desc": "entry 52 [#8aca48ba]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "53",
+    "amount": -15.85,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021979834
+    },
+    "date": "2026-10-15",
+    "desc": "entry 53 [#1a39f88c]",
+    "account": "23",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "54",
+    "amount": 607625.54,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 54 [#c182eee9]",
+    "account": "20",
+    "category": "7",
+    "tags": [
+      "66",
+      "65"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "55",
+    "amount": -918526.73,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 55 [#8bf1e4f8]",
+    "account": "6",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "56",
+    "amount": -79834.35,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 56 [#42900d45]",
+    "account": "6",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "57",
+    "amount": -38953.93,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 57 [#a81857f2]",
+    "account": "18",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "58",
+    "amount": -138.51,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 58 [#7c4a8658]",
+    "account": "17",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "59",
+    "amount": -220.71,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 59 [#8f40ba0a]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "60",
+    "amount": 782497.52,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 60 [#2a986537]",
+    "account": "5",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "61",
+    "amount": -1199.87,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 61 [#1b35816f]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "62",
+    "amount": -1009.46,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 62 [#ce15a0fb]",
+    "account": "1",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "63",
+    "amount": -1332.8,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 63 [#39290a9e]",
+    "account": "14",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "64",
+    "amount": 188.98,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 64 [#68def4f9]",
+    "account": "19",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "65",
+    "amount": -3066.03,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 65 [#0361f9a7]",
+    "account": "1",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "66",
+    "amount": -193.11,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 66 [#fb567535]",
+    "account": "9",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "67",
+    "amount": -207.53,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 67 [#0c9ca690]",
+    "account": "1",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "68",
+    "amount": -254.36,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 68 [#d40c2a8c]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "69",
+    "amount": -30152.78,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 69 [#185fc1aa]",
+    "account": "20",
+    "category": "22",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "70",
+    "amount": 1087393.88,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 70 [#2b3d1881]",
+    "account": "6",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "71",
+    "amount": -842.04,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021946188
+    },
+    "date": "2026-10-14",
+    "desc": "entry 71 [#1a434109]",
+    "account": "1",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "72",
+    "amount": -4632.29,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 72 [#81017016]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "73",
+    "amount": -11756,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 73 [#f432c508]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "74",
+    "amount": -7453.16,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 74 [#d5db5a74]",
+    "account": "6",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "75",
+    "amount": 9086.39,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-14",
+    "desc": "entry 75 [#ba4325e6]",
+    "account": "16",
+    "category": "7",
+    "tags": [
+      "66",
+      "65"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "76",
+    "amount": -2501.73,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-13",
+    "desc": "entry 76 [#eb33c372]",
+    "account": "18",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "77",
+    "amount": -6596.04,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-13",
+    "desc": "entry 77 [#9d7858f3]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "78",
+    "amount": -5723.2,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-13",
+    "desc": "entry 78 [#61b55a56]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "79",
+    "amount": -2.19,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021971217
+    },
+    "date": "2026-10-13",
+    "desc": "entry 79 [#c79ed9b5]",
+    "account": "23",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "80",
+    "amount": -45.94,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021948068
+    },
+    "date": "2026-10-12",
+    "desc": "entry 80 [#34ca322f]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "81",
+    "amount": 37671.91,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-12",
+    "desc": "entry 81 [#4f016351]",
+    "account": "5",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "82",
+    "amount": 27579.93,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-12",
+    "desc": "entry 82 [#02b9ca46]",
+    "account": "6",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "83",
+    "amount": -3950.67,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-12",
+    "desc": "entry 83 [#1c6082fe]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "84",
+    "amount": -3.46,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021915337
+    },
+    "date": "2026-10-11",
+    "desc": "entry 84 [#407277b0]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "85",
+    "amount": -30331.05,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-11",
+    "desc": "entry 85 [#25e50315]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "86",
+    "amount": -23199.85,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-10",
+    "desc": "entry 86 [#6bce1d31]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "87",
+    "amount": -12308.1,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-10",
+    "desc": "entry 87 [#b7515f01]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "88",
+    "amount": -1102.92,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-10",
+    "desc": "entry 88 [#1485b70e]",
+    "account": "24",
+    "category": "18",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "89",
+    "amount": -14849.69,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-10",
+    "desc": "entry 89 [#c6e775cc]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "90",
+    "amount": -27865.6,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-10",
+    "desc": "entry 90 [#2282fd2d]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "91",
+    "amount": -53885,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-10",
+    "desc": "entry 91 [#9f8930cf]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "92",
+    "amount": -483.34,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021917982
+    },
+    "date": "2026-10-09",
+    "desc": "entry 92 [#54419d9c]",
+    "account": "23",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "93",
+    "amount": -17995.2,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-09",
+    "desc": "entry 93 [#a18bb318]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "94",
+    "amount": -919.62,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-09",
+    "desc": "entry 94 [#ea3fad10]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "95",
+    "amount": -6844.17,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-07",
+    "desc": "entry 95 [#c4e77198]",
+    "account": "20",
+    "category": "22",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "96",
+    "amount": -5451.94,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-07",
+    "desc": "entry 96 [#9ad03947]",
+    "account": "18",
+    "category": "22",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "97",
+    "amount": -55648.22,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-06",
+    "desc": "entry 97 [#da82e1b7]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "98",
+    "amount": -17.47,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021868956
+    },
+    "date": "2026-10-06",
+    "desc": "entry 98 [#589aa718]",
+    "account": "17",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "99",
+    "amount": -2715.9,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-06",
+    "desc": "entry 99 [#3cac0c03]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "100",
+    "amount": -5825.05,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-06",
+    "desc": "entry 100 [#d3c578d0]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "101",
+    "amount": -180.25,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021868956
+    },
+    "date": "2026-10-06",
+    "desc": "entry 101 [#4b990c4c]",
+    "account": "17",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "102",
+    "amount": -122185.2,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-05",
+    "desc": "entry 102 [#7202a747]",
+    "account": "6",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "103",
+    "amount": -2079,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-05",
+    "desc": "entry 103 [#4eb51da1]",
+    "account": "22",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "104",
+    "amount": -3.85,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021865866
+    },
+    "date": "2026-10-05",
+    "desc": "entry 104 [#2f39718d]",
+    "account": "23",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "105",
+    "amount": -8007.65,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-04",
+    "desc": "entry 105 [#88663813]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "106",
+    "amount": -16633.19,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-04",
+    "desc": "entry 106 [#513b367d]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "107",
+    "amount": -3362.14,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-03",
+    "desc": "entry 107 [#bcbf5a45]",
+    "account": "24",
+    "category": "18",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "108",
+    "amount": -20638.83,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-03",
+    "desc": "entry 108 [#474211c0]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "109",
+    "amount": -5576.8,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-03",
+    "desc": "entry 109 [#c15f7dfc]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "110",
+    "amount": -1055.55,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-02",
+    "desc": "entry 110 [#a12e6618]",
+    "account": "22",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "111",
+    "amount": -20741.92,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-02",
+    "desc": "entry 111 [#f6017bcc]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "112",
+    "amount": -17657.52,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-02",
+    "desc": "entry 112 [#31423486]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "113",
+    "amount": -1167.2,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-02",
+    "desc": "entry 113 [#fd6a81c1]",
+    "account": "22",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "114",
+    "amount": -4827.79,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-02",
+    "desc": "entry 114 [#37b8d454]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "115",
+    "amount": -2897.15,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-02",
+    "desc": "entry 115 [#00bcc4bc]",
+    "account": "22",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "116",
+    "amount": -3754.04,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-02",
+    "desc": "entry 116 [#f99e82ac]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "117",
+    "amount": -4.45,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021870357
+    },
+    "date": "2026-10-01",
+    "desc": "entry 117 [#02f48bb3]",
+    "account": "23",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "118",
+    "amount": -14667.02,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-10-01",
+    "desc": "entry 118 [#3ed69faa]",
+    "account": "20",
+    "category": "22",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "119",
+    "amount": -15174.9,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-30",
+    "desc": "entry 119 [#7f2883ae]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "120",
+    "amount": -7344.74,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-30",
+    "desc": "entry 120 [#4dd2c5d8]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "121",
+    "amount": -8845.98,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-30",
+    "desc": "entry 121 [#67fb1224]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "122",
+    "amount": -61.41,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021882562
+    },
+    "date": "2026-09-30",
+    "desc": "entry 122 [#9acb05da]",
+    "account": "19",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "123",
+    "amount": -2854.72,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-30",
+    "desc": "entry 123 [#313ad47b]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "124",
+    "amount": -4826,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-30",
+    "desc": "entry 124 [#33c38f45]",
+    "account": "24",
+    "category": "21",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "125",
+    "amount": -4221.36,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-30",
+    "desc": "entry 125 [#c948d5dc]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "126",
+    "amount": -1843.28,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022016436
+    },
+    "date": "2026-09-28",
+    "desc": "entry 126 [#cd3b2510]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "127",
+    "amount": 575665.52,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-28",
+    "desc": "entry 127 [#b609b1b9]",
+    "account": "5",
+    "category": "7",
+    "tags": [
+      "66",
+      "65"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "128",
+    "amount": 7580.17,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-28",
+    "desc": "entry 128 [#2f080dc9]",
+    "account": "6",
+    "category": "7",
+    "tags": [
+      "66",
+      "65"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "129",
+    "amount": -1948.5,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022016436
+    },
+    "date": "2026-09-28",
+    "desc": "entry 129 [#cf69d693]",
+    "account": "14",
+    "category": "14",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "130",
+    "amount": -755.7,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022016436
+    },
+    "date": "2026-09-28",
+    "desc": "entry 130 [#1f637d2d]",
+    "account": "1",
+    "category": "14",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "131",
+    "amount": -14.24,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022016436
+    },
+    "date": "2026-09-28",
+    "desc": "entry 131 [#62af5ba9]",
+    "account": "19",
+    "category": "17",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "132",
+    "amount": -8233.17,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-28",
+    "desc": "entry 132 [#8670fed4]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "133",
+    "amount": -627.15,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022016436
+    },
+    "date": "2026-09-28",
+    "desc": "entry 133 [#f108a2f2]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "134",
+    "amount": 144412.66,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-28",
+    "desc": "entry 134 [#a3ed23bc]",
+    "account": "5",
+    "category": "7",
+    "tags": [
+      "66",
+      "65"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "135",
+    "amount": 274472.11,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-28",
+    "desc": "entry 135 [#407649ba]",
+    "account": "6",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "136",
+    "amount": -7.21,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021986681
+    },
+    "date": "2026-09-27",
+    "desc": "entry 136 [#bc28a6b3]",
+    "account": "23",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "137",
+    "amount": -4.75,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021986681
+    },
+    "date": "2026-09-27",
+    "desc": "entry 137 [#3145cbba]",
+    "account": "23",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "138",
+    "amount": -4.87,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021986681
+    },
+    "date": "2026-09-27",
+    "desc": "entry 138 [#0eecaa29]",
+    "account": "17",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "139",
+    "amount": -63886.76,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-26",
+    "desc": "entry 139 [#0cd02eb8]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "140",
+    "amount": -2224.5,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-25",
+    "desc": "entry 140 [#0e954bf4]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "141",
+    "amount": -15675.12,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-25",
+    "desc": "entry 141 [#d9e4a058]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "142",
+    "amount": -28160.61,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-25",
+    "desc": "entry 142 [#216e8149]",
+    "account": "20",
+    "category": "19",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "143",
+    "amount": -32270.11,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-23",
+    "desc": "entry 143 [#6b0791d6]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "144",
+    "amount": -9907.48,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-23",
+    "desc": "entry 144 [#3074c8cc]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "145",
+    "amount": -13.35,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022405219
+    },
+    "date": "2026-09-22",
+    "desc": "entry 145 [#69b8150d]",
+    "account": "19",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "146",
+    "amount": -6.86,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022405219
+    },
+    "date": "2026-09-22",
+    "desc": "entry 146 [#87b77701]",
+    "account": "19",
+    "category": "17",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "147",
+    "amount": -7.33,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022405219
+    },
+    "date": "2026-09-22",
+    "desc": "entry 147 [#9f30bf26]",
+    "account": "19",
+    "category": "17",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "148",
+    "amount": -9599.77,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-22",
+    "desc": "entry 148 [#97d9be59]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "149",
+    "amount": -10.2,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022405219
+    },
+    "date": "2026-09-22",
+    "desc": "entry 149 [#2e3353a9]",
+    "account": "19",
+    "category": "17",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "150",
+    "amount": -8949.88,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-20",
+    "desc": "entry 150 [#d2235c4b]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "151",
+    "amount": -9.85,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022381651
+    },
+    "date": "2026-09-20",
+    "desc": "entry 151 [#6f1c57e7]",
+    "account": "23",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "152",
+    "amount": -9.68,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022381651
+    },
+    "date": "2026-09-20",
+    "desc": "entry 152 [#49920aca]",
+    "account": "23",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "153",
+    "amount": -27946.31,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-20",
+    "desc": "entry 153 [#d6b435fe]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "154",
+    "amount": -1474.69,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-20",
+    "desc": "entry 154 [#577af05f]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "155",
+    "amount": -4124.05,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-20",
+    "desc": "entry 155 [#10fd7573]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "156",
+    "amount": -6858.84,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-19",
+    "desc": "entry 156 [#1519a7c4]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "157",
+    "amount": -10196.22,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-19",
+    "desc": "entry 157 [#90bbfcaf]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "158",
+    "amount": -4034.52,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-19",
+    "desc": "entry 158 [#4a01d979]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "159",
+    "amount": -94890,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-18",
+    "desc": "entry 159 [#039ce794]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "160",
+    "amount": -7637.46,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-18",
+    "desc": "entry 160 [#5b5c8f6a]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "161",
+    "amount": -42371.15,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-18",
+    "desc": "entry 161 [#a5353b81]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "162",
+    "amount": -46457.57,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-18",
+    "desc": "entry 162 [#4390d450]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "163",
+    "amount": -6326.38,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-18",
+    "desc": "entry 163 [#6ae11596]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "164",
+    "amount": -79466.4,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-18",
+    "desc": "entry 164 [#7b533c1f]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "165",
+    "amount": -19.54,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022347608
+    },
+    "date": "2026-09-17",
+    "desc": "entry 165 [#c3a004e7]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "166",
+    "amount": -5180.12,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-17",
+    "desc": "entry 166 [#cc624039]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "167",
+    "amount": -15577.92,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-16",
+    "desc": "entry 167 [#abb89e8d]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "168",
+    "amount": -90.69,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022349457
+    },
+    "date": "2026-09-16",
+    "desc": "entry 168 [#21c5aac7]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "169",
+    "amount": -48.53,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022349457
+    },
+    "date": "2026-09-16",
+    "desc": "entry 169 [#d40e561c]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "170",
+    "amount": -21487.09,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-15",
+    "desc": "entry 170 [#8842afc5]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "171",
+    "amount": -5.39,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022357346
+    },
+    "date": "2026-09-15",
+    "desc": "entry 171 [#873bba9d]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "172",
+    "amount": -3950.76,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-15",
+    "desc": "entry 172 [#942dd453]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "173",
+    "amount": -82486.8,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-15",
+    "desc": "entry 173 [#3a18d4fa]",
+    "account": "20",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "174",
+    "amount": -16457.36,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-15",
+    "desc": "entry 174 [#6be700bf]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "175",
+    "amount": -25.14,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022357346
+    },
+    "date": "2026-09-15",
+    "desc": "entry 175 [#7af10058]",
+    "account": "23",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "176",
+    "amount": -26940.04,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-14",
+    "desc": "entry 176 [#cadc297e]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "177",
+    "amount": -9456,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-14",
+    "desc": "entry 177 [#e407663d]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "178",
+    "amount": -31853.24,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-14",
+    "desc": "entry 178 [#73f79309]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "179",
+    "amount": -8665.08,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-14",
+    "desc": "entry 179 [#44e09106]",
+    "account": "20",
+    "category": "22",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "180",
+    "amount": -4298.35,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 180 [#17a255d3]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "181",
+    "amount": 268.62,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 181 [#2f3f786c]",
+    "account": "6",
+    "category": "7",
+    "tags": [
+      "66",
+      "65"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "182",
+    "amount": -3886.4,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 182 [#8a7c5599]",
+    "account": "20",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "183",
+    "amount": 467.17,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.002222998
+    },
+    "date": "2026-09-13",
+    "desc": "entry 183 [#52eb0b6f]",
+    "account": "19",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "184",
+    "amount": 361225.91,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 184 [#584f65a4]",
+    "account": "20",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "185",
+    "amount": -99267.71,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 185 [#4f5962d1]",
+    "account": "18",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "186",
+    "amount": -2427.52,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 186 [#0512ffec]",
+    "account": "18",
+    "category": "2",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "187",
+    "amount": -59025.84,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 187 [#77bd8a07]",
+    "account": "5",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "188",
+    "amount": -186.58,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.002222998
+    },
+    "date": "2026-09-13",
+    "desc": "entry 188 [#a6ef71b1]",
+    "account": "17",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "189",
+    "amount": -200.81,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.002222998
+    },
+    "date": "2026-09-13",
+    "desc": "entry 189 [#7b0dbceb]",
+    "account": "14",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "190",
+    "amount": -1142.1,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.002222998
+    },
+    "date": "2026-09-13",
+    "desc": "entry 190 [#3f940aa8]",
+    "account": "14",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "191",
+    "amount": -2151.15,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.002222998
+    },
+    "date": "2026-09-13",
+    "desc": "entry 191 [#4914a17c]",
+    "account": "1",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "192",
+    "amount": -878636.12,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 192 [#1b0935ca]",
+    "account": "5",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "193",
+    "amount": -3226.71,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.002222998
+    },
+    "date": "2026-09-13",
+    "desc": "entry 193 [#44c4c8c1]",
+    "account": "1",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "194",
+    "amount": 554632.33,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 194 [#c81719d1]",
+    "account": "5",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "195",
+    "amount": -1158.04,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.002222998
+    },
+    "date": "2026-09-13",
+    "desc": "entry 195 [#b0bf88f5]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "196",
+    "amount": -353.1,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.002222998
+    },
+    "date": "2026-09-13",
+    "desc": "entry 196 [#6f1ef7aa]",
+    "account": "1",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "197",
+    "amount": 6489.95,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 197 [#5770c60a]",
+    "account": "16",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "198",
+    "amount": -7848.06,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-13",
+    "desc": "entry 198 [#cb25b995]",
+    "account": "5",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "199",
+    "amount": -6931.16,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-12",
+    "desc": "entry 199 [#df695c45]",
+    "account": "20",
+    "category": "19",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "200",
+    "amount": -2544.64,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-12",
+    "desc": "entry 200 [#6d88f145]",
+    "account": "20",
+    "category": "19",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "201",
+    "amount": -35777.48,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-12",
+    "desc": "entry 201 [#a0cec102]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "202",
+    "amount": -6082.91,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-12",
+    "desc": "entry 202 [#d0e851e9]",
+    "account": "20",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "203",
+    "amount": -3.73,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022011093
+    },
+    "date": "2026-09-11",
+    "desc": "entry 203 [#cbc155f4]",
+    "account": "19",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "204",
+    "amount": -9054.5,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-10",
+    "desc": "entry 204 [#6c9800b8]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "205",
+    "amount": -8398.97,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-10",
+    "desc": "entry 205 [#423b645f]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "206",
+    "amount": -6179.55,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-10",
+    "desc": "entry 206 [#eaae7c59]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "207",
+    "amount": -19402.74,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-10",
+    "desc": "entry 207 [#89359b1e]",
+    "account": "24",
+    "category": "21",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "208",
+    "amount": -2682.68,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-10",
+    "desc": "entry 208 [#ed990c00]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "209",
+    "amount": -33.1,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022012013
+    },
+    "date": "2026-09-09",
+    "desc": "entry 209 [#30493edd]",
+    "account": "17",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "210",
+    "amount": -27790.93,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-08",
+    "desc": "entry 210 [#8873eb1f]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "211",
+    "amount": -11196.56,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-08",
+    "desc": "entry 211 [#f4a2f587]",
+    "account": "18",
+    "category": "22",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "212",
+    "amount": -19.17,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022035212
+    },
+    "date": "2026-09-08",
+    "desc": "entry 212 [#1f47358a]",
+    "account": "23",
+    "category": "22",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "213",
+    "amount": -8152.3,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-07",
+    "desc": "entry 213 [#d8530543]",
+    "account": "20",
+    "category": "22",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "214",
+    "amount": -27.6,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022040835
+    },
+    "date": "2026-09-07",
+    "desc": "entry 214 [#82047fdc]",
+    "account": "8",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "215",
+    "amount": 16548.13,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-07",
+    "desc": "entry 215 [#3cc2b003]",
+    "account": "5",
+    "category": "7",
+    "tags": [
+      "65",
+      "66"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "216",
+    "amount": -8496.33,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-07",
+    "desc": "entry 216 [#220c64ad]",
+    "account": "18",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "217",
+    "amount": -15994.36,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-07",
+    "desc": "entry 217 [#74dd41ad]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "218",
+    "amount": -58530.78,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-07",
+    "desc": "entry 218 [#dc071544]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "219",
+    "amount": -8.48,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022047991
+    },
+    "date": "2026-09-06",
+    "desc": "entry 219 [#96c0d72c]",
+    "account": "17",
+    "category": "12",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "220",
+    "amount": -14362.18,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-06",
+    "desc": "entry 220 [#859429de]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "221",
+    "amount": -157.91,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022047991
+    },
+    "date": "2026-09-06",
+    "desc": "entry 221 [#2fb9e9a0]",
+    "account": "17",
+    "category": "1",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "222",
+    "amount": -6645.64,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-06",
+    "desc": "entry 222 [#0f5d7dde]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "223",
+    "amount": -9642.57,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-06",
+    "desc": "entry 223 [#f6a98a22]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "224",
+    "amount": -7940.88,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-05",
+    "desc": "entry 224 [#052614f9]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "225",
+    "amount": -21773.85,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-05",
+    "desc": "entry 225 [#6f06d65c]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "226",
+    "amount": -1095.9,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-05",
+    "desc": "entry 226 [#9b7adf23]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "227",
+    "amount": -60590.66,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-04",
+    "desc": "entry 227 [#98b825b0]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "228",
+    "amount": -3843.75,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-04",
+    "desc": "entry 228 [#eb4e9032]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "229",
+    "amount": -12307.49,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-04",
+    "desc": "entry 229 [#5d1704ba]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "230",
+    "amount": -25011.6,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-04",
+    "desc": "entry 230 [#4286a923]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "231",
+    "amount": -6962.25,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-04",
+    "desc": "entry 231 [#f0266f6c]",
+    "account": "24",
+    "category": "12",
+    "tags": [
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "232",
+    "amount": -28.78,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022080633
+    },
+    "date": "2026-09-03",
+    "desc": "entry 232 [#afcdc624]",
+    "account": "14",
+    "category": "24",
+    "tags": [
+      "2",
+      "64",
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "233",
+    "amount": -10761.66,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-02",
+    "desc": "entry 233 [#38ce6c26]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "234",
+    "amount": -3621.12,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-02",
+    "desc": "entry 234 [#0095221f]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "235",
+    "amount": -8528.56,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-02",
+    "desc": "entry 235 [#12bb25b4]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "1",
+      "63",
+      "64"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "236",
+    "amount": -49.56,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022046201
+    },
+    "date": "2026-09-02",
+    "desc": "entry 236 [#b5d715eb]",
+    "account": "14",
+    "category": "24",
+    "tags": [
+      "64",
+      "63",
+      "5"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "237",
+    "amount": -9.8,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 237 [#03d0fe62]",
+    "account": "14",
+    "category": "21",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "238",
+    "amount": 36.17,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 238",
+    "account": "19",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "239",
+    "amount": 42557.53,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 239",
+    "account": "20",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "240",
+    "amount": -680.51,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 240",
+    "account": "9",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "241",
+    "amount": 625.32,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 241",
+    "account": "9",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "242",
+    "amount": -2976.54,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 242",
+    "account": "18",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "243",
+    "amount": 771.43,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 243",
+    "account": "2",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "244",
+    "amount": 1739.12,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 244",
+    "account": "1",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "245",
+    "amount": 2138.03,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 245",
+    "account": "10",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "246",
+    "amount": 591.2,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 246",
+    "account": "9",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "247",
+    "amount": 124.21,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 247",
+    "account": "14",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "248",
+    "amount": -675.04,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 248",
+    "account": "19",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "249",
+    "amount": -414565.45,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 249",
+    "account": "20",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "250",
+    "amount": -3961.79,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 250",
+    "account": "16",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "251",
+    "amount": -9.04,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 251",
+    "account": "17",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "252",
+    "amount": 107.56,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 252",
+    "account": "5",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "253",
+    "amount": 353.46,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 253",
+    "account": "12",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "254",
+    "amount": -24.58,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 254",
+    "account": "23",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "255",
+    "amount": -62113.57,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 255",
+    "account": "24",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "256",
+    "amount": 231.25,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 256",
+    "account": "6",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "257",
+    "amount": 563.37,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 257",
+    "account": "7",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "258",
+    "amount": 661.32,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 258",
+    "account": "8",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "259",
+    "amount": 43.59,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 259",
+    "account": "11",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "260",
+    "amount": 224.67,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 260",
+    "account": "14",
+    "category": "reconciliation",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "261",
+    "amount": -8762.56,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 261 [#f0d07266]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "262",
+    "amount": 4.41,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 262 [#dc4ff653]",
+    "account": "17",
+    "category": "7",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "263",
+    "amount": -350.05,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022043628
+    },
+    "date": "2026-09-01",
+    "desc": "entry 263",
+    "account": "7",
+    "category": "17",
+    "tags": [
+      "67",
+      "55"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "264",
+    "amount": -13756.85,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-09-01",
+    "desc": "entry 264 [#e8cfe45e]",
+    "account": "20",
+    "category": "22",
+    "tags": [
+      "63",
+      "19"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "265",
+    "amount": -4553.08,
+    "currency": {
+      "code": "CRC",
+      "rate": 1.0,
+      "main_rate": 1.0
+    },
+    "date": "2026-08-31",
+    "desc": "entry 265 [#cd4f8813]",
+    "account": "24",
+    "category": "24",
+    "tags": [
+      "63"
+    ],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "266",
+    "amount": -17.34,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022038247
+    },
+    "date": "2026-08-29",
+    "desc": "entry 266",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "267",
+    "amount": -1796.85,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022038247
+    },
+    "date": "2026-08-29",
+    "desc": "entry 267",
+    "account": "14",
+    "category": "14",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "268",
+    "amount": -125.1,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 268",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "269",
+    "amount": -1050.77,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 269",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "270",
+    "amount": 14.14,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 270",
+    "account": "14",
+    "category": "3",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "271",
+    "amount": 57.25,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 271",
+    "account": "14",
+    "category": "4",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "272",
+    "amount": 3043.22,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 272",
+    "account": "14",
+    "category": "11",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "273",
+    "amount": -78.3,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 273",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "274",
+    "amount": -29.4,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 274",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "275",
+    "amount": -52.98,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 275",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "276",
+    "amount": -41.12,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022032634
+    },
+    "date": "2026-08-28",
+    "desc": "entry 276",
+    "account": "14",
+    "category": "13",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "277",
+    "amount": -33.23,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022071414
+    },
+    "date": "2026-08-24",
+    "desc": "entry 277",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "278",
+    "amount": -7.85,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 278",
+    "account": "14",
+    "category": "13",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "279",
+    "amount": -1422.96,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 279",
+    "account": "14",
+    "category": "14",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "280",
+    "amount": -208.51,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 280",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "281",
+    "amount": -138.86,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 281",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "282",
+    "amount": -67.66,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 282",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "283",
+    "amount": -518.4,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 283",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "284",
+    "amount": -76.1,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 284",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "285",
+    "amount": -744.58,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 285",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "286",
+    "amount": -45.28,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022237065
+    },
+    "date": "2026-08-14",
+    "desc": "entry 286",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "287",
+    "amount": -19.31,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022252202
+    },
+    "date": "2026-08-13",
+    "desc": "entry 287",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "288",
+    "amount": 4357.27,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022252202
+    },
+    "date": "2026-08-13",
+    "desc": "entry 288",
+    "account": "14",
+    "category": "11",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "289",
+    "amount": -35.53,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022252202
+    },
+    "date": "2026-08-13",
+    "desc": "entry 289",
+    "account": "14",
+    "category": "13",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "290",
+    "amount": -12.21,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022063936
+    },
+    "date": "2026-08-08",
+    "desc": "entry 290",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "291",
+    "amount": -4.2,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022063936
+    },
+    "date": "2026-08-08",
+    "desc": "entry 291",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "292",
+    "amount": -9.69,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022063936
+    },
+    "date": "2026-08-08",
+    "desc": "entry 292",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "293",
+    "amount": -86.13,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022000286
+    },
+    "date": "2026-08-07",
+    "desc": "entry 293",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "294",
+    "amount": -19.45,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022063446
+    },
+    "date": "2026-08-05",
+    "desc": "entry 294",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "295",
+    "amount": -65.94,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022063446
+    },
+    "date": "2026-08-05",
+    "desc": "entry 295",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "296",
+    "amount": -1.5,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022063446
+    },
+    "date": "2026-08-05",
+    "desc": "entry 296",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "297",
+    "amount": -4.15,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0022060721
+    },
+    "date": "2026-08-04",
+    "desc": "entry 297 [#a9a06fcc]",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  },
+  {
+    "id": "298",
+    "amount": -143.71,
+    "currency": {
+      "code": "USD",
+      "rate": 1.0,
+      "main_rate": 0.0021987959
+    },
+    "date": "2026-08-03",
+    "desc": "entry 298",
+    "account": "14",
+    "category": "12",
+    "tags": [],
+    "transaction": null,
+    "location": null,
+    "repeat": null
+  }
+]

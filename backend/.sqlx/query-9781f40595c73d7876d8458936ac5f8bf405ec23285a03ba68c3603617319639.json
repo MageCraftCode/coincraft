@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE delivery SET state = 'failed', last_error_code = 'channel_off'\n         WHERE state = 'pending' AND NOT EXISTS (\n             SELECT 1 FROM notification_channel c\n             WHERE c.kind = delivery.channel AND c.enabled AND c.status = 'ok')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9781f40595c73d7876d8458936ac5f8bf405ec23285a03ba68c3603617319639"
+}

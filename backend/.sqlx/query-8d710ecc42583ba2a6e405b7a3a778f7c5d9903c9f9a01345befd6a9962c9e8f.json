@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, x_gm_msgid, booked_at, flag, related, parsed FROM inbound_message\n         WHERE id = $1 AND owner_id = pw_uid()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "x_gm_msgid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "x_gm_msgid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "booked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "booked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "flag",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "flag"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "related",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "related"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "parsed",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "parsed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "8d710ecc42583ba2a6e405b7a3a778f7c5d9903c9f9a01345befd6a9962c9e8f"
+}

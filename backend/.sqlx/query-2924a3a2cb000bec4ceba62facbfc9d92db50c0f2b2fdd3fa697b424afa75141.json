@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.owner_id = pw_uid() AS \"own!\" FROM recurrence_rule r JOIN account a ON a.id = r.account_id\n           WHERE r.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "own!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2924a3a2cb000bec4ceba62facbfc9d92db50c0f2b2fdd3fa697b424afa75141"
+}

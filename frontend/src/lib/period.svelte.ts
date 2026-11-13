@@ -1,0 +1,169 @@
+import { localInputNow } from './date';
+import { me } from './me.svelte';
+import * as math from './periodMath';
+import type { Lang } from './i18n.svelte';
+
+const KEY = 'pw.period';
+type Stored = { month: string | null; from: string | null; to: string | null; excluded: string[] };
+
+export const MAX_DAYS = 400; // the API's limit for a range
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const validDate = (v: unknown): v is string => typeof v === 'string' && DATE.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+const spanDays = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5;
+
+/** Why a range (end inclusive) cannot be requested, or null. */
+export function rangeError(from: string, until: string): 'order' | 'long' | null {
+	if (from > until) return 'order';
+	return spanDays(from, until) + 1 > MAX_DAYS ? 'long' : null;
+}
+
+/** Storage can be blocked or full: the period then just lives in memory. */
+function store(value: string): void {
+	try {
+		localStorage.setItem(KEY, value);
+	} catch {
+		// ignored on purpose
+	}
+}
+
+// Stored values are untrusted (old versions, hand edits): drop whatever part is invalid so a bad value cannot wedge every page.
+function read(): Stored {
+	let raw: string | null = null;
+	try {
+		raw = localStorage.getItem(KEY);
+	} catch {
+		// blocked storage: keep the period in memory only
+	}
+	let s: Record<string, unknown> = {};
+	try {
+		const parsed = JSON.parse(raw ?? 'null');
+		if (parsed && typeof parsed === 'object') s = parsed;
+	} catch {
+		// unreadable storage: start from the default month
+	}
+	const month = typeof s.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(s.month) ? s.month : null;
+	const range = !month && validDate(s.from) && validDate(s.to) && s.from < s.to && spanDays(s.from, s.to) <= MAX_DAYS;
+	const out: Stored = {
+		month,
+		from: range ? (s.from as string) : null,
+		to: range ? (s.to as string) : null,
+		excluded: Array.isArray(s.excluded) ? s.excluded.filter((x): x is string => typeof x === 'string' && UUID.test(x)) : []
+	};
+	if (raw !== null && raw !== JSON.stringify(out)) store(JSON.stringify(out));
+	return out;
+}
+
+/** The viewed range and the accounts left out of it; no amounts are stored. */
+export const period: Stored = $state(read());
+const save = () => store(JSON.stringify(period));
+const day = (iso: string, delta = 0) => new Date(Date.parse(`${iso}T00:00:00Z`) + delta * 864e5);
+
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+// Financial months: a period starts on `startDay` (1..=28) and is named `YYYY-MM` after the month it starts in (see periodMath.ts).
+export const periodStart = (label: string, startDay = me.monthStartDay) => math.periodStart(label, startDay);
+export const labelOf = (date: string, startDay = me.monthStartDay) => math.labelOf(date, startDay);
+export const periodBounds = (label: string, startDay = me.monthStartDay) => math.periodBounds(label, startDay);
+
+/** The period holding today in the user's timezone. */
+export function currentLabel(timezone = me.timezone, startDay = me.monthStartDay): string {
+	return labelOf(localInputNow(timezone).slice(0, 10), startDay);
+}
+
+/** Local dates `from` to `until` (exclusive), for charts that wrap a month end. */
+export function datesBetween(from: string, until: string): string[] {
+	const out: string[] = [];
+	for (let d = day(from); isoDay(d) < until && out.length <= MAX_DAYS; d = new Date(d.getTime() + 864e5)) out.push(isoDay(d));
+	return out;
+}
+
+/** First visit: the period holding today in the user's timezone. */
+export function initPeriod(timezone: string, startDay = me.monthStartDay): void {
+	if (period.month || period.from) return;
+	period.month = currentLabel(timezone, startDay);
+	save();
+}
+
+export function shiftMonth(n: number): void {
+	if (!period.month) return;
+	const [y, m] = period.month.split('-').map(Number);
+	period.month = new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+	save();
+}
+
+export function setMonth(month: string): void {
+	Object.assign(period, { month, from: null, to: null });
+	save();
+}
+
+/** YYYY-MM-DD, `to` exclusive. */
+export function setRange(from: string, to: string): void {
+	Object.assign(period, { month: null, from, to });
+	save();
+}
+
+export function setExcluded(ids: string[]): void {
+	period.excluded = ids;
+	save();
+}
+
+/** Forget excluded ids that are no longer listed (archived or unshared accounts). */
+export function pruneExcluded(listed: string[]): void {
+	const kept = period.excluded.filter((id) => listed.includes(id));
+	if (kept.length !== period.excluded.length) setExcluded(kept);
+}
+
+export function toggleAccount(id: string): void {
+	period.excluded = period.excluded.includes(id) ? period.excluded.filter((x) => x !== id) : [...period.excluded, id];
+	save();
+}
+
+/** Bounds of the viewed range as local dates, `to` exclusive. */
+export function bounds(): { from: string; to: string } {
+	if (period.month) return periodBounds(period.month);
+	return { from: period.from!, to: period.to! };
+}
+
+export function rangeQuery(): { month?: string; from?: string; to?: string; exclude?: string } {
+	const q = period.month ? { month: period.month } : { from: period.from!, to: period.to! };
+	return period.excluded.length ? { ...q, exclude: period.excluded.join(',') } : q;
+}
+
+const locale = (lang: Lang) => (lang === 'es' ? 'es-CR' : 'en-US');
+function dayMonth(d: Date, lang: Lang): string {
+	const p = Object.fromEntries(new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', day: '2-digit', month: 'short' }).formatToParts(d).map((x) => [x.type, x.value]));
+	return `${p.day} ${p.month}`;
+}
+
+/** "15 nov – 14 dic" for backend dates, `to` exclusive (the end shown inclusive). */
+export function spanText(from: string, to: string, lang: Lang): string {
+	return `${dayMonth(day(from), lang)} – ${dayMonth(day(to, -1), lang)}`;
+}
+
+/** The viewed range as "15 nov – 14 dic". */
+export function rangeText(lang: Lang): string {
+	const { from, to } = bounds();
+	return spanText(from, to, lang);
+}
+
+/** "Octubre 2026" for a month, else the range text. */
+export function rangeLabel(lang: Lang): string {
+	if (!period.month) return rangeText(lang);
+	const p = Object.fromEntries(new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', month: 'long', year: 'numeric' }).formatToParts(day(`${period.month}-01`)).map((x) => [x.type, x.value]));
+	return `${p.month[0].toUpperCase()}${p.month.slice(1)} ${p.year}`;
+}
+
+/** Short name of the month `delta` away from the viewed one ("sep"). */
+export function neighbourMonth(delta: number, lang: Lang): string {
+	const [y, m] = period.month!.split('-').map(Number);
+	return new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', month: 'short' }).format(new Date(Date.UTC(y, m - 1 + delta, 1)));
+}
+
+/** "01/10/26 – 31/10/26" (the end shown inclusive). */
+export function rangeNumeric(): string {
+	const { from, to } = bounds();
+	const f = (d: Date) => `${d.toISOString().slice(8, 10)}/${d.toISOString().slice(5, 7)}/${d.toISOString().slice(2, 4)}`;
+	return `${f(day(from))} – ${f(day(to, -1))}`;
+}

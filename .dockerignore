@@ -1,0 +1,26 @@
+# Build context is the repo root; keep secrets, personal data and build output out of it.
+.git
+**/.env*
+**/.secrets
+**/secrets
+.data
+*_export
+.superpowers
+**/target
+**/node_modules
+**/fixtures-raw
+**/*.har
+**/*storageState*.json
+frontend/build
+frontend/.svelte-kit
+frontend/test-results
+frontend/playwright-report
+deploy/secrets
+.idea
+.claude
+**/CLAUDE.md
+**/AGENTS.md
+docs/superpowers
+docs/ux
+docs/PLAN.md
+LESSONS.md

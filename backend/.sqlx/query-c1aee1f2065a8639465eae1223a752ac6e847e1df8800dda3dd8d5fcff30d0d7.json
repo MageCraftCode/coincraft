@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, related, wait_reason FROM inbound_message\n         WHERE owner_id = pw_uid() AND booked_at IS NULL\n           AND (id = $1 OR (flag = 'posible_duplicado' AND x_gm_msgid = ANY($2)))\n         ORDER BY x_gm_msgid FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "related",
+        "type_info": "Int8Array",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "related"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "wait_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "wait_reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c1aee1f2065a8639465eae1223a752ac6e847e1df8800dda3dd8d5fcff30d0d7"
+}

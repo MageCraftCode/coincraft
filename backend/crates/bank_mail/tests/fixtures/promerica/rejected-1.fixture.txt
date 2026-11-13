@@ -1,0 +1,23 @@
+Delivered-To: titular@example.com
+MIME-Version: 1.0
+To: titular@example.com
+From: notificaciones@promerica.fi.cr
+Subject: Notificacion Rechazo DTR
+Content-Type: multipart/alternative; boundary="a1b2c3d4e3f2g1"
+Message-Id: <9c1b6803d4365ca8@example.com>
+Date: Mon, 04 Mar 2024 09:12:05 -0600 (CST)
+
+
+--a1b2c3d4e3f2g1
+content-type: text/html;
+
+<p style="font-family: Tahoma">
+Estimado cliente:
+
+Le informamos que su solicitud de debito de fondos, para acreditar la cuenta  5000000000001234 por medio del SINPE ha sido rechazado.
+
+Si desea ampliar informacion al respecto comunicarse a Servicio al Cliente al 8165-1009.
+</P>
+
+--a1b2c3d4e3f2g1--
+

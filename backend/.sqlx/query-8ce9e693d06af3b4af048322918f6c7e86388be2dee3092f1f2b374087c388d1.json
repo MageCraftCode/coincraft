@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT template AS \"template!\", count(*) AS \"n!\" FROM inbound_message\n           WHERE owner_id = pw_uid() AND outcome = 'error' AND reason = 'format_changed'\n             AND dismissed_at IS NULL AND template IS NOT NULL GROUP BY template",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "template!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "template"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "8ce9e693d06af3b4af048322918f6c7e86388be2dee3092f1f2b374087c388d1"
+}

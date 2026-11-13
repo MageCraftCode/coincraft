@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_run_at, last_ok_at, last_error, paused FROM job WHERE kind = 'fx'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_run_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "last_run_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "last_ok_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "last_ok_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "paused",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "paused"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "9107dbd504b49a83d2b32e121e37e68c1c9721ca3c1eac6182e747b192db4a96"
+}

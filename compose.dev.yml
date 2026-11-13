@@ -1,0 +1,20 @@
+# Dev-only database. Production stack lives in deploy/ (M7).
+name: coincraft-dev
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: coincraft
+      POSTGRES_PASSWORD: ${PG_DEV_PASSWORD:?run `just setup` first}
+      POSTGRES_DB: coincraft
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coincraft"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  pgdata:

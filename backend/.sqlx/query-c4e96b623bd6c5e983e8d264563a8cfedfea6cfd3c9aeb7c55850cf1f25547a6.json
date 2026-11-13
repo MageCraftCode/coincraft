@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbound_message SET flag = NULL, link_undo = CASE WHEN id = $2 THEN $3::jsonb END\n         WHERE owner_id = pw_uid() AND id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4e96b623bd6c5e983e8d264563a8cfedfea6cfd3c9aeb7c55850cf1f25547a6"
+}

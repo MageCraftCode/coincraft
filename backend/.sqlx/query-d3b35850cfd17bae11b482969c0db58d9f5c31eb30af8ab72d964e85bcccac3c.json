@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installment_plan SET paid_off_on = NULL WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d3b35850cfd17bae11b482969c0db58d9f5c31eb30af8ab72d964e85bcccac3c"
+}

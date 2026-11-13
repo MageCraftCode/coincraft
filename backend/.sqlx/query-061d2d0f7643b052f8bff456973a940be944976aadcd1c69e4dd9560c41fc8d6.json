@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbound_message SET dismissed_at = COALESCE(dismissed_at, now()),\n             flag = CASE WHEN booked_at IS NOT NULL THEN NULL ELSE flag END\n         WHERE id = $1 AND owner_id = pw_uid() AND (booked_at IS NULL OR flag IS NOT NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "061d2d0f7643b052f8bff456973a940be944976aadcd1c69e4dd9560c41fc8d6"
+}

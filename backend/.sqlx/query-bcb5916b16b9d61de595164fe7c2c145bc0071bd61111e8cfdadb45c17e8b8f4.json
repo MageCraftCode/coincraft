@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT budget_id, from_month, amount, carry, category_id, account_ids\n         FROM budget_limit WHERE budget_id = ANY($1) ORDER BY from_month",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "budget_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget_limit",
+            "name": "budget_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "from_month",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "budget_limit",
+            "name": "from_month"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "budget_limit",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "carry",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "budget_limit",
+            "name": "carry"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget_limit",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "account_ids",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "budget_limit",
+            "name": "account_ids"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "bcb5916b16b9d61de595164fe7c2c145bc0071bd61111e8cfdadb45c17e8b8f4"
+}

@@ -1,0 +1,704 @@
+Delivered-To: titular@example.com
+From: Banco Promerica <info@promerica.fi.cr>
+To: titular@example.com
+Subject: =?utf-8?B?Tm8gY29tcGFydGFzIGVzdGUgY29kaWdvIGRlIHZl?=
+ =?utf-8?B?cmlmaWNhY2nvv71uLCBwcm90ZWdldGUgZGVsIGZy?=
+ =?utf-8?B?YXVkZQ==?=
+MIME-Version: 1.0
+Content-Type: text/html; charset=iso-8859-1
+Content-Disposition: inline;
+Content-Transfer_Encoding: 8bit
+Message-Id: <a381f046c58e113e@example.com>
+Date: Mon, 29 Apr 2024 03:29:43 -0600 (CST)
+
+
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+
+<head>
+<meta charset="utf-8" />
+<meta content="width=device-width" name="viewport" />
+<meta content="IE=edge" http-equiv="X-UA-Compatible" />
+<meta name="x-apple-disable-message-reformatting" />
+<meta content="telephone=no,address=no,email=no,date=no,url=no" name="format-detection" />
+<title>Notivicación Fraude Final</title>
+<!--[if mso]>
+            <style>
+                * {
+                    font-family: sans-serif !important;
+                }
+            </style>
+        <![endif]-->
+<!--[if !mso]><!-->
+<!-- <![endif]-->
+<style>
+html {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+* {
+    -ms-text-size-adjust: 100%;
+    -webkit-text-size-adjust: 100%;
+}
+td {
+    vertical-align: top;
+    mso-table-lspace: 0pt !important;
+    mso-table-rspace: 0pt !important;
+}
+a {
+    text-decoration: none;
+}
+img {
+    -ms-interpolation-mode:bicubic;
+}
+@media only screen and (min-device-width: 320px) and (max-device-width: 374px) {
+    u ~ div .email-container {
+        min-width: 320px !important;
+    }
+}
+@media only screen and (min-device-width: 375px) and (max-device-width: 413px) {
+    u ~ div .email-container {
+        min-width: 375px !important;
+    }
+}
+@media only screen and (min-device-width: 414px) {
+    u ~ div .email-container {
+        min-width: 414px !important;
+    }
+}
+
+</style>
+<!--[if gte mso 9]>
+        <xml>
+            <o:OfficeDocumentSettings>
+                <o:AllowPNG/>
+                <o:PixelsPerInch>96</o:PixelsPerInch>
+            </o:OfficeDocumentSettings>
+        </xml>
+        <![endif]-->
+<style>
+@media only screen and (max-device-width: 599px), only screen and (max-width: 599px) {
+
+    .eh {
+        height:auto !important;
+    }
+    .desktop {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+        visibility: hidden !important;
+        width: 0 !important;
+    }
+    .mobile {
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        float: none !important;
+    }
+    .email-container {
+        width: 100% !important;
+        margin: auto !important;
+    }
+    .stack-column,
+    .stack-column-center {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        direction: ltr !important;
+    }
+    .wid-auto {
+        width:auto !important;
+    }
+
+    .table-w-full-mobile {
+        width: 100%;
+    }
+    .full-button {
+        width: 100% !important;
+    }
+
+    .text-82524082 {font-size:25px !important;}.text-50077628 {line-height:28px !important;}.text-69922400 {font-size:20px !important;}.text-30976200 {line-height:22px !important;}.text-42886456 {font-size:25px !important;}.text-56759058 {line-height:28px !important;}.text-95385508 {font-size:18px !important;}.text-41472524 {line-height:20px !important;}.text-39655595 {font-size:20px !important;}.text-06734063 {line-height:22px !important;}.text-74682843 {font-size:25px !important;}.text-32788453 {line-height:25px !important;}.text-84916515 {font-size:16px !important;}.text-87567331 {line-height:18px !important;}.text-46794775 {font-size:16px !important;}.text-15301187 {line-height:18px !important;}.text-68204719 {font-size:16px !important;}.text-72925352 {line-height:18px !important;}.text-36475830 {font-size:16px !important;}.text-18986729 {line-height:18px !important;}.text-78073003 {font-size:16px !important;}.text-62479304 {line-height:16px !important;}.text-13319884 {font-size:
+ 16px !important;}.text-57108059 {line-height:16px !important;}.text-50989456 {font-size:12px !important;}.text-78365513 {line-height:13px !important;}.text-96620460 {font-size:12px !important;}.text-98595682 {line-height:13px !important;}.text-89561645 {font-size:12px !important;}.text-11666531 {line-height:13px !important;}.text-87696340 {font-size:12px !important;}.text-31058452 {line-height:13px !important;}
+    .pl-53396858 {padding-left:16px !important;}.pr-93339361 {padding-right:16px !important;}.pl-23822217 {padding-left:30px !important;}.pr-72209172 {padding-right:30px !important;}.pl-63876048 {padding-left:16px !important;}.pr-24883401 {padding-right:16px !important;}.pl-19406394 {padding-left:16px !important;}.pr-32685075 {padding-right:16px !important;}.pl-59472531 {padding-left:16px !important;}.pr-68183655 {padding-right:16px !important;}.pl-73051284 {padding-left:16px !important;}.pr-26611827 {padding-right:16px !important;}.pl-34634776 {padding-left:16px !important;}.pr-69356050 {padding-right:16px !important;}.pl-57012566 {padding-left:16px !important;}.pr-82202792 {padding-right:16px !important;}.pl-37126383 {padding-left:40px !important;}.pr-92734774 {padding-right:40px !important;}.pl-44954583 {padding-left:20px !important;}.pr-69258659 {padding-right:20px !important;}
+
+    .mobile-center {
+        text-align: center;
+    }
+
+    .mobile-center > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+    .mobile-left {
+        text-align: left;
+    }
+
+    .mobile-left > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+    .mobile-right {
+        text-align: right;
+    }
+
+    .mobile-right > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+}
+
+</style>
+</head>
+
+<body width="100%" style="background-color:#fafafa;margin:0;padding:0!important;mso-line-height-rule:exactly;">
+<div style="background-color:#fafafa">
+<!--[if gte mso 9]>
+                                            <v:background xmlns:v="urn:schemas-microsoft-com:vml" fill="t">
+                                            <v:fill type="tile" color="#fafafa"/>
+                                            </v:background>
+                                            <![endif]-->
+<table width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td valign="top" align="center">
+<table bgcolor="#ffffff" style="margin:0 auto;" align="center" id="brick_container" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container">
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="background-color:#ffffff;  " bgcolor="#ffffff">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="584" align="center" style="vertical-align: middle; height:88px; background-color:#ffffff;   padding-left:8px; padding-right:8px;" bgcolor="#ffffff">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td style="vertical-align: middle;" width="194" align="center"><img src="https://media.marka-img.com/8503966d/kpqxvVe1n9mFQmrCt1zpWh1kvHVErv.czb" width="194" border="0" style="min-width:194px; width:194px;
+         height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="background-color:#003f24;  " bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" align="center" style="background-color:#003f24;  " bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="160" align="center"><img src="https://media.marka-img.com/8503966d/bbletiC5jnxnu5xMQADwRI4KVkv92h.vlg" width="160" border="0" style="min-width:160px; width:160px;
+         height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-53396858 pr-93339361" style="background-color:#003f24;   padding-left:60px; padding-right:60px;" bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-82524082 text-50077628" style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:32px;line-height:27px;text-align:center;">¡No compartás este código!</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" align="center" class="pl-23822217 pr-72209172" style="background-color:#003f24;   padding-left:84px; padding-right:84px;" bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:24px;text-align:center;"><span class="text-69922400 text-30976200" style="color:#ffffff;font-family:Tahoma,Arial,sans-serif;font-size:24px;letter-spacing:7.48509342093548126px;line-height:24px;text-align:center;">No lo pediremos por correo, llamada, mensaje ni por enlaces.</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-63876048 pr-24883401" style="background-color:#003f24;   padding-left:93px; padding-right:93px;" bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:37px;text-align:center;"><span class="text-42886456 text-56759058" style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:32px;line-height:37px;text-align:center;">Nunca lo pediremos al iniciar sesión</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="background-color:#003f24;  " bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:5px; height:5px; font-size:5px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:5px; height:5px; font-size:5px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-19406394 pr-32685075" style="  padding-left:35px; padding-right:35px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-95385508 text-41472524" style="color:#002a18;font-family:Tahoma,Arial,sans-serif;font-size:24px;line-height:27px;text-align:center;">Únicamente te solicitaremos tu código de verificación para hacer transacciones. </span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-59472531 pr-68183655" style="  padding-left:35px; padding-right:35px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-39655595 text-06734063" style="color:#002a18;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:24px;line-height:27px;text-align:center;">Tu código de verificación es</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-73051284 pr-26611827" style="  padding-left:60px; padding-right:60px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-74682843 text-32788453" style="color:#00693c;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:24px;line-height:27px;text-align:center;">
+685371
+</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-34634776 pr-69356050" style="  padding-left:20px; padding-right:20px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-84916515 text-87567331" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:27px;text-align:center;"></span><span class="text-46794775 text-15301187" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:27px;text-align:center;">
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-57012566 pr-82202792" style="  padding-left:20px; padding-right:20px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-68204719 text-72925352" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:27px;text-align:center;"></span><span class="text-36475830 text-18986729" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:27px;text-align:center;">
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" style="  padding-left:79px; padding-right:79px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:4px; height:4px; font-size:4px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:3px; height:3px; font-size:3px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-37126383 pr-92734774" style="background-color:#eaeaea;   padding-left:80px; padding-right:80px;" bgcolor="#eaeaea">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:15px; height:15px; font-size:15px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:20px;text-align:center;"><span class="text-78073003 text-62479304" style="color:#5d5d5d;font-family:Tahoma,Arial,sans-serif;font-size:18px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:center;">Si sospechás que estás siendo víctima de fraude, </span><span class="text-13319884 text-57108059" style="color:#5d5d5d;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:18px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:center;">llamanos de inmediato al 8165-1009.</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:15px; height:15px; font-size:15px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600">
+<table cellpadding="0" cellspacing="0" bgcolor="#ffffff" height="14" width="100%" style="line-height:14px;height:14px!important;background-color:#ffffff;  border-collapse:separate !important;margin:0 auto;text-align:center;">
+<tr>
+<td>
+<div style="line-height:14px; height:14px; font-size:14px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" align="center" class="pl-44954583 pr-69258659" style="  padding-left:20px; padding-right:20px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:19px;text-align:center;"><span class="text-50989456 text-78365513" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;">Este correo se genera automáticamente, por favor no contestarlo. ¿Tenés dudas sobre este correo? Comunicate al número </span><span class="text-96620460 text-98595682" style="color:#00693c;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;">8165-1009</span><span class="text-89561645 text-11666531" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;"> o envianos un correo a </span><span class="text-87696340 text-31058452" style="color:#00693c;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;text-decoration:underline;"><a style="color:#00693c;text-decoration:underline;" href="mailto:titular@example.com" target="_blank">titular@example.com</a></span></div
+ >
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600">
+<table cellpadding="0" cellspacing="0" bgcolor="#ffffff" height="14" width="100%" style="line-height:14px;height:14px!important;background-color:#ffffff;  border-collapse:separate !important;margin:0 auto;text-align:center;">
+<tr>
+<td>
+<div style="line-height:14px; height:14px; font-size:14px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600"><img src="https://media.marka-img.com/8503966d/4MqZbvRgXDOT5wa2v2grcslEmag03c.oyfr" width="600" border="0" style="max-width:600px; width: 100%;
+        border-radius:8px; height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</div>
+</body>
+
+</html>
+

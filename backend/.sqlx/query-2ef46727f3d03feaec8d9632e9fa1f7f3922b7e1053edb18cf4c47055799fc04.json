@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT installment_no AS \"no!\", occurred_at FROM entry\n         WHERE installment_plan_id = $1 AND installment_no >= 1 ORDER BY installment_no",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "no!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "installment_no"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "occurred_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "2ef46727f3d03feaec8d9632e9fa1f7f3922b7e1053edb18cf4c47055799fc04"
+}

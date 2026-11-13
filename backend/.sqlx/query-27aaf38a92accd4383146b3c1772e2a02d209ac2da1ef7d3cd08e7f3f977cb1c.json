@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pw_can_write(pw_entry_account($2)) AS \"w!\",\n                          COALESCE((SELECT currency FROM entry WHERE id = $1)\n                                   = (SELECT currency FROM entry WHERE id = $2), false) AS \"same!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "w!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "same!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "27aaf38a92accd4383146b3c1772e2a02d209ac2da1ef7d3cd08e7f3f977cb1c"
+}

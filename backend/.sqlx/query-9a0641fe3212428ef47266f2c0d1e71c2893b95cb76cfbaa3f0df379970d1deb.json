@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM bank_rule b WHERE b.id = $1 AND b.owner_id = pw_uid() AND b.tag_ids = '{}'\n                   AND b.category_id IS NOT DISTINCT FROM $2\n                   AND NOT EXISTS (SELECT 1 FROM recurrence_rule r WHERE r.bank_rule_id = b.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9a0641fe3212428ef47266f2c0d1e71c2893b95cb76cfbaa3f0df379970d1deb"
+}

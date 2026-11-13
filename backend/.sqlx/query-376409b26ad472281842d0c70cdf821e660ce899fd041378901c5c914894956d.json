@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known,\n                            description, category_id, created_by, rule_id, occurrence_date, review_state)\n         VALUES ($1, $2, $3, $4, $5, false, $6, $7, pw_uid(), $8, $9,\n                 CASE WHEN $10 THEN 'unreviewed' ELSE 'none' END)\n         ON CONFLICT (rule_id, occurrence_date) DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Numeric",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "376409b26ad472281842d0c70cdf821e660ce899fd041378901c5c914894956d"
+}

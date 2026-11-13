@@ -1,0 +1,8 @@
+[book]
+title = "CoinCraft"
+description = "Self-hosted personal finance: expenses, budgets, planning, sharing and bank-mail import."
+language = "en"
+src = "src"
+
+[output.html]
+git-repository-url = "https://github.com/MageCraftCode/coincraft"

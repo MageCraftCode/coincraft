@@ -1,0 +1,19 @@
+From: Avisos Banco Ejemplo <avisos@banco-ejemplo.test>
+To: ana.prueba@example.org
+Subject: Movimiento
+Date: Mon, 9 Nov 2026 10:00:00 -0600
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="=_fake_boundary_01"
+
+This is a multi-part message.
+--=_fake_boundary_01
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+Estimado ANA PRUEBA LOPEZ, su pago de 12.00 fue recibido. Referencia: 55667788
+--=_fake_boundary_01
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+<p>Estimado ANA PRUEBA LOPEZ</p><p>Pago 12.00 Referencia: 55667788</p>
+--=_fake_boundary_01--

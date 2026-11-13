@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x_gm_msgid, parsed FROM inbound_message\n         WHERE owner_id = pw_uid() AND outcome = 'txn' AND booked_at IS NULL AND flag IS NULL AND dismissed_at IS NULL\n           AND ($1::date IS NULL OR (occurred_at AT TIME ZONE $2)::date >= $1)\n         ORDER BY occurred_at, x_gm_msgid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x_gm_msgid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "x_gm_msgid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parsed",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "parsed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "9b3e7dfeb66b4fa699c3a638ffeea96aa40e2f78b2933c8e99972ac9f19584a5"
+}

@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT state, paused_from, book_from FROM mail_source WHERE owner_id = pw_uid()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "paused_from",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "paused_from"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "book_from",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "book_from"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "8d3f5d9ff2f4b20325a0e66010346a0611e4872dec40147e937bd076d528dd27"
+}

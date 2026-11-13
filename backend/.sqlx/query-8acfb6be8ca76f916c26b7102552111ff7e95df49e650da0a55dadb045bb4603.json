@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pw_map_category($1, $2) AS mapped,\n                  pw_map_category($1, (SELECT id FROM category\n                                       WHERE owner_id = pw_uid() AND is_system AND kind = $3)) AS shared",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mapped",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "shared",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "8acfb6be8ca76f916c26b7102552111ff7e95df49e650da0a55dadb045bb4603"
+}

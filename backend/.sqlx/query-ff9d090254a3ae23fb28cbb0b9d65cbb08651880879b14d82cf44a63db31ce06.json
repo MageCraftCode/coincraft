@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification_channel (owner_id, kind, enabled, config, status)\n         VALUES (pw_uid(), $1, true, '{}', 'unset') ON CONFLICT (owner_id, kind) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff9d090254a3ae23fb28cbb0b9d65cbb08651880879b14d82cf44a63db31ce06"
+}

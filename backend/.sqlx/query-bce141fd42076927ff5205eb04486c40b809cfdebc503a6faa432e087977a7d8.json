@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET transfer_pair_id = CASE id WHEN $1 THEN $2 ELSE $1 END WHERE id IN ($1, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bce141fd42076927ff5205eb04486c40b809cfdebc503a6faa432e087977a7d8"
+}

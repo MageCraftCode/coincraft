@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbound_message SET booked_at = NULL, entry_id = NULL, flag = 'posible_duplicado', related = $2,\n                    wait_reason = $3, link_undo = NULL\n             WHERE id = $1 AND owner_id = pw_uid()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8Array",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3217adb41ae8c72e8e57eb276aa204b080ea19a264ee366367a642dec401f5df"
+}

@@ -1,0 +1,11 @@
+From: Avisos Banco Ejemplo <avisos@banco-ejemplo.test>
+To: ana.prueba@example.org
+Subject: Estado
+Date: Mon, 9 Nov 2026 10:00:00 -0600
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+SG9sYSBBTkEgUFJVRUJBIExPUEVaPC9wPjx0YWJsZT48dHI+PHRkPkN1
+ZW50YTwvdGQ+PHRkPjc3Nzc8L3RkPjwvdHI+PHRyPjx0ZD5Ub3RhbDwvdGQ+PHRkPuKCoSA1LjAw
+MCwwMDwvdGQ+PC90cj48L3RhYmxlPjwvYm9keT48L2h0bWw+

@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id, (e.import_sig IS NOT DISTINCT FROM pw_entry_sig(e.id)\n                         AND e.review_state IN ('unreviewed', 'guessed')\n                         AND e.installment_plan_id IS NULL\n                         -- it fulfils a recurring rule's occurrence: replacing it would lose the link\n                         AND e.rule_id IS NULL) AS \"untouched!\"\n           FROM entry e\n           WHERE e.id = ANY($1) OR e.id IN (SELECT transfer_pair_id FROM entry WHERE id = ANY($1))\n           ORDER BY e.id FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "untouched!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "1d06e1fe69230945d94b126fd219ef9f07f1e3341731a3d2e773a27efc068922"
+}

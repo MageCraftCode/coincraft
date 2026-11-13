@@ -1,0 +1,137 @@
+Delivered-To: titular@example.com
+Date: Sun, 28 Apr 2024 14:08:02 +0000
+From: BAC - SINPE <notificaciones@baccredomatic.cr>
+Message-ID: <65398d414f85c1f6@example.com>
+Subject: =?utf-8?B?Tm90aWZpY2FjacOzbiBkZSBUcmFuc2ZlcmVuY2lh?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; 
+	boundary="----=_Part_74652_1945406503.1777385282147"
+
+------=_Part_74652_1945406503.1777385282147
+Content-Type: multipart/related; 
+	boundary="----=_Part_74655_1626048011.1777385282147"
+
+------=_Part_74655_1626048011.1777385282147
+Content-Type: text/html;charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<html>
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.=
+w3.org/TR/xhtml1/DTD/szfre7-tnkvyyupxzuf.ziu">
+<html xmlns=3D"http://www.w3.org/1999/xhtml">
+<head>
+<meta http-equiv=3D"Content-Type" content=3D"text/html; charset=3DUTF-8" />
+<title>BAC Ciudad Ejemplo</title>
+</head>
+
+<body>
+<table width=3D"800" style=3D"margin:0 auto;" cellpadding=3D"0" cellspacing=
+=3D"0">
+   =20
+    <tr>
+    	<td colspan=3D"2"><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transit=
+ional//EN" title=3D"http://www.w3.org/TR/xhtml1/DTD/szfre7-tnkvyyupxzuf.ziu=
+"><html
+xmlns=3D"http://www.w3.org/1999/xhtml"><head><meta http-equiv=3D"Content-Ty=
+pe" content=3D"text/html; charset=3Dutf-8" /><meta http-equiv=3D"X-UA-Compa=
+tible" content=3D"IE=3Dedge" /><meta=20
+
+name=3D"viewport" content=3D"width=3Ddevice-width, initial-scale=3D1.0"><ti=
+tle>Notificaci&oacute;n de Transferencia SINPE</title></head><body style=3D=
+"margin-top:0 !important;margin-
+
+bottom:0 !important;margin-right:0 !important;margin-left:0 !important;padd=
+ing-top:0;padding-bottom:0;padding-right:0;padding-left:0;background-color:=
+#ffffff;" ><center=20
+
+class=3D"wrapper" style=3D"width:100%;table-layout:fixed;-webkit-text-size-=
+adjust:100%;-ms-text-size-adjust:100%;" ><div class=3D"webkit" style=3D"max=
+-width:600px;margin-top:0;margin-bottom:0;margin-right:auto;margin-left:aut=
+o;" >
+<table class=3D"outer" align=3D"center" style=3D"border-spacing:0;font-fami=
+ly:sans-serif;color:#333333;margin:0 auto;width:100%;max-width:600px;" ><tr=
+><td class=3D"one-column" style=3D"padding-top:0;padding-bottom:0;padding-r=
+ight:0;padding-left:0;" ><table width=3D"100%" style=3D"border-spacing:0;fo=
+nt-family:sans-serif;color:#333333;" ><tr><td class=3D"header inner content=
+s" style=3D"padding-top:10px;padding-bottom:10px;padding-right:10px;padding=
+-left:10px;background-color:#E4002B;height:40px;text-align:left;" ><img src=
+=3D"http://content.baccredomatic.com/es/alertas/logo/bac-logo.png" width=3D=
+"112" height=3D"36" style=3D"border-width:0;"></td></tr></table></td></tr><=
+tr><td class=3D"one-column" style=3D"padding-top:0;padding-bottom:0;padding=
+-right:0;padding-left:0;" ><table width=3D"100%" style=3D"border-
+
+spacing:0;font-family:sans-serif;color:#333333;" ><tr><td class=3D"inner co=
+ntents" style=3D"padding-top:10px;padding-bottom:10px;padding-right:10px;pa=
+dding-left:10px;text-
+
+align:left;" ><p class=3D"h1" style=3D"font-family:Helvetica, Arial, sans-s=
+erif;line-height:1.4;margin:0;color:#E4002B;font-weight:bold;Margin-top:20p=
+x !important;font-size:26px !
+
+important; margin-bottom:30px !important;" >Notificaci&oacute;n de Transfer=
+encia SINPE</p><p style=3D"font-family:Helvetica, Arial, sans-serif;color:#=
+000000;line-
+
+height:1.4;margin:0;font-size:14px;Margin-bottom:15px;" >Hola: TITULAR PRUE=
+BA <span style=3D"font-weight:bold;"/span>:</p><p style=3D"font-family:Helv=
+etica, Arial, sans-
+
+serif;color:#000000;line-height:1.4;margin:0;font-size:14px;Margin-bottom:1=
+5px;" >BAC le comunica que la transferencia SINPE en tiempo real con el n&u=
+acute;mero de referencia 9331806919895910256241398, con orden de d&eacute;b=
+ito a la cuenta IBAN CR5979XXXXXXXXXXXX5555 por un monto de 1,386.57 Dolare=
+s, fue rechazada por el siguiente motivo: FondosInsuficientes. D&iacute;a y=
+ hora: 28/04/2024 08:07:52 a.m. </p><p style=3D"font-family:Helvetica, Aria=
+l, sans-serif;font-size:14px;line-
+
+height:1.4;color:#000000;">Muchas gracias.</p><div class=3D"footer" style=
+=3D"padding-top:20px;margin-top:20pxa;border-top-width:1px;border-top-style=
+:solid;border-top-color:#DDDDDD;" >
+
+<div class=3D"download-app" style=3D"text-align:left;margin-bottom:15px;" >=
+<p style=3D"font-family:Helvetica, Arial, sans-serif;line-height:1.4;margin=
+:0;Margin-bottom:15px;color:#9A9A9A;text-align:left;font-size:12px !importa=
+nt;font-weight:bold;">Notas Importantes:</span><br />
+
+<div style=3D"font-family:Helvetica, Arial, sans-serif;font-size: 11px; col=
+or: #999999;line-height:1.4;">
+<p>
+La informaci&oacute;n mostrada en este comprobante no constituye un documen=
+to con validez legal.
+</p>
+<p>
+No necesita responder este mensaje, ya que es informativo y se genera de fo=
+rma autom&aacute;tica.
+</p>
+<p>
+En caso de que reciba un reporte de una transacci&oacute;n que usted no efe=
+ctu&oacute;, favor llamar inmediatamente al tel&eacute;fono <strong> 7255-6=
+021.</strong>
+</p>
+</div>
+
+
+<div class=3D"footer" style=3D"padding-top:20px;margin-top:20pxa;border-top=
+-width:1px;border-top-style:solid;border-top-color:#DDDDDD;" ><div class=3D=
+"download-app" style=3D"text-align:center;margin-bottom:15px;"><p style=3D"=
+font-family:Helvetica, Arial,sans-serif;line-height:1.4;margin:0;Margin bot=
+tom:15px;color:#9A9A9A;text-align:center;font-size:14px">
+2025 &copy; BAC International Bank. Todos los derechos reservados.</p></div=
+></td>
+    </tr>
+    <tr>
+    	<td colspan=3D"2"><a href=3D"https://xx8mnml.r.us-east-1.awstrack.me/L=
+0/wghtv:%8C%5Azcs.nirlbrizmnkwy.xmv/3/2737170op54q3d01-y48l88wi-341t-3j98-u=
+1v1-51cqw1914t41-867016/eeSeyOrKgiTpzWbEls-m7nec4On=3D420" target=3D"_blank=
+"></a></td>
+    </tr>
+</table>
+<img alt=3D"" src=3D"https://xx8mnml.r.us-east-1.awstrack.me/I0/7607170op54=
+q3d01-y48l88wi-341t-3j98-u1v1-51cqw1914t41-867016/YL0cXTYS1bDRwlw8tVt_YkXP_=
+KJ=3D608" style=3D"display: none; width: 1px; height: 1px;">
+</body>
+</html>
+</html>
+------=_Part_74655_1626048011.1777385282147--
+
+------=_Part_74652_1945406503.1777385282147--

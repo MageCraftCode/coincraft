@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT start_month FROM budget WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "start_month",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "start_month"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8e85805fb67ecc3179b273f2f5c048ab524f675ecb5b75990e0184d87bb56ad1"
+}

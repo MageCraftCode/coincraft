@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id, e.at, e.kind, host(e.ip) AS ip, e.detail, a.email AS \"actor?\", s.email AS \"subject?\"\n           FROM audit_event e\n           LEFT JOIN app_user a ON a.id = e.actor_user_id\n           LEFT JOIN app_user s ON s.id = e.subject_user_id\n           WHERE ($1::uuid IS NULL OR e.actor_user_id = $1 OR e.subject_user_id = $1)\n             AND ($2::text IS NULL OR e.kind = $2)\n             AND ($3::date IS NULL OR e.at >= ($3::date)::timestamp AT TIME ZONE $5)\n             AND ($4::date IS NULL OR e.at < (($4::date + 1)::timestamp AT TIME ZONE $5))\n           ORDER BY e.at DESC, e.id DESC LIMIT $6 OFFSET $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "audit_event",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "audit_event",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "audit_event",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "ip",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "detail",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "audit_event",
+            "name": "detail"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "actor?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "subject?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Date",
+        "Date",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ad0aa8be3d09618e8350968da9a2087aff040862df1ae52882aaf81a69d5cf6f"
+}

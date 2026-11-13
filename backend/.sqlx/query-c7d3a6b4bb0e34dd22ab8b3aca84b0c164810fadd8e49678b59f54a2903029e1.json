@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET account_id = $2, kind = $3, amount = $4, currency = $5, occurred_at = $6,\n                    time_known = false, category_id = $7, description = $8, external_ref = $9,\n                    review_state = $10, latitude = $11, longitude = $12, fx_override = $13\n             WHERE id = $1\n               AND (account_id, kind, amount, currency, occurred_at, time_known, category_id,\n                    description, external_ref, review_state, latitude, longitude, fx_override)\n                   IS DISTINCT FROM ($2, $3, $4, $5, $6, false, $7, $8, $9, $10, $11, $12, $13)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Numeric",
+        "Text",
+        "Timestamptz",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Numeric",
+        "Numeric",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7d3a6b4bb0e34dd22ab8b3aca84b0c164810fadd8e49678b59f54a2903029e1"
+}

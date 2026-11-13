@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, address, state, paused_from, paused_secret_id, since, book_from, last_ok_at, last_error\n         FROM mail_source WHERE id = $1 AND owner_id = pw_uid()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "address",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "address"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "paused_from",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "paused_from"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "paused_secret_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "paused_secret_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "since",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "since"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "book_from",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "book_from"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "last_ok_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "last_ok_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "last_error"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "a0c7122aa8698e16978530f7d9d70785bb2a1f851fc6ffc17f884cac4883b1bb"
+}

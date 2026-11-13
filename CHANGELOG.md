@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to CoinCraft are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Upgrading
+
+Two new migrations (0036, the two-factor-disabled notice; 0037, the instance MCP switch): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade.
+
+### Added
+
+- Require two-step verification (Administración → Política): users without it are sent to a forced setup screen on their next request and cannot do anything else; their API tokens and MCP are refused with `totp_required_by_policy` until it is on. The admin sees who still lacks it.
+- Administración → Usuarios: name, role, two-factor and last sign-in columns; delete a user (password, second factor and a typed word; optional transfer first; never the last admin) and transfer account ownership to another user (categories and tags are remapped by name; both people are notified). Every action is in the activity log.
+- Regenerate recovery codes (Seguridad): needs the password and a current authenticator code; the old set is invalidated in the same transaction and the new one is shown once, with copy and download.
+- Activity log (Administración): sign-ins, 2FA changes, tokens, purges, admin actions, bank-mailbox connections and MCP writes, with filters and 12-month retention; only admins can read it.
+- Import: the importer now has a named provider, Toshl Finance, listed in Settings under "Import services" (was "Import token") with its own token card and help link, and the Import data page reads "Import from Toshl Finance". The API address is built in (`COINCRAFT_IMPORT_URL` now only overrides it); new `GET /api/import/providers`; `import_help_url` left `GET /api/me` (it is on the provider). The token is still the `import_token` secret, so nothing to migrate.
+- Version in `/api/health`, and version plus build commit at the bottom of Settings (`COINCRAFT_COMMIT` build argument, `dev` when unset).
+- Administration: connection diagnostics (derived client IP, peer, proxy match, `/mcp` refusal) and an MCP on/off switch (migration 0037; on by default, off makes `/mcp` answer 404).
+- Balance adjustment: `POST /api/accounts/{id}/adjust` and the MCP tool `adjust_balance` write one `adjustment` entry so an account lands on a target balance (negative allowed; nothing is written when it already matches). Adjustments count in balances, never in expense or income totals, and send no entry alert.
+- `coincraft-cli disable-totp`: turns off two-factor for a user who lost the authenticator and the recovery codes, even without the KEK; revokes their sessions and tokens and notifies them in the app and on their channels.
+- Email notices are sent as a plain-text part plus a branded HTML part with the logo.
+- A security notice (app and channels) when an operator turns off a user's two-factor.
+- Documentation: screenshots, and pages for installments, foreign currencies, the financial month start, deleting your data, the CLI tools and the installment tools of the MCP endpoint.
+
+- Pending recurring charges show in a Planned block in the Expenses and Incomes lists (frequency chip, Variable chip, not counted in totals); tapping one opens the recurring-entry dialog. Planning, Upcoming now shows each item's description.
+
+### Changed
+
+- Changing a cuota's category also changes the later cuotas of its plan (paid ones and other fields are left alone).
+- Category colors are consistent between the Expenses/Incomes donut and the graphs.
+
+## [0.1.0] - 2026-11-13
+
+First release.
+
+### Upgrading
+
+Back up the database and the attachments volume, then run `docker compose run --rm migrate` before `docker compose up -d`. See Operations → Upgrades in the documentation.
+
+### Added
+
+- Ledger: expenses, incomes, transfers between accounts, balance adjustments and split entries, with attachments and locations.
+- Idempotent entry creation, so retried imports and API clients never duplicate data.
+- Accounts with balances and limits, plus per-account sharing with view or edit roles.
+- Categories and tags, with a tag-bubble view sized by amount.
+- Budgets with carry-over, a daily hint and notices at 80 % and 100 %.
+- Planning: recurring rules, planned entries and a balance projection.
+- Installments: 0% purchase plans with early payoff.
+- Graphs for expenses and incomes, a movement table, a locations map and a daily chart on the summary with incomes and amount tooltips.
+- Configurable financial month start.
+- Export to CSV and XLSX with per-kind category filters.
+- Import from an external hosted finance service: preview, category merge, progress and a diff report; budgets and recurring rules included.
+- Bank-email import (BAC, Promerica, DAVIbank/Scotiabank) from a Gmail mailbox (read-only IMAP with an app password), per user and optional, with a six-step onboarding.
+- Review queues for imported movements, including pairing of mirrored transfers and card payments.
+- AI assistant that learns new bank email formats from your own API key or an OpenAI-compatible endpoint.
+- Foreign-currency card purchases confirmed in Review.
+- Daily reference exchange rates for other currencies published by the central bank (JPY, CHF, CAD, GBP, MXN, SEK, KRW, GTQ, HNL, NIO, DKK, NOK, ARS, COP, BRL), used to suggest the converted amount for foreign card purchases in Review.
+- Exchange rates: BCCR for USD, euro from the public Hacienda and BCCR sources, a generic JSON source and manual rates, with fallback.
+- Notifications by web push, email and Telegram, with an in-app bell, entry reminders, per-transaction alerts and a monthly report.
+- MCP server for AI agents (intended for the local network; block `/mcp` on any public proxy, see Install), with scoped personal API tokens (`cc_` prefix) and read, write, plan and delete tools.
+- Two-factor authentication (TOTP) with a QR code and single-use recovery codes.
+- Password reset by admin-issued links and by CLI.
+- Profile tab: display name, email change and password change.
+- Purge options: delete your user, all your movements, or one account's movements.
+- Installable PWA with offline shell and reconnect handling.
+- Spanish and English interface, chosen from the browser language.
+- CoinCraft coin-shine loader on long actions.
+- `RUST_LOG` log filtering and a `coincraft-cli` for admin tasks (create admin, rotate key, reset password, fetch and probe exchange rates, run migrations, print the OpenAPI document).
+- Documentation site (mdBook): install, configuration, operations, security and a user guide.
+
+### Changed
+
+- Future-dated entries count as planned, not spent.
+- Structured API token list with a created-token dialog.
+
+### Security
+
+- Third-party credentials are stored encrypted with envelope encryption and a rotatable key; they are never returned by the API or written to logs.
+- Argon2id password hashing with a server-side pepper; login throttling with backoff; sessions and API tokens are revoked on password change.
+- Row-level security in Postgres on the user-owned data tables (the encrypted `secret` table is the exception: it is scoped by queries and bound to its owner by authenticated encryption), enforced under an unprivileged application role.
+- Outbound requests (rate sources, imports) go through an SSRF guard.
+- Attachments are type-sniffed and served only to users allowed to see the entry.
+- Trust only pinned reverse-proxy IPs for client addresses.

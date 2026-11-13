@@ -1,0 +1,37 @@
+Delivered-To: titular@example.com
+MIME-Version: 1.0
+From: "Banco Promerica" <info@promerica.fi.cr>
+To: titular@example.com
+Date: 21 May 2024 15:42:10 -0600
+Subject: =?utf-8?B?Tm90aWZpY2FjacOzbiBFcnJvcg==?=
+Content-Type: text/html; charset=us-ascii
+Content-Transfer-Encoding: quoted-printable
+Message-Id: <648d7f42cb91a3ea@example.com>
+
+<div >
+<font face=3D"LinotypeUnivers, Tahoma, Helvetica"  style=3D"font-size: 9pt"=
+>Promerica en linea:  Error  <br /><br />Estimado(a) cliente: <br />Le info=
+rmamos que se ha producido un error en la aplicaci&#243;n de el pago para T=
+ITULAR PRUEBA 481*********
+2222
+ por concepto de Pago electronico de tarjeta - 481*********
+2222
+ - Gracias por un monto de 1.000,00 COLONES COSTARRICENSES. Para mas detall=
+es ingrese a Promerica en l&#237;nea.<br /><br />
+En caso de consultas, por favor comun&#237;quese con el Centro de Interacci=
+&#243;n con el Cliente al 8165-1009 o al correo electr&#243;nico titular@ex=
+ample.com o ingrese a Promerica en Linea www.promerica.fi.cr .
+</p>
+<br />
+<p>NOTA CONFIDENCIAL: La informaci&#243;n contenida en este correo electr&#=
+243;nico originado en Banco Promerica de Costa Rica S.A. es confidencial, d=
+e propiedad exclusiva del banco y solo puede ser utilizada por la persona, =
+entidad o compa&#241;&#237;a a la cual est&#225; dirigido. Si usted no es e=
+l destinatario autorizado, le informamos que cualquier retenci&#243;n, difu=
+si&#243;n, distribuci&#243;n, copia total o parcial de este mensaje y sus a=
+rchivos adjuntos o su aprovechamiento ileg&#237;timo, est&#225; prohibido y=
+ ser&#225; sancionado por la Ley. Si por error usted recibe  este mensaje f=
+avor reenviarlo al remitente y borrarlo inmediatamente.
+</p>
+</font>
+</div>=20

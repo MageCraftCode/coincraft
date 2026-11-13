@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification_channel SET status = 'unset', updated_at = now() WHERE kind = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e9ba68d0514966684ae6cbe1f78d5934833014105536e71fb3a130ed4ef07bd4"
+}

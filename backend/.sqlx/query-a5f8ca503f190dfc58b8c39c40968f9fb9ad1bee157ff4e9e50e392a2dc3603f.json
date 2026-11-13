@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbound_message SET entry_id = $2, booked_at = COALESCE(booked_at, $3), wait_reason = NULL,\n                related = '{}'\n         WHERE owner_id = pw_uid() AND id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a5f8ca503f190dfc58b8c39c40968f9fb9ad1bee157ff4e9e50e392a2dc3603f"
+}

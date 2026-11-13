@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT amount, occurred_at, time_known, review_state, import_sig FROM entry\n                 WHERE id = $1 AND inbound_message_id IS NULL FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "time_known",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "time_known"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "review_state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "review_state"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "import_sig",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "import_sig"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "69d9daa6e90c5de3ec11c788421563a41c3705e64135be7f4d136935ff6b86ae"
+}

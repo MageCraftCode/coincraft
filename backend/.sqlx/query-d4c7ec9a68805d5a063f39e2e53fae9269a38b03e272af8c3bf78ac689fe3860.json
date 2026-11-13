@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id FROM recurrence_rule r JOIN account a ON a.id = r.account_id\n         WHERE a.owner_id = pw_uid() ORDER BY r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d4c7ec9a68805d5a063f39e2e53fae9269a38b03e272af8c3bf78ac689fe3860"
+}

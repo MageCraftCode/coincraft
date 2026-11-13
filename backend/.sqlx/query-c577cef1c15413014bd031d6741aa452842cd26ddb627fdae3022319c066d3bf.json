@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET last_ok_at = now(), last_error = NULL, attempts = 0 WHERE kind = 'fx'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c577cef1c15413014bd031d6741aa452842cd26ddb627fdae3022319c066d3bf"
+}

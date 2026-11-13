@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT ON (base) base, day, buy, sell FROM fx_rate\n         WHERE quote = 'CRC' AND base = ANY($1) ORDER BY base, day DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "base",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "base"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "day",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "buy",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "buy"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sell",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "sell"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "67fc8b9d311f0b385c69b5d2115a4827a8b4a8a7a87bbf64b77c812858560128"
+}

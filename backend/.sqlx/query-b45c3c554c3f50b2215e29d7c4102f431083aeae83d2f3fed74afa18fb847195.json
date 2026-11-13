@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET import_sig = pw_entry_sig(id) WHERE id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b45c3c554c3f50b2215e29d7c4102f431083aeae83d2f3fed74afa18fb847195"
+}

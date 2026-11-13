@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tag SET name = COALESCE($2, name), archived = COALESCE($3, archived) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9865a7b0e740da3bbc4630674649845912e12aac74813ed53d61de83d3c43eba"
+}

@@ -1,0 +1,703 @@
+Delivered-To: titular@example.com
+From: Banco Promerica <info@promerica.fi.cr>
+To: titular@example.com
+Subject: =?utf-8?B?Tm90aWZpY2Fjae+/vW4gZGUgaW5pY2lvIHNlc2k=?=
+ =?utf-8?B?77+9bg==?=
+MIME-Version: 1.0
+Content-Type: text/html; charset=iso-8859-1
+Content-Disposition: inline;
+Content-Transfer_Encoding: 8bit
+Message-Id: <317ddc5a512248f5@example.com>
+Date: Sat, 25 Nov 2023 17:02:24 -0600 (CST)
+
+
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+
+<head>
+<meta charset="utf-8" />
+<meta content="width=device-width" name="viewport" />
+<meta content="IE=edge" http-equiv="X-UA-Compatible" />
+<meta name="x-apple-disable-message-reformatting" />
+<meta content="telephone=no,address=no,email=no,date=no,url=no" name="format-detection" />
+<title>Inicio Sesión</title>
+<!--[if mso]>
+            <style>
+                * {
+                    font-family: sans-serif !important;
+                }
+            </style>
+        <![endif]-->
+<!--[if !mso]><!-->
+<!-- <![endif]-->
+<style>
+html {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+* {
+    -ms-text-size-adjust: 100%;
+    -webkit-text-size-adjust: 100%;
+}
+td {
+    vertical-align: top;
+    mso-table-lspace: 0pt !important;
+    mso-table-rspace: 0pt !important;
+}
+a {
+    text-decoration: none;
+}
+img {
+    -ms-interpolation-mode:bicubic;
+}
+@media only screen and (min-device-width: 320px) and (max-device-width: 374px) {
+    u ~ div .email-container {
+        min-width: 320px !important;
+    }
+}
+@media only screen and (min-device-width: 375px) and (max-device-width: 413px) {
+    u ~ div .email-container {
+        min-width: 375px !important;
+    }
+}
+@media only screen and (min-device-width: 414px) {
+    u ~ div .email-container {
+        min-width: 414px !important;
+    }
+}
+
+</style>
+<!--[if gte mso 9]>
+        <xml>
+            <o:OfficeDocumentSettings>
+                <o:AllowPNG/>
+                <o:PixelsPerInch>96</o:PixelsPerInch>
+            </o:OfficeDocumentSettings>
+        </xml>
+        <![endif]-->
+<style>
+@media only screen and (max-device-width: 599px), only screen and (max-width: 599px) {
+
+    .eh {
+        height:auto !important;
+    }
+    .desktop {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+        visibility: hidden !important;
+        width: 0 !important;
+    }
+    .mobile {
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        float: none !important;
+    }
+    .email-container {
+        width: 100% !important;
+        margin: auto !important;
+    }
+    .stack-column,
+    .stack-column-center {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        direction: ltr !important;
+    }
+    .wid-auto {
+        width:auto !important;
+    }
+
+    .table-w-full-mobile {
+        width: 100%;
+    }
+    .full-button {
+        width: 100% !important;
+    }
+
+    .text-85456461 {font-size:25px !important;}.text-64351452 {line-height:28px !important;}.text-93359702 {font-size:20px !important;}.text-36666335 {line-height:22px !important;}.text-60279533 {font-size:16px !important;}.text-58676995 {line-height:18px !important;}.text-17914137 {font-size:16px !important;}.text-03781055 {line-height:18px !important;}.text-49266831 {font-size:16px !important;}.text-77699073 {line-height:18px !important;}.text-27089670 {font-size:16px !important;}.text-17687609 {line-height:18px !important;}.text-16875023 {font-size:16px !important;}.text-54348733 {line-height:18px !important;}.text-83406854 {font-size:16px !important;}.text-44612628 {line-height:18px !important;}.text-69339925 {font-size:16px !important;}.text-19835305 {line-height:18px !important;}.text-72193041 {font-size:16px !important;}.text-71933865 {line-height:18px !important;}.text-30172049 {font-size:16px !important;}.text-22443907 {line-height:18px !important;}.text-18306444 {font-size:
+ 16px !important;}.text-48772351 {line-height:16px !important;}.text-23955326 {font-size:16px !important;}.text-30109672 {line-height:16px !important;}.text-61519696 {font-size:12px !important;}.text-13177725 {line-height:13px !important;}.text-76042222 {font-size:12px !important;}.text-87828699 {line-height:13px !important;}.text-76531139 {font-size:12px !important;}.text-47222793 {line-height:13px !important;}.text-42192290 {font-size:12px !important;}.text-36339402 {line-height:13px !important;}
+    .pl-90561318 {padding-left:16px !important;}.pr-28599628 {padding-right:16px !important;}.pl-80815688 {padding-left:30px !important;}.pr-41052870 {padding-right:30px !important;}.pl-49809430 {padding-left:16px !important;}.pr-34115568 {padding-right:16px !important;}.pl-19469504 {padding-left:16px !important;}.pr-86284955 {padding-right:16px !important;}.pl-83437145 {padding-left:16px !important;}.pr-61857175 {padding-right:16px !important;}.pl-72146854 {padding-left:16px !important;}.pr-54834150 {padding-right:16px !important;}.pl-47507616 {padding-left:16px !important;}.pr-51684402 {padding-right:16px !important;}.pl-36586056 {padding-left:40px !important;}.pr-74276710 {padding-right:40px !important;}.pl-85116157 {padding-left:20px !important;}.pr-08927147 {padding-right:20px !important;}
+
+    .mobile-center {
+        text-align: center;
+    }
+
+    .mobile-center > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+    .mobile-left {
+        text-align: left;
+    }
+
+    .mobile-left > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+    .mobile-right {
+        text-align: right;
+    }
+
+    .mobile-right > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+}
+
+</style>
+</head>
+
+<body width="100%" style="background-color:#fafafa;margin:0;padding:0!important;mso-line-height-rule:exactly;">
+<div style="background-color:#fafafa">
+<!--[if gte mso 9]>
+                                            <v:background xmlns:v="urn:schemas-microsoft-com:vml" fill="t">
+                                            <v:fill type="tile" color="#fafafa"/>
+                                            </v:background>
+                                            <![endif]-->
+<table width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td valign="top" align="center">
+<div id="preview_text" style="display: none; font-size: 1px; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden; mso-hide: all; font-family: sans-serif;"> Detectamos un inicio de sesión </div>
+<!-- Visually Hidden Preheader Text : END -->
+<!-- Preview Text Spacing Hack : BEGIN -->
+<div style="display: none; font-size: 1px; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden; mso-hide: all; font-family: sans-serif;"> &zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwn
+ j;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp; </div>
+<table bgcolor="#ffffff" style="margin:0 auto;" align="center" id="brick_container" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container">
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="background-color:#ffffff;  " bgcolor="#ffffff">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" align="center" style="vertical-align: middle; height:88px; background-color:#ffffff;   padding-left:8px; padding-right:8px;" bgcolor="#ffffff">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td style="vertical-align: middle;" width="194" align="center"><img src="https://media.marka-img.com/xv51s970/5oeXfv59MVko0FfG7mOUTg83WLq7nx.wvq" width="194" border="0" style="min-width:194px; width:194px;
+         height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="background-color:#003f24;  " bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" align="center" style="vertical-align: middle; height:127px; background-color:#003f24;  " bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td style="vertical-align: middle;" width="72" align="center"><img src="https://media.marka-img.com/xv51s970/gxpwH2fOs4CIsR0KeaA8vhW6wdvqYv.osg" width="72" border="0" style="min-width:72px; width:72px;
+         height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-90561318 pr-28599628" style="background-color:#003f24;   padding-left:60px; padding-right:60px;" bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:28px;text-align:center;"><span class="text-85456461 text-64351452" style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:24px;line-height:28px;text-align:center;">¡Hola, TITULAR PRUEBA!</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" align="center" class="pl-80815688 pr-41052870" style="background-color:#003f24;   padding-left:84px; padding-right:84px;" bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:32px;text-align:center;"><span class="text-93359702 text-36666335" style="color:#ffffff;font-family:Tahoma,Arial,sans-serif;font-size:20px;letter-spacing:7.48509342093548126px;line-height:32px;text-align:center;">Detectamos un inicio de sesión el 25/11/2023 05:02:23 p. m..</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="height:32px; background-color:#003f24;  " bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600" style="height:32px;  ">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:5px; height:5px; font-size:5px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:5px; height:5px; font-size:5px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-49809430 pr-34115568" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:28px;text-align:left;"><span class="text-60279533 text-58676995" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:20px;letter-spacing:1.60958911285616742px;line-height:28px;text-align:left;">Detalles de la actividad</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" style="  padding-left:79px; padding-right:79px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:4px; height:4px; font-size:4px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:3px; height:3px; font-size:3px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-19469504 pr-86284955" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:24px;text-align:left;"><span class="text-17914137 text-03781055" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">Dirección IP:</span><span class="text-49266831 text-77699073" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+599.569.479.873
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-83437145 pr-61857175" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:24px;text-align:left;"><span class="text-27089670 text-17687609" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">Dispositivo:</span><span class="text-16875023 text-54348733" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+Google Chrome
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-72146854 pr-54834150" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:24px;text-align:left;"><span class="text-83406854 text-44612628" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">Sistema operativo:</span><span class="text-69339925 text-19835305" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+Windows
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-47507616 pr-51684402" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:24px;text-align:left;"><span class="text-72193041 text-71933865" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">Realizado en:</span><span class="text-30172049 text-22443907" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+Promerica En Línea
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600" style="height:24px;  ">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:5px; height:5px; font-size:5px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:5px; height:5px; font-size:5px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-36586056 pr-74276710" style="background-color:#eaeaea;   padding-left:80px; padding-right:80px;" bgcolor="#eaeaea">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:15px; height:15px; font-size:15px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:28px;text-align:center;"><span class="text-18306444 text-48772351" style="color:#5d5d5d;font-family:Tahoma,Arial,sans-serif;font-size:18px;letter-spacing:7.48509342093548126px;line-height:28px;text-align:center;">Si sospechás que estás siendo víctima de fraude, </span><span class="text-23955326 text-30109672" style="color:#5d5d5d;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:18px;letter-spacing:7.48509342093548126px;line-height:28px;text-align:center;">llamanos de inmediato al 8165-1009.</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:15px; height:15px; font-size:15px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600">
+<table cellpadding="0" cellspacing="0" bgcolor="#ffffff" height="14" width="100%" style="line-height:14px;height:14px!important;background-color:#ffffff;  border-collapse:separate !important;margin:0 auto;text-align:center;">
+<tr>
+<td>
+<div style="line-height:14px; height:14px; font-size:14px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" align="center" class="pl-85116157 pr-08927147" style="  padding-left:20px; padding-right:20px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:19px;text-align:center;"><span class="text-61519696 text-13177725" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;">Este correo se genera automáticamente, por favor no contestarlo. ¿Tenés dudas sobre este correo? Comunicate al número </span><span class="text-76042222 text-87828699" style="color:#00693c;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;">8165-1009</span><span class="text-76531139 text-47222793" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;"> o envianos un correo a </span><span class="text-42192290 text-36339402" style="color:#00693c;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;text-decoration:underline;"><a style="color:#00693c;text-decoration:underline;" href="mailto:titular@example.com" target="_blank">titular@example.com</a></span></div
+ >
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600">
+<table cellpadding="0" cellspacing="0" bgcolor="#ffffff" height="14" width="100%" style="line-height:14px;height:14px!important;background-color:#ffffff;  border-collapse:separate !important;margin:0 auto;text-align:center;">
+<tr>
+<td>
+<div style="line-height:14px; height:14px; font-size:14px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600"><img src="https://media.marka-img.com/xv51s970/O3fHOrEWvWexPhcbGsychciSbg1VTy.wwhr" width="600" border="0" style="max-width:600px; width: 100%;
+        border-radius:8px; height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</div>
+</body>
+
+</html>

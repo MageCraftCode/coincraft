@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM entry e JOIN inbound_message m ON m.id = e.inbound_message_id\n           WHERE e.review_state IN ('unreviewed','guessed')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "019c6e42501348e2bd78063f96dad102a8d7ca8ebed7c9aca11d2b226a9ebe3a"
+}

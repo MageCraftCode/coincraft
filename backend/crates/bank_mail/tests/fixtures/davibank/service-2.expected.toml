@@ -1,0 +1,8 @@
+template = "davibank.service"
+kind = "Expense"
+bank = "DAVIbank"
+hint = "none"
+amount = "817358"
+currency = "CRC"
+occurred_at = "2024-01-16T15:18:42Z"
+merchant = "INSTITUTO ELECTRICO PRUEBA Cobro de Servicios Electricos"

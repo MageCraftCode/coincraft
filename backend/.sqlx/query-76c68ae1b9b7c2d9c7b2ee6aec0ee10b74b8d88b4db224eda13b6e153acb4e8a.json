@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET amount = $2, occurred_at = $3, time_known = $4, review_state = $5,\n                        import_sig = $6, inbound_message_id = NULL\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Numeric",
+        "Timestamptz",
+        "Bool",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "76c68ae1b9b7c2d9c7b2ee6aec0ee10b74b8d88b4db224eda13b6e153acb4e8a"
+}

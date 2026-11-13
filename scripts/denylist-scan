@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Usage: scripts/denylist-scan <tree> <denylist>. Exit 1 on a denylist hit, 2 on a missing input.
+# Files with a `source-name:` entry in <tree>/.leak-allow skip only the source-name pattern; every other pattern still applies.
+set -euo pipefail
+out=${1:?tree}; denylist=${2:?denylist}
+srcfile=${LEAK_SOURCE_NAME_FILE:-$HOME/.config/coincraft/leak-source-name}
+[ -r "$denylist" ] && [ -s "$srcfile" ] || { echo "missing denylist or source-name file" >&2; exit 2; }
+rest=$(mktemp); trap 'rm -f "$rest"' EXIT
+grep -v -x -F -f "$srcfile" "$denylist" >"$rest" || true
+mapfile -t src_globs < <(sed -n 's/^source-name:\([^ ]*\).*/\1/p' "$out/.leak-allow" 2>/dev/null)
+others=(); scoped=()
+while IFS= read -r -d '' f; do
+  rel=${f#"$out"/}; skip=0
+  for g in "${src_globs[@]}"; do [[ $rel == $g ]] && skip=1; done
+  if [ $skip = 1 ]; then scoped+=("$f"); else others+=("$f"); fi
+done < <(find "$out" -type f -print0)
+bad=0
+[ ${#others[@]} -gt 0 ] && grep -I -i -n -E -f "$denylist" "${others[@]}" && bad=1
+# an empty $rest would match everything, so it is skipped
+[ ${#scoped[@]} -gt 0 ] && [ -s "$rest" ] && grep -I -i -n -E -f "$rest" "${scoped[@]}" && bad=1
+exit $bad

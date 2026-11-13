@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.id, u.email, u.disabled, COALESCE(NULLIF(u.display_name, ''), split_part(u.email, '@', 1)) AS \"name!\"\n           FROM app_user u\n           WHERE NOT EXISTS (SELECT 1 FROM secret s WHERE s.owner_id = u.id AND s.kind = 'totp_seed')\n           ORDER BY u.disabled, lower(u.email)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "disabled",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "disabled"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "fcd4b257ba2807b1ee7965be30b5941d3fc5d183b8e6bf38581517bec0e1cbf3"
+}

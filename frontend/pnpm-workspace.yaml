@@ -1,0 +1,8 @@
+allowBuilds:
+  esbuild: true
+overrides:
+  '@redocly/openapi-core>minimatch': '>=11.0.1'
+auditConfig:
+  # deepmerge has no patched release; build-time dep of vite-plugin-svelte only. Revisit when one ships.
+  ignoreGhsas:
+    - GHSA-gcqx-w48m-w2h4

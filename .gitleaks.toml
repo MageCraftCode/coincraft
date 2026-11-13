@@ -1,0 +1,43 @@
+# Extends the default ruleset; scripts/leak-check adds path, Luhn and .leak-allow checks. Needs gitleaks >= 8.25.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "email"
+description = "Email address outside the allowlisted domains"
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = [
+  '''(?i)@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|x\.io|ejemplo\.com|correo\.com|users\.noreply\.github\.com)$''',
+  '''(?i)@(?:[a-z0-9-]+\.)*[a-z0-9-]*\.(?:test|invalid|localhost|example)$''',
+  '''(?i)^(?:noreply@anthropic\.com|git@github\.com)$''',
+]
+[[rules.allowlists]]
+# anonymized bank-mail fixtures: public bank sender addresses
+paths = ['''backend/crates/bank_mail/tests/fixtures/''']
+
+[[rules]]
+id = "cr-iban"
+description = "Costa Rica IBAN"
+regex = '''\bCR\d{20}\b'''
+[[rules.allowlists]]
+# fake source-account IBANs produced by the anonymizer
+paths = ['''backend/crates/bank_mail/tests/fixtures/promerica/''']
+
+[[rules]]
+id = "cr-phone"
+description = "Costa Rica phone number (+506, or 8 digits next to a phone label)"
+regex = '''(?i)(?:\+506[ -]?[2-8]\d{3}[ -]?\d{4}\b|\b(?:tel|tel[eé]fono|phone|cel|celular|mobile|whatsapp)\b\W{0,5}[5-8]\d{3}[ -]?\d{4}\b)'''
+
+
+# Narrow exceptions for default rules (needs gitleaks >= 8.25).
+[[allowlists]]
+description = "throwaway self-signed test cert key (CN=throwaway-test-only)"
+targetRules = ["private-key"]
+paths = ['''backend/crates/api/tests/fixtures/throwaway-smtp-test\.key$''']
+
+[[allowlists]]
+description = "i18n key union, not a key"
+targetRules = ["generic-api-key"]
+regexes = ['''notify\.telegram\.howto''']

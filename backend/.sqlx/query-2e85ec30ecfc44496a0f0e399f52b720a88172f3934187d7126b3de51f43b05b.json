@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM tag WHERE id = $1 AND owner_id = pw_uid()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2e85ec30ecfc44496a0f0e399f52b720a88172f3934187d7126b3de51f43b05b"
+}

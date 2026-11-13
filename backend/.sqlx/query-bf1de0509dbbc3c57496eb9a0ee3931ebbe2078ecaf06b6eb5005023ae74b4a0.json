@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT f.base, f.day, greatest(f.buy, f.sell) AS \"hi!\", least(f.buy, f.sell) AS \"lo!\" FROM fx_rate f\n        WHERE f.base = ANY($3) AND f.quote = 'CRC' AND f.day <= $2\n          AND f.day >= coalesce((SELECT max(g.day) FROM fx_rate g\n                                 WHERE g.base = f.base AND g.quote = 'CRC' AND g.day <= $1), $1)\n        ORDER BY f.day\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "base",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "base"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "day",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "hi!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "lo!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Date",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "bf1de0509dbbc3c57496eb9a0ee3931ebbe2078ecaf06b6eb5005023ae74b4a0"
+}

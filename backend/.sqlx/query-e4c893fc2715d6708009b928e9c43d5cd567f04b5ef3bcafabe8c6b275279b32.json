@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE app_user SET main_currency = COALESCE($2, main_currency),\n                display_name = COALESCE($7, display_name),\n                language = COALESCE($3, language), theme = COALESCE($4, theme),\n                timezone = COALESCE($5, timezone),\n                monthly_report = COALESCE($6, monthly_report),\n                notify_entries = COALESCE($8, notify_entries),\n                month_start_day = COALESCE($9, month_start_day)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Text",
+        "Bool",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e4c893fc2715d6708009b928e9c43d5cd567f04b5ef3bcafabe8c6b275279b32"
+}

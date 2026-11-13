@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO budget_carry_override (budget_id, month, amount) VALUES ($1, $2, $3)\n                 ON CONFLICT (budget_id, month) DO UPDATE SET amount = EXCLUDED.amount",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f9eec303d3faf31c8ea6b39adf16e79126143526c9b647cddb14b1a723446db8"
+}

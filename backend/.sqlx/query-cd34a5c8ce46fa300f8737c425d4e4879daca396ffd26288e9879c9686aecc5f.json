@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM bank_template_override WHERE owner_id = pw_uid() AND template_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd34a5c8ce46fa300f8737c425d4e4879daca396ffd26288e9879c9686aecc5f"
+}

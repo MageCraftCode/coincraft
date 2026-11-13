@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pw_entry_account($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pw_entry_account",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "721cc11f9630720928a871d7854aa5f61ec6e63e7854f198cae10c1d8bbeee9d"
+}

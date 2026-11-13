@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE import_run SET status = 'failed', error = 'interrupted', finished_at = now()\n         WHERE owner_id = pw_uid() AND status = 'running'\n           AND updated_at < now() - make_interval(mins => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6f7b386d479f3764e48a18d83ba6ec5767b965e1ea4c66ee346c9eb01f1eb142"
+}

@@ -1,0 +1,12 @@
+#!/bin/sh
+command -v just >/dev/null || { echo "leak-check: just not found (fail closed). Install: pacman -S just" >&2; exit 1; }
+# Bypass only with git push --no-verify. Args: remote name, url; stdin: local_ref local_sha remote_ref remote_sha.
+zero=0000000000000000000000000000000000000000
+while read -r _ local_sha _ remote_sha; do
+    [ "$local_sha" = "$zero" ] && continue
+    if [ "$remote_sha" = "$zero" ]; then
+        just leak-check range "$local_sha --not --remotes=$1" || exit 1
+    else
+        just leak-check range "$remote_sha..$local_sha" || exit 1
+    fi
+done

@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.rule_id, e.occurrence_date, e.inbound_message_id IS NOT NULL AS \"bank!\", r.done_through\n           FROM entry e LEFT JOIN recurrence_rule r ON r.id = e.rule_id WHERE e.id = $1 FOR UPDATE OF e",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rule_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "rule_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurrence_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "occurrence_date"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bank!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "done_through",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "done_through"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "aa12bcf77271c819939a60b680f3eb7523d02613161e7ee068b841ee778f7b51"
+}

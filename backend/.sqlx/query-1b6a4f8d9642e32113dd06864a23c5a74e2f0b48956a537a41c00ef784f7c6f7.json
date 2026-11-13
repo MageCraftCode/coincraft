@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.source_id, to_char(e.occurred_at AT TIME ZONE $1, 'YYYY-MM') AS \"month!\",\n                  (e.kind = 'income') AS \"income!\",\n                  -- The source rounds each converted entry to cents before summing.\n                  round(pw_convert(e.amount, e.currency, $2, e.occurred_at, e.fx_override), 2) AS \"c!\"\n           FROM entry e\n           JOIN account a ON a.id = e.account_id AND a.owner_id = pw_uid()\n           JOIN source_ref s ON s.local_id = e.id AND s.kind = 'entry' AND s.owner_id = pw_uid()\n           WHERE e.kind IN ('expense', 'income')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_ref",
+            "name": "source_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "month!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "income!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "c!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "1b6a4f8d9642e32113dd06864a23c5a74e2f0b48956a537a41c00ef784f7c6f7"
+}

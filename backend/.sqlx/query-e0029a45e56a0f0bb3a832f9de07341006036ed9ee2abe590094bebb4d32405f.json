@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT greatest(buy, sell) FROM fx_rate WHERE base = 'USD' AND quote = 'CRC' ORDER BY day DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "greatest",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e0029a45e56a0f0bb3a832f9de07341006036ed9ee2abe590094bebb4d32405f"
+}

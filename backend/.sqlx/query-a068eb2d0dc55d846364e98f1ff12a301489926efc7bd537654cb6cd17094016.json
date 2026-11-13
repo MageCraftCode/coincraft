@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification_channel SET status = 'ok', last_error_code = NULL, updated_at = now()\n             WHERE kind = $1 AND status <> 'ok' AND config <> '{}'::jsonb",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a068eb2d0dc55d846364e98f1ff12a301489926efc7bd537654cb6cd17094016"
+}

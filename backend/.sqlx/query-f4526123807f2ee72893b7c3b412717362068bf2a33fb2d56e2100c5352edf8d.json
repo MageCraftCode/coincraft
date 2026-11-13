@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.name,\n                  (SELECT count(*) FROM entry e WHERE e.account_id = a.id AND e.split_parent_id IS NULL) AS \"movements!\",\n                  (SELECT count(*) FROM installment_plan p WHERE p.account_id = a.id) AS \"plans!\",\n                  (SELECT count(*) FROM attachment t JOIN entry e ON e.id = t.entry_id\n                    WHERE e.account_id = a.id) AS \"attachments!\"\n           FROM account a WHERE a.owner_id = $1 ORDER BY lower(a.name), a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "movements!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "plans!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "attachments!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f4526123807f2ee72893b7c3b412717362068bf2a33fb2d56e2100c5352edf8d"
+}

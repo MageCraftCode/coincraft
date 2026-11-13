@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT description, freq, interval, anchor, end_date, created_at, done_through,\n                  (SELECT c.name FROM category c WHERE c.id = category_id) AS \"category?\"\n           FROM recurrence_rule WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "freq",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "freq"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "interval",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "interval"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "anchor",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "anchor"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "end_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "end_date"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "done_through",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "done_through"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "category?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "2aa4f9f781670cf8ffb89f372364ea944397ee48cb8cbd6733f34ee9e00e479c"
+}

@@ -1,0 +1,460 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT e.id, e.account_id, e.kind, e.amount, e.currency, e.occurred_at, e.time_known,\n               e.description, e.review_state, e.source, e.original_amount, e.original_currency, e.rule_id, e.occurrence_date, e.latitude, e.longitude, e.accuracy_m, e.fx_override,\n               CASE WHEN e.created_by IS NOT DISTINCT FROM pw_uid() THEN e.remind_at END AS \"remind_at?\",\n               e.split_parent_id, p.id AS \"pair_id?\", e.foreign_category,\n               e.created_by IS NOT DISTINCT FROM pw_uid() AS \"by_me!\",\n               a.owner_id = pw_uid() AS \"own!\",\n               (e.kind = 'transfer' AND p.id IS NULL) AS \"one_sided!\",\n               oc.id AS \"oc_id?\", oc.name AS \"oc_name?\", oc.is_system AS \"oc_system?\",\n               mc.id AS \"mc_id?\", mc.name AS \"mc_name?\",\n               sc.id AS \"sc_id?\",\n               COALESCE(NULLIF(u.display_name, ''), split_part(u.email, '@', 1)) AS \"owner_name!\",\n               COALESCE(NULLIF(cu.display_name, ''), split_part(cu.email, '@', 1)) AS \"creator_name?\",\n               me.main_currency AS \"main_currency!\",\n               ip.id AS \"ip_id?\", e.installment_no AS \"ip_no?\", ip.n AS \"ip_n?\", ip.total AS \"ip_total?\",\n               -- the early-payoff entry (no 0) settles the plan; a cuota owes what the cuotas up to it have not paid\n               CASE WHEN e.installment_no = 0 THEN 0 ELSE ip.total - COALESCE((\n                   SELECT sum(-x.amount) FROM entry x\n                   WHERE x.installment_plan_id = ip.id AND x.installment_no BETWEEN 1 AND e.installment_no), 0)\n               END AS \"ip_left?\",\n               CASE WHEN e.installment_no = 0 THEN (SELECT count(*) FROM entry x\n                   WHERE x.installment_plan_id = ip.id AND x.installment_no >= 1)\n                    ELSE e.installment_no END AS \"ip_paid?\"\n        FROM entry e\n        JOIN app_user me ON me.id = pw_uid()\n        JOIN account a ON a.id = e.account_id\n        JOIN app_user u ON u.id = a.owner_id\n        LEFT JOIN app_user cu ON cu.id = e.created_by\n        LEFT JOIN entry p ON p.id = e.transfer_pair_id\n        LEFT JOIN installment_plan ip ON ip.id = e.installment_plan_id\n        LEFT JOIN category oc ON oc.id = e.category_id\n        LEFT JOIN category mc ON a.owner_id <> pw_uid() AND mc.owner_id = pw_uid()\n             AND NOT mc.is_system AND mc.kind = oc.kind\n             AND lower(mc.name) = lower(CASE WHEN oc.is_system THEN e.foreign_category ELSE oc.name END)\n        LEFT JOIN category sc ON sc.owner_id = pw_uid() AND sc.is_system\n             AND sc.kind = CASE WHEN e.kind IN ('expense', 'income') THEN e.kind\n                                WHEN e.amount < 0 THEN 'expense' ELSE 'income' END\n        WHERE ($1::timestamptz IS NULL OR e.occurred_at >= $1)\n          AND ($2::timestamptz IS NULL OR e.occurred_at < $2)\n          AND ($3::uuid IS NULL OR e.account_id = $3)\n          AND ($4::uuid[] IS NULL OR e.id = ANY($4))\n          AND ($5::uuid[] IS NULL OR NOT e.account_id = ANY($5))\n        ORDER BY e.occurred_at, e.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "time_known",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "time_known"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "review_state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "review_state"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "original_amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "original_amount"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "original_currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "original_currency"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "rule_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "rule_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "occurrence_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "occurrence_date"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "latitude",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "latitude"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "longitude",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "longitude"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "accuracy_m",
+        "type_info": "Float4",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "accuracy_m"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "fx_override",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "fx_override"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "remind_at?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "split_parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "split_parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "pair_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 21,
+        "name": "foreign_category",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "foreign_category"
+          }
+        }
+      },
+      {
+        "ordinal": 22,
+        "name": "by_me!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 23,
+        "name": "own!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 24,
+        "name": "one_sided!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 25,
+        "name": "oc_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 26,
+        "name": "oc_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 27,
+        "name": "oc_system?",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "is_system"
+          }
+        }
+      },
+      {
+        "ordinal": 28,
+        "name": "mc_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 29,
+        "name": "mc_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 30,
+        "name": "sc_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 31,
+        "name": "owner_name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 32,
+        "name": "creator_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 33,
+        "name": "main_currency!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "main_currency"
+          }
+        }
+      },
+      {
+        "ordinal": 34,
+        "name": "ip_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 35,
+        "name": "ip_no?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "installment_no"
+          }
+        }
+      },
+      {
+        "ordinal": 36,
+        "name": "ip_n?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "n"
+          }
+        }
+      },
+      {
+        "ordinal": 37,
+        "name": "ip_total?",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 38,
+        "name": "ip_left?",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 39,
+        "name": "ip_paid?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true,
+      false,
+      true,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "6d200ee5e4d3065d8c6da4df5da396846123e330a95109751b80a8a940f58f88"
+}

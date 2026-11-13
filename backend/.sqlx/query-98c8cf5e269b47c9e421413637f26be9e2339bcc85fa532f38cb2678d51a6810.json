@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce((SELECT kind FROM fx_source) <> 'manual', false)\n             AND NOT EXISTS (SELECT 1 FROM fx_rate WHERE day = $1 AND base = 'EUR' AND quote = 'CRC')\n             AND coalesce((SELECT last_run_at < now() - interval '6 hours' FROM job WHERE kind = 'fx_eur'), true)\n             AS \"due!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "due!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "98c8cf5e269b47c9e421413637f26be9e2339bcc85fa532f38cb2678d51a6810"
+}

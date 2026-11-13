@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.account_id, (e.occurred_at AT TIME ZONE $2)::date AS \"day!\",\n                  sum(e.amount) AS \"sum!\"\n           FROM entry e\n           WHERE e.occurred_at >= $1 AND e.occurred_at <= $3\n             AND NOT EXISTS (SELECT 1 FROM entry c WHERE c.split_parent_id = e.id)\n           GROUP BY 1, 2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "sum!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "8855e7d785d66161394811034b2c8f9c036882102b9224f611d448aa5b2aec9f"
+}

@@ -1,0 +1,353 @@
+Delivered-To: titular@example.com
+From: notificacionesotp_cri@baccredomatic.com
+To: titular@example.com
+Message-ID: <0765187612157e81@example.com>
+Subject: =?utf-8?B?Q8OzZGlnbyBWZXJpZmljYWNpw7NuIGRlIENvbXBy?=
+ =?utf-8?B?YQ==?=
+MIME-Version: 1.0
+Content-Type: text/html; charset=ISO-8859-1
+Content-Transfer-Encoding: quoted-printable
+Date: Mon, 5 Aug 2024 22:04:10 +0000
+
+<html>
+
+<head>
+  <meta charset=3D"UTF-8">
+  <meta name=3D"robots" content=3D"noindex, nofollow">
+  <meta name=3D"viewport" content=3D"width=3Ddevice-width, initial-scale=3D=
+1.0">
+  <style>
+    .resp-table {
+      display: table !important;
+      align-content: center !important;
+      width: 100% !important;
+      max-width: 500px !important;
+      font-family: 'Graphik', sans-serif !important;
+      color: #333333 !important;
+      table-layout: fixed !important;
+      line-height: 0px !important;
+      background-color: #F1F2F2 !important;
+      text-align: center !important;
+    }
+
+    .comercio {
+      text-align: right !important;
+    }
+
+    .monto {
+      text-align: right !important;
+      border-top: #D8D8D8 1px solid !important;
+      padding-top: 10px !important;
+    }
+
+    .varMonto,
+    .codConf {
+      border-top: #D8D8D8 1px solid !important;
+      padding-top: 10px !important;
+    }
+
+    @media screen and (max-width: 500px) {
+      .resp-table td {
+        width: 100% !important;
+        text-align: center !important;
+        display: block !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        margin: 0 auto !important;
+        float: none !important;
+        max-width: 500px !important;
+        font-family: 'Graphik', sans-serif !important;
+        color: #333333 !important;
+        table-layout: fixed !important;
+        line-height: 0px !important;
+        background-color: #F1F2F2 !important;
+      }
+    }
+  </style>
+</head>
+
+<body
+  style=3D"margin-top:0 !important;margin-bottom:0 !important;margin-right:=
+0 !important;margin-left:0 !important;padding: 0px 0px 0px 0px;background-c=
+olor:#f2f2f2;">
+  <div itemscope=3D"" itemtype=3D"http://schema.org/PxpooOwupvcs">
+    <div itemprop=3D"potentialAction" itemscope=3D"" itemtype=3D"http://sch=
+ema.org/ViewAction">
+      <meta itemprop=3D"name" content=3D"BAC">
+    </div>
+    <meta itemprop=3D"description" content=3D"BAC">
+  </div>
+  <div style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%=
+;-ms-text-size-adjust:100%">
+    <div style=3D"max-width:500px;margin-top:0px;margin-bottom:0px;margin-r=
+ight:auto;margin-left:auto">
+      <table align=3D"center" style=3D"border-spacing:0px;margin: 0px auto;=
+width:100%;max-width:500px;font-family: Graphik, sans-serif; color: #333333=
+; text-align: left;padding: 0px;
+      margin:0px inherit;table-layout: fixed;
+          line-height:0px;background-color: #FFFFFF">
+        <!-- Inicio header rojo -->
+        <tr height=3D"62px">
+          <td style=3D"padding: 10px 10px 10px 40px;background-color:#E4002=
+B;" align=3D"left">
+            <img
+              src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%1Tpy643183-h8ff-542g-1i1p-6xe495108237%5A_Gmgl=
+btbs_PMN_wly_Mqpeqkhmde_-_Wwdfxwbexr_-_sgythq-upnpvnhm-iybgsir.iib"
+              height=3D"40" alt=3D"Logo BAC " style=3D"border-width:0;">
+          </td>
+        </tr>
+        <!-- Fin header rojo -->
+        <!-- Inicio apertura clasica -->
+        <!-- Inicio titulo principal -->
+        <tr>
+          <td style=3D"padding: 30px 40px 10px 40px;border-spacing:0" bgcol=
+or=3D"#FFFFFF" align=3D"center">
+            <p style=3D"font-size: 22px; line-height: 26px; font-weight: bo=
+ld; margin: 0.4em">
+              Estimado/a Cliente
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style=3D"padding: 10px 40px 15px 40px;border-spacing:0" bgcol=
+or=3D"#F1F2F2">
+            <p style=3D"font-size: 15px; line-height: 2em; margin: 0.4em;te=
+xt-align: center;color: #6D6E71">
+              Para completar la compra con su tarjeta BAC terminada en <STR=
+ONG>1111</STRONG>,
+              verifique la siguiente informaci=F3n y si es correcta ingrese=
+ el c=F3digo de confirmaci=F3n</p>
+            <br>
+          </td>
+        </tr>
+      </table>
+      <table class=3D"resp-table">
+        <tr>
+          <td class=3D"comercio" style=3D"width:30%">
+            <p style=3D"font-size: 15px; color: #6D6E71;">
+              Comercio:
+            </p>
+            <br>
+          </td>
+          <td style=3D"width:70%;">
+            <p style=3D"font-size: 15px">
+              <strong>TIENDA DEMO CRI</strong>
+            </p>
+            <br>
+          </td>
+        </tr>
+        <tr>
+          <td class=3D"monto" style=3D"width:30%;">
+            <p style=3D"font-size: 15px;color: #6D6E71;">
+              Monto:
+            </p>
+            <br>
+          </td>
+          <td class=3D"varMonto" style=3D"width:70%;">
+            <p style=3D"font-size: 15px">
+              <strong>CRC 844,216.45</strong>
+            </p>
+            <br>
+          </td>
+        </tr>
+        <tr>
+          <td class=3D"codConf" colspan=3D"2" style=3D"border-top: #D8D8D8 =
+1px solid; padding-top: 10px;">
+            <p style=3D"font-size: 15px;color: #4D4D4F">
+              C=F3digo de Confirmaci=F3n:
+            </p>
+            <br>
+          </td>
+        </tr>
+        <tr>
+          <td colspan=3D"2" style=3D"padding-top: 0px;">
+            <p style=3D"font-size: 25px;">
+              <strong>571902</strong>
+            </p>
+            <br>
+          </td>
+        </tr>
+      </table>
+      <table align=3D"center" style=3D"border-spacing:0px;margin: 0px auto;=
+width:100%;max-width:500px;font-family: 'Graphik', sans-serif;; color: #333=
+333; text-align: left;padding: 0px;margin:0px inherit;table-layout: fixed;
+      line-height:0px;background-color: #F1F2F2">
+        <tr>
+          <td style=3D"padding: 10px 40px 15px 40px;border-spacing:0">
+            <br>
+            <p style=3D"font-size: 15px; line-height: 2em; margin: 0.4em;te=
+xt-align: center;color: #6D6E71">
+              Por seguridad no comparta la informaci=F3n del c=F3digo, veri=
+fique el nombre del comercio y
+              monto de su compra.
+              <br>Si desconoce esta solicitud, comun=EDquese con el banco i=
+nmediatamente.
+          </td>
+        </tr>
+        <tr style=3D"background-color: #E4002B">
+          <td style=3D"padding: 10px 40px 10px 40px;">
+            <p style=3D"font-size: 13px; color: #FFFFFF; line-height: 16px;=
+text-align: center;margin: 0.4em">
+              Este comunicado es v=E1lido para <strong>Costa Rica</strong>
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td class=3D"one-column bg-gray padding-top-25 padding-bottom-25"
+            style=3D"padding: 0;padding-top: 25px;padding-bottom: 25px;back=
+ground-color: #F1F1F2;">
+            <table width=3D"100%" style=3D"border-spacing: 0;font-family: G=
+raphik, Helvetica, sans-serif;color: #333333;">
+              <tr>
+                <td class=3D"inner contents padding-left-20 padding-right-2=
+0 text-center"
+                  style=3D"padding: 0;width: 100%;padding-left: 20px;paddin=
+g-right: 20px;text-align: center !important;">
+                  <p class=3D"text-16 margin-0 text-thin"
+                    style=3D"margin: 0 !important;line-height: 1.5;font-siz=
+e: 16px;font-weight: 300;">
+                    =BFNecesit=E1s asistencia? =A1Contactanos!
+                  </p>
+                </td>
+              </tr>
+              <tr>
+                <td class=3D"inner contents text-center padding-bottom-15"
+                  style=3D"padding: 0;width: 100%;padding-bottom: 15px;text=
+-align: center !important;">
+                  <div class=3D"padding-left-20 padding-right-20 padding-to=
+p-15"
+                    style=3D"display: inline-block;padding-top: 15px;paddin=
+g-left: 20px;padding-right: 20px;">
+                    <a class=3D"text-14 link-black"
+                      style=3D"vertical-align: top;display: inline-block;co=
+lor: #000000;text-decoration: none;font-size: 14px;">
+                      <img
+                        src=3D"http://images.info.baccredomatic.com/HkhyxuS=
+vgbcn/clients/QBSAAJIWARXASUJYGNTZBBC/%3T22h1145c-9psk-6up1-9604-p4bv92t7j8=
+26%0D_xqqvinbg_ufjwvlpo.xni"
+                        alt=3D""
+                        style=3D"vertical-align: top;width: 50px;min-width:=
+ 50px;height: auto;margin-right: 10px;display: inline-block;border: 0;">
+                      <div class=3D"text-left" style=3D"display:inline-bloc=
+k;text-align:left;">
+                        <p class=3D"text-14 link-black line-height-1"
+                          style=3D"margin: 0;line-height: 1;color: #000000;=
+font-size: 14px;"><span>V=EDa Whatsapp</span></p>
+                        <p class=3D"text-10 link-blue" style=3D"margin: 0;l=
+ine-height: 1.5;color: #1075bb;font-size: 14px;">
+                          <span>(506) 2258-1078<br>Digite Compra Segura</sp=
+an>
+                        </p>
+                      </div>
+                    </a>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td class=3D"inner contents text-center padding-top-10 padd=
+ing-left-50 padding-right-50"
+                  style=3D"padding: 0;width: 100%;padding-top: 10px;padding=
+-left: 50px;padding-right: 50px;text-align: center !important;">
+                  <hr style=3D"color: #D8D8D8;background-color: #D8D8D8;bor=
+der: none;height: 1px;margin: 0;">
+                </td>
+              </tr>
+              <tr>
+                <td class=3D"inner contents text-center padding-top-20"
+                  style=3D"padding: 0;width: 100%;padding-top: 20px;text-al=
+ign: center !important;">
+                  <a class=3D"link-black" href=3D"https://5wxlpbvy.r.us-eas=
+t-1.awstrack.me/L0/eaxkt:%2M%3Ooi-ph.afsaelgu.pch%8UNEYUimiyumbblGN%9O/3/30=
+06046hm1o41u5v-m21pr049-m249-2k1i-0mde-00w3i95uw3v6-969100/EBV3eVvZoNlplrp_=
+JkDW9V4k-b4=3D101"
+                    style=3D"vertical-align: top;display: inline-block;colo=
+r: #000000;text-decoration: none;">
+                    <img
+                      src=3D"http://images.info.baccredomatic.com/HkhyxuSvg=
+bcn/clients/QBSAAJIWARXASUJYGNTZBBC/%2H95j10822-00af-5106-4f72-590xo5aj4d7f=
+%2J_hgwvpyqx_umxegwsw.ryd"
+                      alt=3D""
+                      style=3D"vertical-align: top;width: 25px;min-width: 2=
+5px;height: auto;margin: 0 25px;display: inline-block;border: 0;">
+                  </a>
+                  <a class=3D"link-black" href=3D"https://5wxlpbvy.r.us-eas=
+t-1.awstrack.me/L0/xtlhm:%2A%6Qwatcosm.euk%3CGJNDjgwbasvoeNK/3/3006046hm1o4=
+1u5v-m21pr049-m249-2k1i-0mde-00w3i95uw3v6-969100/zInY1HpFMmWH-q7URk6SjuPUbA=
+K=3D444"
+                    style=3D"vertical-align: top;display: inline-block;colo=
+r: #000000;text-decoration: none;">
+                    <img
+                      src=3D"http://images.info.baccredomatic.com/HkhyxuSvg=
+bcn/clients/QBSAAJIWARXASUJYGNTZBBC/%6E6ej0j873-76n3-91n3-o297-283772ad615p=
+%1T_skmpnawo_puwcewa.ckg"
+                      alt=3D""
+                      style=3D"vertical-align: top;width: 25px;min-width: 2=
+5px;height: auto;margin: 0 25px;display: inline-block;border: 0;">
+                  </a>
+                  <a class=3D"link-black" href=3D"https://5wxlpbvy.r.us-eas=
+t-1.awstrack.me/L0/edxbd:%2F%2Zbpg.zcpssedmi.mcc%4Qzkh_ownazoqcye_bw/3/3006=
+046hm1o41u5v-m21pr049-m249-2k1i-0mde-00w3i95uw3v6-969100/_D8QFZ4PIKkS4Uth2v=
+BASgLwMGN=3D275"
+                    style=3D"vertical-align: top;display: inline-block;colo=
+r: #000000;text-decoration: none;">
+                    <img
+                      src=3D"http://images.info.baccredomatic.com/HkhyxuSvg=
+bcn/clients/QBSAAJIWARXASUJYGNTZBBC/%4S50m53xo8-g283-50mo-1509-7n6r511579p3=
+%0Y_fvonrktc_cjnpipufa.gxf"
+                      alt=3D""
+                      style=3D"vertical-align: top;width: 25px;min-width: 2=
+5px;height: auto;margin: 0 25px;display: inline-block;border: 0;">
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <!-- Inicio No respuesta Correo -->
+
+        <tr>
+          <td class=3D"one-column bg-dark-gray padding-top-10 padding-botto=
+m-10"
+            style=3D"padding: 0;padding-top: 10px;padding-bottom: 10px;back=
+ground-color: #4D4D4F;">
+            <table width=3D"100%" style=3D"border-spacing: 0;font-family: G=
+raphik, Helvetica, sans-serif;color: #333333;">
+              <tr>
+                <td class=3D"inner contents padding-left-20 padding-right-2=
+0 text-center"
+                  style=3D"padding: 0;width: 100%;padding-left: 20px;paddin=
+g-right: 20px;text-align: center !important;">
+                  <p class=3D"text-12 margin-0 text-thin text-white"
+                    style=3D"margin: 0 !important;line-height: 1.5;color: #=
+FFFFFF;font-size: 12px;font-weight: 300;">
+                    No necesita responder este mensaje, ya que es informati=
+vo y se genera de forma autom=E1tica.
+                  </p>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <!--Fin No Respuesta Correo-->
+
+        <tr style=3D"background-color: #3d3d3f">
+          <td style=3D"padding: 20px 10px 20px 10px;" align=3D"center">
+            <p
+              style=3D"margin-top:0;margin-bottom:0;margin-right:0;margin-l=
+eft:0;line-height:1.5;color:#ffffff;font-weight:300;font-size:10px;">
+              TODOS LOS DERECHOS RESERVADOS. 2022 =A9 BAC INTERNATIONAL BAN=
+K
+            </p>
+          </td>
+        </tr>
+        <!-- Fin nuevo footer oscuro -->
+      </table>
+    </div>
+  </div>
+<img alt=3D"" src=3D"https://5wxlpbvy.r.us-east-1.awstrack.me/I9/8786046hm1=
+o41u5v-m21pr049-m249-2k1i-0mde-00w3i95uw3v6-969100/BQ1Z-AJR5CVUxeKcZUBxh5v0=
+i9U=3D129" style=3D"display: none; width: 1px; height: 1px;">
+</body>
+
+</html>

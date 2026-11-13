@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM source_ref s JOIN entry e ON e.id = s.local_id\n           WHERE s.owner_id = pw_uid() AND s.kind = 'entry' AND e.kind = 'transfer'\n             AND e.transfer_pair_id IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4d255fb60cab30f1e481580d8406ed0422701e7b7f5620ce001689215413adb9"
+}

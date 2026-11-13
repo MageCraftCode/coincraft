@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO source_ref (owner_id, kind, source_id, local_id) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (owner_id, kind, source_id) DO UPDATE SET local_id = EXCLUDED.local_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4e8bf98af2c0a3d726c1085f767d2417a2e0ebc9153a4c4e0ac8c19698944bb8"
+}

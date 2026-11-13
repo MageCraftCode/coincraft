@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mail_source SET state = 'dry_run' WHERE id = $1 AND owner_id = pw_uid()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aaa9011519358fff36c7b7f0b827d25bb27e86bcbfd76360276e7b2469f2bec3"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bank_pattern_disabled (owner_id, pattern_id) VALUES (pw_uid(), $1) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6b8103f12bf54083e31c3946169b27c7bdeb22a393684f09ea4e80473768f43"
+}

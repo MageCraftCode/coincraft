@@ -1,0 +1,104 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.account_id, e.kind, e.amount, e.transfer_pair_id, e.split_parent_id,\n                  EXISTS (SELECT 1 FROM entry c WHERE c.split_parent_id = e.id) AS \"is_parent!\",\n                  pw_can_write(e.account_id) AS \"w!\",\n                  pw_account_access(e.account_id) IS NOT DISTINCT FROM 'owner' AS \"owner!\",\n                  pw_can_write(pw_entry_account(e.transfer_pair_id)) AS \"pair_w!\"\n           FROM entry e WHERE e.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "transfer_pair_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "transfer_pair_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "split_parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "split_parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_parent!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "w!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "owner!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "pair_w!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bd5ddbbd64649b9d3268e8fd316372493df5a7acbbdb4e996d368c3f3e47b45d"
+}

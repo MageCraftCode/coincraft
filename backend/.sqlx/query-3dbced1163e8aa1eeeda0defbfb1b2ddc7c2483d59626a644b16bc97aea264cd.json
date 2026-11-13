@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM entry_tag WHERE entry_id = $1\n           AND tag_id = ANY(pw_map_tags($2, ARRAY(SELECT id FROM tag WHERE owner_id = pw_uid())))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3dbced1163e8aa1eeeda0defbfb1b2ddc7c2483d59626a644b16bc97aea264cd"
+}

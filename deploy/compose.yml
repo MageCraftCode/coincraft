@@ -1,0 +1,89 @@
+# CoinCraft production stack. Run from this directory with a ./secrets dir and a .env
+# (see docs/book/src/install.md). Build the image from the repo root:
+# `docker build -f deploy/Dockerfile --build-arg COINCRAFT_COMMIT=$(git describe --always --dirty) -t coincraft:latest .`
+name: ${COINCRAFT_PROJECT:-coincraft}
+
+services:
+  db:
+    image: postgres:17 # default locale en_US.utf8: lower() must fold accented capitals; never a C locale
+    restart: unless-stopped
+    mem_limit: 1g
+    environment:
+      POSTGRES_USER: coincraft_owner # superuser of this cluster; owns the schema, runs migrations
+      POSTGRES_DB: coincraft
+      POSTGRES_PASSWORD_FILE: /run/secrets/coincraft_db_owner_password
+    secrets: [coincraft_db_owner_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coincraft_owner -d coincraft"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  app:
+    image: ${COINCRAFT_IMAGE:-coincraft:latest}
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://db/coincraft # host and database only; the app role's password is a secret file
+      TRUST_PROXY: ${COINCRAFT_TRUST_PROXY:-1}
+      # Peers whose X-Forwarded-For / CF-Connecting-IP is believed. Override the whole CIDR list in .env
+      # for a proxy on the host (see docs/book/src/install.md, "Client IP and rate limiting").
+      COINCRAFT_CADDY_CIDR: ${COINCRAFT_CADDY_CIDR:-${COINCRAFT_CADDY_IP:-172.30.60.250}/32}
+      COINCRAFT_TUNNEL_CIDR: ${COINCRAFT_TUNNEL_CIDR:-${COINCRAFT_TUNNEL_IP:-172.30.61.250}/32}
+      COINCRAFT_NOTIFY_TICK_SECS: ${COINCRAFT_NOTIFY_TICK_SECS:-60}
+      COINCRAFT_FX_ALLOW_PRIVATE: ${COINCRAFT_FX_ALLOW_PRIVATE:-}
+      PUBLIC_URL: ${COINCRAFT_PUBLIC_URL:-}
+      # Base URL of the hosted-service import API (empty = import disabled); set it in .env.
+      COINCRAFT_IMPORT_URL: ${COINCRAFT_IMPORT_URL:-}
+      COINCRAFT_FX_HACIENDA_URL: ${COINCRAFT_FX_HACIENDA_URL:-}
+      RUST_LOG: ${RUST_LOG:-}
+      # Optional page explaining how to create a personal API token at that source (empty = no link shown).
+      COINCRAFT_IMPORT_HELP_URL: ${COINCRAFT_IMPORT_HELP_URL:-}
+    secrets: [coincraft_kek, coincraft_pepper, coincraft_db_app_password]
+    volumes:
+      - attachments:/data/attachments
+    ports:
+      - "${COINCRAFT_PUBLISH:-127.0.0.1:8095}:8088"
+    networks: [internal, edge, tunnel]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/api/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+
+  # One-off: `docker compose run --rm migrate` (needs the owner secret; the app never gets it).
+  migrate:
+    image: ${COINCRAFT_IMAGE:-coincraft:latest}
+    profiles: [tools]
+    command: ["coincraft-cli", "migrate"]
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://db/coincraft
+    secrets: [coincraft_db_owner_password, coincraft_db_app_password]
+    networks: [internal]
+
+networks:
+  internal: # app <-> db only; no route out
+    internal: true
+  edge: # for a proxy container (Caddy, nginx); its address is the trusted X-Forwarded-For peer
+    name: ${COINCRAFT_EDGE_NET:-coincraft_edge}
+    ipam: {config: [{subnet: "${COINCRAFT_EDGE_SUBNET:-172.30.60.0/24}"}]}
+  tunnel: # for a tunnel container (e.g. cloudflared); its address is the trusted CF-Connecting-IP peer
+    name: ${COINCRAFT_TUNNEL_NET:-coincraft_tunnel}
+    ipam: {config: [{subnet: "${COINCRAFT_TUNNEL_SUBNET:-172.30.61.0/24}"}]}
+
+volumes:
+  pgdata:
+  attachments:
+
+secrets:
+  coincraft_kek: {file: ./secrets/coincraft_kek}
+  coincraft_pepper: {file: ./secrets/coincraft_pepper}
+  coincraft_db_owner_password: {file: ./secrets/coincraft_db_owner_password}
+  coincraft_db_app_password: {file: ./secrets/coincraft_db_app_password}

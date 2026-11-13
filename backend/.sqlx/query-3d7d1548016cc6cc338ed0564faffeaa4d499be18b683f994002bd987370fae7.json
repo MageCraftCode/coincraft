@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET reminded_at = now()\n           WHERE created_by = pw_uid() AND remind_at <= now() AND reminded_at IS NULL\n           RETURNING id, remind_at AS \"remind_at!\",\n                     (SELECT c.name FROM category c WHERE c.id = entry.category_id) AS \"category?\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "remind_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "remind_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "category?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "3d7d1548016cc6cc338ed0564faffeaa4d499be18b683f994002bd987370fae7"
+}

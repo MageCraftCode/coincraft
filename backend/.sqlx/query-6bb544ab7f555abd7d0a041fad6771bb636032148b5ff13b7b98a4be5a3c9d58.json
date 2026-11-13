@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recurrence_rule SET bank_rule_id = NULL WHERE id = $1 AND bank_rule_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6bb544ab7f555abd7d0a041fad6771bb636032148b5ff13b7b98a4be5a3c9d58"
+}

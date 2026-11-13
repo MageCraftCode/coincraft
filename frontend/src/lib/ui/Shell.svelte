@@ -1,0 +1,156 @@
+<script lang="ts" module>
+	let fromDrawer = false;
+</script>
+
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { onMount, tick } from 'svelte';
+	import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
+	import { client, ok } from '#lib/api.ts';
+	import { i18n, setLang, t } from '#lib/i18n.svelte.ts';
+	import { me } from '#lib/me.svelte.ts';
+	import { formatMoney } from '#lib/money.ts';
+	import { BRAND } from '#lib/brand.ts';
+	import { initPeriod, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
+	import { loadSummary, summary } from '#lib/summary.svelte.ts';
+	import { applyTheme } from '#lib/theme.ts';
+	import AccountsPanel from './AccountsPanel.svelte';
+	import Bell from './Bell.svelte';
+	import Fab from './Fab.svelte';
+	import Logo from './Logo.svelte';
+	import Nav from './Nav.svelte';
+
+	// `period` turns on the header's period/accounts controls; `onwrite` lets the page reload after a transfer.
+	let { title, fab = null, period: withPeriod = false, allTime = false, monthNav = true, children, right, search, onwrite }: { title: string; fab?: 'expense' | 'income' | null; period?: boolean; allTime?: boolean; monthNav?: boolean; children: Snippet; right?: Snippet; search?: Snippet; onwrite?: () => void } = $props();
+
+	let open = $state(false),
+		panelOpen = $state(false),
+		offline = $state(false),
+		menuBtn = $state<HTMLButtonElement>(),
+		closeBtn = $state<HTMLButtonElement>(),
+		heading = $state<HTMLHeadingElement>();
+
+	async function toggle(next: boolean) {
+		open = next;
+		await tick();
+		(next ? closeBtn : menuBtn)?.focus();
+	}
+	// A 401 here sends the visitor to /login (inside the client).
+	const loadMe = () =>
+		ok(client.GET('/me'))
+			.then((m) => {
+				// The instance requires two-factor and this user has none: nothing else is offered.
+				if (m.two_factor_required) void goto('/setup-2fa');
+				setLang(m.language);
+				applyTheme(m.theme === 'light' ? 'light' : 'dark');
+				me.email = m.email;
+				me.display_name = m.display_name;
+				me.timezone = m.timezone;
+				me.monthStartDay = m.month_start_day;
+				initPeriod(m.timezone, m.month_start_day);
+			})
+			.catch((error) => {
+				if (error instanceof TypeError) offline = true;
+			});
+	// Only real pages mount a Shell, so the 404 page never calls /me.
+	$effect(() => {
+		if (me.loaded) return;
+		me.loaded = true;
+		void loadMe();
+	});
+	// Re-reads when the period or the excluded accounts change; the nav totals come from it on every page.
+	$effect(() => {
+		void loadSummary();
+	});
+	// The controls wait for the period: it is set once /me has given the timezone.
+	const showPeriod = $derived((withPeriod || allTime) && !!(period.month || period.from));
+	const subtitle = $derived(`${period.excluded.length ? t('panel.custom') : t('panel.all_accounts')}${monthNav || allTime ? ` / ${allTime ? t('period.all_time') : rangeText(i18n.lang)}` : ''}`);
+	const money = (v: string) => formatMoney(v, summary.data!.currency, i18n.lang);
+	const totals = $derived(
+		summary.data ? { net: (/^-|^0(\.0+)?$/.test(summary.data.left) ? '' : '+') + money(summary.data.left), expenses: money(summary.data.expenses), income: money(summary.data.incomes) } : {}
+	);
+	async function closePanel() {
+		panelOpen = false;
+		await tick();
+		// The phone and desktop toggles are CSS-hidden alternatives: focus the one that is laid out.
+		[...document.querySelectorAll<HTMLElement>('header button[aria-controls="accounts-panel"]')].find((b) => b.offsetParent)?.focus();
+	}
+	// Every page mounts its own Shell, so a drawer link remounts it: the flag carries "came from the drawer" over.
+	onMount(() => {
+		offline = !navigator.onLine;
+		const setOffline = () => (offline = !navigator.onLine);
+		// Loads that failed while offline would otherwise stay on their error until a manual Retry.
+		const reload = () => {
+			setOffline();
+			void loadSummary();
+			onwrite?.();
+		};
+		// A start day (or zone) changed on another device or tab: the period bounds shown here would be stale.
+		const refreshMe = () => document.visibilityState === 'visible' && void loadMe();
+		document.addEventListener('visibilitychange', refreshMe);
+		window.addEventListener('online', reload);
+		window.addEventListener('offline', setOffline);
+		if (fromDrawer) {
+			fromDrawer = false;
+			heading?.focus();
+		}
+		return () => {
+			document.removeEventListener('visibilitychange', refreshMe);
+			window.removeEventListener('online', reload);
+			window.removeEventListener('offline', setOffline);
+		};
+	});
+</script>
+
+<svelte:head><title>{title} · {BRAND}</title></svelte:head>
+<svelte:window onkeydown={(e) => open && e.key === 'Escape' && toggle(false)} />
+
+<div class={open ? 'fixed inset-0 z-40 lg:static' : 'hidden lg:block'}>
+	<button type="button" tabindex="-1" aria-hidden="true" class="absolute inset-0 bg-scrim lg:hidden" onclick={() => toggle(false)}></button>
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (bubbling from the links; Enter on a link also fires click) -->
+	<aside onclick={(e) => (fromDrawer = !!(e.target as Element).closest('a'))} class="absolute inset-y-0 left-0 flex w-[300px] max-w-[85%] flex-col border-r border-line bg-side lg:fixed lg:z-20 lg:w-60 lg:max-w-none">
+		<div class="flex shrink-0 items-center justify-between pr-2">
+			<div class="flex h-16 items-center gap-2.5 px-4">
+				<Logo class="size-8" /><span class="text-lg font-semibold tracking-tight">{BRAND}</span>
+			</div>
+			<button bind:this={closeBtn} type="button" class="grid size-11 place-items-center text-muted lg:hidden" aria-label={t('nav.close_menu')} onclick={() => toggle(false)}><X class="size-5" aria-hidden="true" /></button>
+		</div>
+		<Nav {totals} review={summary.data?.to_review} />
+	</aside>
+</div>
+
+<!-- `inert` while the drawer is open keeps Tab inside it. -->
+<div class="flex h-dvh flex-col lg:pl-60" inert={open}>
+	<header class="flex min-h-16 shrink-0 items-center gap-1 border-b border-line bg-bg px-2 lg:px-6">
+		<button bind:this={menuBtn} type="button" class="grid size-11 place-items-center rounded-lg lg:hidden" aria-label={t('nav.open_menu')} aria-expanded={open} onclick={() => toggle(true)}><Menu class="size-6" aria-hidden="true" /></button>
+		<Logo class="size-7 shrink-0" />
+		<div class="min-w-0 flex-1 lg:mr-6 lg:min-w-48 {showPeriod && !allTime && monthNav ? 'lg:flex-none' : ''}">
+			<h1 bind:this={heading} tabindex="-1" class="truncate text-lg font-semibold leading-tight outline-none">{title}</h1>
+			{#if showPeriod}<button type="button" class="block max-w-full truncate text-left text-xs text-muted lg:hidden" aria-controls="accounts-panel" aria-expanded={panelOpen} onclick={() => (panelOpen = true)}>{subtitle}</button>{/if}
+		</div>
+		{#if showPeriod && !allTime && monthNav}
+			<div class="mr-auto hidden items-center gap-1 lg:flex">
+				<button type="button" class="grid size-10 place-items-center rounded-lg text-muted disabled:opacity-40" aria-label={t('header.prev_period')} disabled={!period.month} onclick={() => shiftMonth(-1)}><ChevronLeft class="size-5" aria-hidden="true" /></button>
+				<span class="flex min-h-10 items-center gap-2 px-3"><CalendarDays class="size-5" aria-hidden="true" /><span class="flex flex-col"><span class="font-semibold leading-tight">{rangeLabel(i18n.lang)}</span>{#if period.month}<span class="num text-xs leading-tight text-muted" data-testid="period-range">{rangeText(i18n.lang)}</span>{/if}</span></span>
+				<button type="button" class="grid size-10 place-items-center rounded-lg text-muted disabled:opacity-40" aria-label={t('header.next_period')} disabled={!period.month} onclick={() => shiftMonth(1)}><ChevronRight class="size-5" aria-hidden="true" /></button>
+			</div>
+		{/if}
+		{#if search}{@render search()}{:else if showPeriod}<button type="button" class="grid size-11 place-items-center rounded-lg text-muted" aria-label={t('header.search')}><Search class="size-5" aria-hidden="true" /></button>{/if}
+		{#if showPeriod}
+			<button type="button" class="grid size-11 place-items-center rounded-lg text-muted lg:hidden" aria-label={t('panel.title')} aria-controls="accounts-panel" aria-expanded={panelOpen} onclick={() => (panelOpen = true)}><CalendarDays class="size-5" aria-hidden="true" /></button>
+			<button type="button" class="hidden flex-col items-start rounded-lg px-3 py-1.5 text-left lg:flex {panelOpen ? 'bg-surface2' : 'hover:bg-surface2'}" aria-controls="accounts-panel" aria-expanded={panelOpen} onclick={() => (panelOpen = !panelOpen)}>
+				<span class="flex items-center gap-1.5 text-sm font-semibold"><SlidersHorizontal class="size-4" aria-hidden="true" />{period.excluded.length ? t('panel.custom') : t('panel.all_accounts')}<ChevronDown class="size-4" aria-hidden="true" /></span>
+				{#if allTime || !monthNav}<span class="num text-xs text-muted">{allTime ? t('period.all_time') : rangeText(i18n.lang)}</span>{/if}
+			</button>
+		{/if}
+		<Bell />
+	</header>
+	{#if offline}<div role="status" class="border-b border-line bg-surface2 px-4 py-2 text-sm text-muted">{t('common.offline')}</div>{/if}
+	<div class="relative flex min-h-0 flex-1">
+		<main class="min-w-0 flex-1 overflow-y-auto" id="main">{@render children()}</main>
+		{#if right}<aside class="hidden w-[420px] shrink-0 overflow-y-auto border-l border-line lg:block">{@render right()}</aside>{/if}
+		{#if fab}<Fab kind={fab} shifted={showPeriod && panelOpen} onsaved={() => { void loadSummary(); onwrite?.(); }} />{/if}
+		{#if showPeriod && panelOpen}<AccountsPanel onclose={closePanel} {onwrite} />{/if}
+	</div>
+</div>

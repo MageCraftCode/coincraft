@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET category_id = CASE WHEN $2 THEN $3 ELSE category_id END,\n                foreign_category = CASE WHEN $2 THEN $4 ELSE foreign_category END,\n                description = COALESCE($5, description)\n         WHERE installment_plan_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0ce9b5294579f0d04f0e172fee3d04c3594a244a8dca21d06482a297e7f8e1c8"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bank_holder_name (owner_id, names) VALUES (pw_uid(), $1)\n         ON CONFLICT (owner_id) DO UPDATE SET names = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "78849009f9b202cd51b3356fa65e4334a93f3142ea854b8843d780c9059018cc"
+}

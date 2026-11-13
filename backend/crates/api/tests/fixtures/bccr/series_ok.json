@@ -1,0 +1,15 @@
+{
+  "estado": true,
+  "mensaje": "Consulta exitosa",
+  "datos": [
+    {
+      "codigoIndicador": "317",
+      "nombreIndicador": "Tipo de cambio de compra",
+      "series": [
+        { "fecha": "2026-10-15", "valorDatoPorPeriodo": 505.12 },
+        { "fecha": "2026-10-16", "valorDatoPorPeriodo": 504.9 },
+        { "fecha": "2026-10-17", "valorDatoPorPeriodo": 505.1 }
+      ]
+    }
+  ]
+}

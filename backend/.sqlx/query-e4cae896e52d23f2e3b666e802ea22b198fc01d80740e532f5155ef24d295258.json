@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification (owner_id, kind, name, ref_kind, ref_id, dedup_key)\n         VALUES (pw_uid(), $1, $2, $3, $4, $5)\n         ON CONFLICT (owner_id, dedup_key) DO NOTHING RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e4cae896e52d23f2e3b666e802ea22b198fc01d80740e532f5155ef24d295258"
+}

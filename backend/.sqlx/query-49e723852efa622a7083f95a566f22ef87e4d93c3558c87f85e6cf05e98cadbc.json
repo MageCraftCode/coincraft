@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification_channel SET status = 'unset', updated_at = now()\n         WHERE kind = 'push' AND NOT EXISTS (SELECT 1 FROM push_subscription)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "49e723852efa622a7083f95a566f22ef87e4d93c3558c87f85e6cf05e98cadbc"
+}

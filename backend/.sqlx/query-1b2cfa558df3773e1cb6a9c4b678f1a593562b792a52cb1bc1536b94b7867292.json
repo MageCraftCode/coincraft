@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bank_rule (owner_id, merchant_norm, category_id, tag_ids, origin)\n         VALUES (pw_uid(), $1, $2, $3, 'learned')\n         ON CONFLICT (owner_id, merchant_norm) DO UPDATE SET category_id = $2, tag_ids = $3, origin = 'learned'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b2cfa558df3773e1cb6a9c4b678f1a593562b792a52cb1bc1536b94b7867292"
+}

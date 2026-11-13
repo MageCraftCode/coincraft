@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT names FROM bank_holder_name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "names",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_holder_name",
+            "name": "names"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "421d6aa11ae1558a3f3511c22b41c97419c9c2b8d4334ed2397dacc1c85b7263"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbound_message SET dismissed_at = now()\n         WHERE owner_id = pw_uid() AND outcome = 'ignored' AND booked_at IS NULL AND dismissed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c406eac5d865c123e46ade72c1e9810d9fc28c00d36394f659f3ae38f3174d38"
+}

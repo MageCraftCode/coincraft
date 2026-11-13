@@ -1,0 +1,83 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT account_id, total, n, first_date, paid_off_on, pw_can_write(account_id) AS \"w!\"\n           FROM installment_plan WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "total",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "n",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "n"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "first_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "first_date"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "paid_off_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "paid_off_on"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "w!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "7ca788145e78c91163a31e86bb0c05f9abac0fc5ad3f50e1a61c28daef42b64d"
+}

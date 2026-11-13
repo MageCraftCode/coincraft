@@ -1,0 +1,250 @@
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { crToday, makeUser, uniq, typeAmount as type, crAt } from './helpers';
+
+const origin = (info: TestInfo) => new URL(info.project.use.baseURL!).origin;
+type Entry = { id: string; amount: string; description: string; tags: { name: string }[]; location: { latitude: number } | null };
+
+async function post(page: Page, info: TestInfo, path: string, data: object) {
+	const response = await page.request.post(path, { data, headers: { origin: origin(info) } });
+	expect(response.ok(), await response.text()).toBe(true);
+	return response.json();
+}
+const list = async (page: Page, info: TestInfo) =>
+	(await (await page.request.get(`/api/entries?month=${crToday().slice(0, 7)}`, { headers: { origin: origin(info) } })).json()) as Entry[];
+
+async function setup(page: Page, info: TestInfo, suffix: string, language: 'en' | 'es' = 'en') {
+	await makeUser(page, uniq(`e2e-form-${suffix}-${info.project.name}@example.test`), language);
+	const account = (await post(page, info, '/api/accounts', { name: 'E2E CRC', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	const category = (await post(page, info, '/api/categories', { name: 'E2E Food', kind: 'expense' })) as { id: string };
+	return { account, category };
+}
+
+async function openForm(page: Page, name = 'New expense') {
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: 'New entry' }).click();
+	const dialog = page.getByRole('dialog', { name });
+	await expect(dialog).toBeVisible();
+	return dialog;
+}
+const save = (dialog: Locator) => dialog.getByRole('button', { name: /^(Save|Guardar)/ });
+
+test('keypad_parsing', async ({ page }, info) => {
+	await setup(page, info, 'keypad');
+	let dialog = await openForm(page);
+	await expect(save(dialog)).toBeDisabled();
+	await type(dialog, ',');
+	await expect(save(dialog)).toBeDisabled();
+	await dialog.getByRole('button', { name: 'Delete digit' }).click();
+	await type(dialog, '12');
+	await expect(save(dialog)).toBeEnabled();
+	await type(dialog, ',234');
+	await expect(save(dialog)).toBeDisabled();
+	for (let i = 0; i < 3; i++) await dialog.getByRole('button', { name: 'Delete digit' }).click();
+	await expect(save(dialog)).toBeEnabled();
+	await type(dialog, '5');
+	await expect(dialog.getByLabel('Amount')).toHaveValue('12,5');
+	await expect(dialog.getByText('12.5', { exact: true })).toBeVisible();
+	await dialog.getByLabel('Amount').fill('1234567');
+	await expect(dialog.getByText('1,234,567.00')).toBeVisible();
+	await dialog.getByLabel('Amount').fill('12,5');
+	await save(dialog).click();
+	await expect(dialog).toHaveCount(0);
+	dialog = await openForm(page);
+	await type(dialog, '0012');
+	await save(dialog).click();
+	await expect(dialog).toHaveCount(0);
+	expect((await list(page, info)).map((e) => e.amount).sort()).toEqual(['-12.0000', '-12.5000']);
+});
+
+test('double_tap_one_entry', async ({ page }, info) => {
+	await setup(page, info, 'double');
+	let aborted = false;
+	await page.route('**/api/entries', (route) => {
+		if (route.request().method() === 'POST' && !aborted) {
+			aborted = true;
+			return route.abort();
+		}
+		return route.continue();
+	});
+	const dialog = await openForm(page);
+	await type(dialog, '5');
+	await save(dialog).click();
+	await expect(dialog.getByRole('alert')).toBeVisible();
+	await save(dialog).dblclick();
+	await expect(dialog).toHaveCount(0);
+	expect(await list(page, info)).toHaveLength(1);
+});
+
+test('phone_full_screen', async ({ page }, info) => {
+	await setup(page, info, 'size');
+	const box = (await (await openForm(page)).boundingBox())!;
+	if (info.project.name === 'mobile') expect(box).toMatchObject({ x: 0, y: 0, width: 390, height: 844 });
+	else {
+		expect(box.width).toBeLessThanOrEqual(860); // the sheet is 860 wide
+		expect(Math.abs(box.x + box.width / 2 - 720)).toBeLessThan(1);
+	}
+});
+
+test('view_only_account_hidden', async ({ page }, info) => {
+	const owner = await makeUser(page, uniq(`e2e-form-vo-owner-${info.project.name}@example.test`));
+	const other = await makeUser(page, uniq(`e2e-form-vo-other-${info.project.name}@example.test`));
+	await page.request.post('/api/auth/login', { data: owner, headers: { origin: origin(info) } });
+	const shared = (await post(page, info, '/api/accounts', { name: 'E2E ViewOnly', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	const res = await page.request.put(`/api/accounts/${shared.id}/shares`, { data: { email: other.email, permission: 'view' }, headers: { origin: origin(info) } });
+	expect(res.ok()).toBe(true);
+	await page.request.post('/api/auth/login', { data: other, headers: { origin: origin(info) } });
+	await post(page, info, '/api/accounts', { name: 'E2E Mine', currency: 'CRC', type: 'bank', initial_balance: '0' });
+	const dialog = await openForm(page);
+	const options = dialog.getByLabel('Account').locator('option');
+	await expect(options).toHaveText(['E2E Mine · CRC']);
+});
+
+test.describe('location granted', () => {
+	test.use({ permissions: ['geolocation'], geolocation: { latitude: 10, longitude: -84 } });
+	test('geolocation', async ({ page }, info) => {
+		await setup(page, info, 'geo');
+		const dialog = await openForm(page);
+		await type(dialog, '3');
+		await dialog.getByRole('button', { name: 'Show more' }).click();
+		await dialog.getByRole('button', { name: 'Use my location' }).click();
+		await expect(dialog.getByText('10.0000, -84.0000')).toBeVisible();
+		const remove = (await dialog.getByRole('button', { name: 'Remove location' }).boundingBox())!;
+		expect(Math.min(remove.width, remove.height)).toBeGreaterThanOrEqual(44);
+		await save(dialog).click();
+		await expect(dialog).toHaveCount(0);
+		expect((await list(page, info))[0].location?.latitude).toBe(10);
+	});
+});
+
+test.describe('location denied', () => {
+	test.use({ permissions: [] });
+	test('geolocation_denied_still_saves', async ({ page }, info) => {
+		await setup(page, info, 'geo-denied');
+		const dialog = await openForm(page);
+		await type(dialog, '3');
+		await dialog.getByRole('button', { name: 'Show more' }).click();
+		await dialog.getByRole('button', { name: 'Use my location' }).click();
+		await expect(dialog.getByText('Location is not available.')).toBeVisible();
+		await save(dialog).click();
+		await expect(dialog).toHaveCount(0);
+		expect((await list(page, info))[0].location).toBeNull();
+	});
+});
+
+test('split_sums', async ({ page }, info) => {
+	const { account, category } = await setup(page, info, 'split', 'es');
+	await post(page, info, '/api/entries', { kind: 'expense', amount: '100', account_id: account.id, category_id: category.id, occurred_at: crAt('00:10'), description: 'E2E whole', idempotency_key: crypto.randomUUID() });
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E whole/ }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Mostrar más' }).click();
+	await dialog.getByRole('button', { name: 'Dividir entre categorías' }).click();
+	await dialog.getByLabel('Monto de la parte 1').fill('40');
+	await dialog.getByLabel('Descripción de la parte 1').fill('E2E part A');
+	await dialog.getByLabel('Monto de la parte 2').fill('50');
+	await dialog.getByLabel('Descripción de la parte 2').fill('E2E part B');
+	await expect(dialog.getByText('faltan ₡10,00')).toBeVisible();
+	await expect(save(dialog)).toBeDisabled();
+	await dialog.getByLabel('Monto de la parte 2').fill('60');
+	await expect(dialog.getByText('faltan')).toHaveCount(0);
+	await save(dialog).click();
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByText('E2E part A')).toBeVisible();
+	await expect(page.getByText('E2E part B')).toBeVisible();
+});
+
+test('create_tag_inline', async ({ page }, info) => {
+	await setup(page, info, 'tag');
+	const dialog = await openForm(page);
+	await type(dialog, '7');
+	await dialog.getByLabel('New tag').fill('viaje');
+	await dialog.getByLabel('New tag').press('Enter');
+	await expect(dialog.getByRole('button', { name: 'viaje' })).toHaveAttribute('aria-pressed', 'true');
+	expect((await dialog.getByRole('button', { name: 'viaje' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	await save(dialog).click();
+	await expect(dialog).toHaveCount(0);
+	expect((await list(page, info))[0].tags.map((t) => t.name)).toEqual(['viaje']);
+	const tags = (await (await page.request.get('/api/tags')).json()) as { name: string }[];
+	expect(tags.map((t) => t.name)).toContain('viaje');
+});
+
+test('kind_switch_clears_category', async ({ page }, info) => {
+	await setup(page, info, 'kind');
+	const dialog = await openForm(page);
+	await expect(dialog.getByRole('radio', { name: 'Shared' })).toHaveCount(0); // system category, not a choice
+	await expect(dialog.getByText(/^\w+ \d\d\/\d\d\/\d\d$/)).toBeVisible(); // dd/MM/yy, whatever the browser locale
+	await expect(dialog.getByText(/^\d\d:\d\d$/)).toBeVisible(); // 24 h
+	await dialog.getByRole('radio', { name: 'E2E Food' }).click();
+	await expect(dialog.getByRole('radio', { name: 'E2E Food' })).toBeChecked();
+	await dialog.getByLabel('Kind').selectOption('income');
+	const income = page.getByRole('dialog', { name: 'New income' });
+	await expect(income.getByRole('radio', { name: 'E2E Food' })).toHaveCount(0);
+	await type(income, '3');
+	await save(income).click();
+	await expect(income).toHaveCount(0);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	expect((await list(page, info))[0].amount).toBe('3.0000');
+});
+
+test.describe('browser far from the profile timezone', () => {
+	test.use({ timezoneId: 'Asia/Tokyo' });
+	test('default_time_uses_profile_timezone', async ({ page }, info) => {
+		await setup(page, info, 'tz'); // profile timezone: America/Costa_Rica
+		await page.route('**/api/me', async (route) => {
+			await new Promise((r) => setTimeout(r, 3000));
+			await route.continue();
+		});
+		await page.goto('/expenses');
+		await page.getByRole('button', { name: 'New entry' }).click();
+		const dialog = page.getByRole('dialog', { name: 'New expense' });
+		await expect(dialog).toBeVisible();
+		await expect(save(dialog)).toBeDisabled(); // no date yet: the timezone has not arrived
+		await expect(dialog.getByLabel('Date', { exact: true })).toHaveValue('');
+		const hour = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Costa_Rica', hour: '2-digit', hourCycle: 'h23' }).format(new Date());
+		await expect(dialog.getByLabel('Date', { exact: true })).toHaveValue(crToday());
+		await expect(dialog.getByLabel('Time', { exact: true })).toHaveValue(new RegExp(`^${hour()}:`));
+		await type(dialog, '5');
+		await expect(save(dialog)).toBeEnabled();
+	});
+});
+
+test('tag_create_failure_is_shown', async ({ page }, info) => {
+	await setup(page, info, 'tagfail');
+	await page.route('**/api/tags', (route) => (route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { code: 'internal', message: 'x' } }) : route.continue()));
+	const dialog = await openForm(page);
+	await type(dialog, '7');
+	const input = dialog.getByLabel('New tag');
+	await input.fill('viaje');
+	await input.press('Enter');
+	await expect(dialog.getByRole('alert')).toBeVisible();
+	await expect(input).toHaveValue('viaje');
+	expect((await input.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	await save(dialog).click(); // the form is still usable
+	await expect(dialog).toHaveCount(0);
+});
+
+test('description_limit_and_touch_targets', async ({ page }, info) => {
+	await setup(page, info, 'limits');
+	const dialog = await openForm(page);
+	await dialog.getByRole('button', { name: 'Show more' }).click();
+	await dialog.getByLabel('Description').fill('x'.repeat(600));
+	await expect(dialog.getByLabel('Description')).toHaveValue('x'.repeat(500));
+	await expect(dialog.getByText('500/500')).toBeVisible();
+});
+
+test('split_checks_the_exact_stored_amount', async ({ page }, info) => {
+	const { account, category } = await setup(page, info, 'split4');
+	await post(page, info, '/api/entries', { kind: 'expense', amount: '10.1234', account_id: account.id, category_id: category.id, occurred_at: crAt('00:10'), description: 'E2E odd', idempotency_key: crypto.randomUUID() });
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E odd/ }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.getByRole('button', { name: 'Show more' }).click();
+	await dialog.getByRole('button', { name: 'Split between categories' }).click();
+	await dialog.getByLabel('Part 1 amount').fill('10');
+	await dialog.getByLabel('Part 2 amount').fill('0.12');
+	await expect(dialog.getByText('missing ₡0.0034')).toBeVisible(); // 2 dp would have looked balanced
+	await expect(save(dialog)).toBeDisabled();
+	await dialog.getByLabel('Part 2 amount').fill('0.1234');
+	await save(dialog).click();
+	await expect(dialog).toHaveCount(0);
+});

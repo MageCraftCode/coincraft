@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE import_run SET stage = $2, counts = $3, updated_at = now()\n         WHERE id = $1 AND owner_id = pw_uid() AND status = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d26c0c137c3ae250a4d8154a1d9b3355a01f7de0a8e9c9ca1495ab827f946720"
+}

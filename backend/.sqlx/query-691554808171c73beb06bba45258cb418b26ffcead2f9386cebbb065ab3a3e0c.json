@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO fx_rate (day, base, quote, buy, sell, source)\n         SELECT d, $5, 'CRC', b, s, $4 FROM unnest($1::date[], $2::numeric[], $3::numeric[]) AS t(d, b, s)\n         ON CONFLICT (day, base, quote) DO UPDATE\n           SET buy = EXCLUDED.buy, sell = EXCLUDED.sell, source = EXCLUDED.source, updated_at = now()\n           WHERE fx_rate.source <> 'manual' AND NOT (EXCLUDED.source = 'hacienda' AND fx_rate.source = 'bccr')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "DateArray",
+        "NumericArray",
+        "NumericArray",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "691554808171c73beb06bba45258cb418b26ffcead2f9386cebbb065ab3a3e0c"
+}

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x_gm_msgid, parsed FROM inbound_message m\n         WHERE m.owner_id = pw_uid() AND m.outcome = 'txn' AND m.booked_at IS NOT NULL\n           AND EXISTS (SELECT 1 FROM unnest($1::timestamptz[]) t\n                       WHERE m.occurred_at BETWEEN t - interval '1 day' AND t + interval '1 day')\n         ORDER BY m.occurred_at, m.x_gm_msgid",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x_gm_msgid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "x_gm_msgid"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parsed",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "parsed"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "5e55b1e992dcb8bbf18f3302c0c831da26441073edede98a53930018fdf48570"
+}

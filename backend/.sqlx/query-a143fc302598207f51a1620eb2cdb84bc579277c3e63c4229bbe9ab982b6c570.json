@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO llm_user (owner_id, provider, model) VALUES (pw_uid(), $1, $2)\n         ON CONFLICT (owner_id) DO UPDATE SET provider = $1, model = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a143fc302598207f51a1620eb2cdb84bc579277c3e63c4229bbe9ab982b6c570"
+}

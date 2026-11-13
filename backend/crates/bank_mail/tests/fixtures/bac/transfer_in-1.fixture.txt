@@ -1,0 +1,239 @@
+Delivered-To: titular@example.com
+From: alerta@baccredomatic.com
+To: titular@example.com
+Message-ID: <c245457ba311fcad@example.com>
+Subject: =?utf-8?B?Tm90aWZpY2FjaW/MgW4gZGUgdHJhbnNmZXJlbmNp?=
+ =?utf-8?B?YSBkZTogVElUVUxBUiBQUlVFQkE=?=
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+Date: Fri, 17 Nov 2023 17:27:18 +0000
+
+<body
+	style=3D"font-size: 0.75rem; margin-top:0 !important;margin-bottom:0 !impo=
+rtant;margin-right:0 !important;margin-left:0 !important;padding-top:0;padd=
+ing-bottom:0;padding-right:0;padding-left:0;background-color:#ffffff; font-=
+family:Graphik,helvetica,sans-serif;">
+	<center class=3D"wrapper"
+		style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%;-ms-=
+text-size-adjust:100%;">
+		<div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin-bottom=
+:0;margin-right:auto;margin-left:auto;">
+			<table class=3D"outer" align=3D"center"
+				style=3D"border-spacing:0;color:#333333;margin:0 auto;width:100%;max-wi=
+dth:600px; margin: 0px;">
+				<tr>
+					<td style=3D"padding:0;">
+						<table width=3D"100%" style=3D"border-spacing:0;color:#333333;">
+							<tr>
+								<td class=3D"header inner contents"
+									style=3D"padding:15px;background-color:#E4002B;height:40px;text-al=
+ign:left;">
+									<img src=3D"http://content.baccredomatic.com/es/alertas/logo/bac-l=
+ogo.png" width=3D"100" height=3D"32" style=3D"border-width:0;"/>
+                </td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+			</table>
+		</div>
+	</center>
+<img alt=3D"" src=3D"https://k7zed96s.r.us-east-1.awstrack.me/I7/4348525n01=
+ir0080-a3j5109r-6519-49tp-4238-3y84z2m1d4dg-509033/Wgr6XLp1LErJWWGkVJzVjZ14=
+k1t=3D602" style=3D"display: none; width: 1px; height: 1px;">
+</body>
+<body style=3D"margin-top:0 !important;margin-bottom:0 !important;margin-ri=
+ght:0 !important;margin-left:0 !important;padding-top:0;padding-bottom:0;pa=
+dding-right:0;padding-left:0;background-color:#ffffff;">  <center class=3D"=
+wrapper" style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:10=
+0%;-ms-text-size-adjust:100%;">   <div class=3D"webkit" style=3D"max-width:=
+600px;margin-top:0;margin-bottom:0;margin-right:auto;margin-left:auto;">   =
+ <!--[if (gte mso 9)|(IE)]> <table width=3D"600" align=3D"center" style=3D"=
+border-spacing:0;font-family:sans-serif;color:#333333;" > <tr> <td style=3D=
+"padding-top:0;padding-bottom:0;padding-right:0;padding-left:0;" > <![endif=
+]-->    <table align=3D"center" class=3D"outer" style=3D"border-spacing:0;f=
+ont-family:sans-serif;color:#333333;Margin:0 auto;width:100%;max-width:600p=
+x;">     <tr>      <td class=3D"one-column" style=3D"padding-top:0;padding-=
+bottom:0;padding-right:0;padding-left:0;">       <table style=3D"border-spa=
+cing:0;font-family:sans-serif;color:#333333;" width=3D"100%">        <tr>  =
+       <td class=3D"inner contents" style=3D"padding-top:10px;padding-botto=
+m:10px;padding-right:10px;padding-left:10px;text-align:left;">          <p =
+class=3D"h1" style=3D"font-family:Helvetica, Arial, sans-serif;line-height:=
+1.4;Margin:0;color:#E4002B;font-weight:bold;Margin-top:20px !important;font=
+-size:26px !important;Margin-bottom:30px !important;">           Notificaci=
+=C3=B3n           <br/>           de Transferencia Local          </p>     =
+     <p style=3D"font-family:Helvetica, Arial, sans-serif;color:#000000;lin=
+e-height:1.4;Margin:0;font-size:14px;Margin-bottom:15px;">           Estima=
+do(a)           <span style=3D"font-weight:bold;">            TITULAR PRUEB=
+A           </span>           :          </p>          <p style=3D"font-fam=
+ily:Helvetica, Arial, sans-serif;color:#000000;line-height:1.4;Margin:0;fon=
+t-size:14px;Margin-bottom:15px;">           BAC Credomatic le comunica que =
+          <span style=3D"font-weight:bold;">            TITULAR PRUEBA     =
+      </span>           realiz=C3=B3 una transferencia                     =
+                    electr=C3=B3nica a su cuenta N=C2=B0           <span st=
+yle=3D"font-weight:bold;">            ******************5552.           </s=
+pan>          </p>          <p style=3D"font-family:Helvetica, Arial, sans-=
+serif;color:#000000;line-height:1.4;Margin:0;font-size:14px;Margin-bottom:1=
+5px;">           La transferencia se realiz=C3=B3 el d=C3=ADa           <sp=
+an style=3D"font-weight:bold;">            17-11-2023           </span>    =
+       a las           <span style=3D"font-weight:bold;">            11:27:=
+17           </span>           horas; por un monto de           <span style=
+=3D"font-weight:bold;">            4,555.72 CRC           </span>          =
+ , por                                         concepto de:          </p>  =
+        <p style=3D"font-family:Helvetica, Arial, sans-serif;color:#000000;=
+line-height:1.4;Margin:0;font-size:14px;Margin-bottom:15px;">           <sp=
+an style=3D"font-weight:bold;">            ""           </span>          </=
+p>          <p style=3D"font-family:Helvetica, Arial, sans-serif;color:#000=
+000;line-height:1.4;Margin:0;font-size:14px;Margin-bottom:15px;">          =
+ El n=C3=BAmero de referencia es           <span style=3D"font-weight:bold;=
+">            756231344           </span>          </p>          <p style=
+=3D"font-family:Helvetica, Arial, sans-serif;color:#000000;line-height:1.4;=
+Margin:0;font-size:14px;Margin-bottom:15px;">           Muchas Gracias.    =
+      </p>         </td>        </tr>       </table>      </td>     </tr>  =
+  </table>    <!--[if (gte mso 9)|(IE)]> </td> </tr> </table> <![endif]--> =
+  </div>  </center> </body><body
+	style=3D"font-size: 0.75rem; margin-top:0 !important;margin-bottom:0 !impo=
+rtant;margin-right:0 !important;margin-left:0 !important;padding-top:0;padd=
+ing-bottom:0;padding-right:0;padding-left:0;background-color:#ffffff; font-=
+family:Graphik,helvetica,sans-serif;">
+	<center class=3D"wrapper"
+		style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%;-ms-=
+text-size-adjust:100%;">
+		<div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin-bottom=
+:0;margin-right:auto;margin-left:auto;">
+			<table class=3D"outer" align=3D"center"
+				style=3D"border-spacing:0;color:#333333;margin:0 auto;width:100%;max-wi=
+dth:600px; margin: 0px;">
+				<tr>
+					<td style=3D"padding:0px 10px 10px 10px;">
+						<table width=3D"100%"
+							style=3D"font-size: 12px; color: #6d6e71; font-weight: 400;  border-=
+spacing:0; line-height: 1.5;">
+							<tr>
+								<td style=3D"width: 16px; float: left; padding: 10px 0px 10px 0px;"=
+>
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%2R87535212-amb9-0s99-8y6e-807478a392w0%1S_pyas=
+bgwy-affx.rdr" width=3D"20" height=3D"20" style=3D"border-width:0;"/>
+			 					</td>
+								<td style=3D"padding: 10px;">
+									<span style=3D"color: #6d6e71; font-weight: 600; font-size: 12px;"=
+>=C2=BFTiene dudas sobre esta transacci=C3=B3n?</span>
+									<br/>Puede encontrar ayuda y m=C3=A1s informaci=C3=B3n en nuestro =
+<a
+										href=3D"https://k7zed96s.r.us-east-1.awstrack.me/L0/dnxve:%8H%4Do=
+jrsb.ggktffqgahhwy.ydu%3M%7Yesmxd=3DXWLG-XUBS-UFW-371429-DO-KG-UB-22-691-74=
+-28126%1AUOWYHMOZXBHQN%322HtlrrjrjPt%193B1/4/4018525n01ir0080-a3j5109r-6519=
+-49tp-4238-3y84z2m1d4dg-509033/U5ZNw0Zn4hGp3-WfJtO1qUeELrO=3D188"
+										style=3D"text-decoration: none; color: #1075bb" target=3D"blank">=
+Centro de
+										Ayuda</a> o contactarnos v=C3=ADa WhatsApp al +414 4658-1078 o te=
+l=C3=A9fono +847 6573-6021.
+								</td>
+							</tr>
+							<tr>
+								<td style=3D"float: left;  padding: 10px 0px 10px 0px;">
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%8U5v2d8yv8-s581-0479-31lz-rv9e3th2n760%5Z_hcrk=
+nmkq-qabibq.yii" width=3D"20" height=3D"20" style=3D"border-width:0;"/>
+			 					</td>
+								<td style=3D"padding: 10px;">
+									Recuerde que nunca le solicitaremos informaci=C3=B3n personal ni d=
+e sus productos por
+									ning=C3=BAn medio de contacto.
+								</td>
+							</tr>
+							<tr>
+								<td style=3D"float: left;  padding: 10px 0px 10px 0px; ">
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%3Iitlwl2v2-884k-26wf-6q15-0s518wtyk222%0T_kgbg=
+tvb.iyc" width=3D"20" height=3D"20" style=3D"border-width:0;"/>
+			 					</td>
+								<td style=3D"padding: 10px;">
+									Este mensaje es generado por un sistema autom=C3=A1tico, agradecem=
+os no responder a esta
+									direcci=C3=B3n.
+								</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+			</table>
+		</div>
+	</center>
+</body>
+<body
+	style=3D"font-size: 0.75rem; margin-top:0 !important;margin-bottom:0 !impo=
+rtant;margin-right:0 !important;margin-left:0 !important;padding-top:0;padd=
+ing-bottom:0;padding-right:0;padding-left:0;background-color:#ffffff; font-=
+family:Graphik,helvetica,sans-serif;">
+	<center class=3D"wrapper"
+		style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%;-ms-=
+text-size-adjust:100%;">
+		<div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin-bottom=
+:0;margin-right:auto;margin-left:auto;">
+			<table class=3D"outer" align=3D"center"
+				style=3D"border-spacing:0;color:#333333;margin:0 auto;width:100%;max-wi=
+dth:600px; margin: 0px;">
+				<tr>
+					<td style=3D"padding:0;">
+						<table width=3D"100%"
+							style=3D"border-spacing:0; font-size: 12px; color: #6d6e71; font-wei=
+ght: 400;">
+							<tr>
+								<td style=3D"width: 100%; padding: 10px 0px 10px 10px; text-align:c=
+enter;">
+									Descarga nuestra Banca M=C3=B3vil
+								</td>
+							</tr>
+							<tr>
+								<td style=3D"width: 100%; padding: 0px 0px 10px 10px; text-align:ce=
+nter;">
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%5Y3150i5j9-52rb-1yi7-3p1h-497088j7401k%8V_lezl=
+z.gzi" width=3D"20" height=3D"20"/>
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%3Jp8204703-cm53-1267-3502-wy0wt57be782%0N_glzx=
+lrk.zef" width=3D"20" height=3D"20"/>
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%4I59635q1y-ttc6-2sl1-j6p6-028604cxw187%1U_efxv=
+lu.arc" width=3D"20" height=3D"20"/>
+					</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+			</table>
+		</div>
+	</center>
+</body>
+<body
+	style=3D"font-size: 0.75rem; margin-top:0 !important;margin-bottom:0 !impo=
+rtant;margin-right:0 !important;margin-left:0 !important;padding-top:0;padd=
+ing-bottom:0;padding-right:0;padding-left:0;background-color:#ffffff; font-=
+family:Graphik,helvetica,sans-serif;">
+	<center class=3D"wrapper"
+		style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%;-ms-=
+text-size-adjust:100%;">
+		<div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin-bottom=
+:0;margin-right:auto;margin-left:auto;">
+			<table class=3D"outer" align=3D"center"
+				style=3D"border-spacing:0;color:#333333;margin:0 auto;width:100%;max-wi=
+dth:600px; margin: 0px;">
+				<tr>
+					<td style=3D"padding:0px 0px 0px 0px;">
+						<hr style=3D"height:1px;border-width:0;background-color:#F1F1F2;" />
+					</td>
+				</tr>
+				<tr>
+					<td style=3D"padding:10px 0px 20px 0px; text-align: center; color: #9E=
+9E9E; font-size: 10px;">
+						Todos los derechos reservados. 2025. =C2=A9 BAC International Bank. T=
+odos los derechos reservados
+					</td>
+				</tr>
+			</table>
+		</div>
+	</center>
+</body>

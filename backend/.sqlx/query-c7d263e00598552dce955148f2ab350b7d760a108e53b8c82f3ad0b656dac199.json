@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM bank_pattern_disabled WHERE owner_id = pw_uid() AND pattern_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c7d263e00598552dce955148f2ab350b7d760a108e53b8c82f3ad0b656dac199"
+}

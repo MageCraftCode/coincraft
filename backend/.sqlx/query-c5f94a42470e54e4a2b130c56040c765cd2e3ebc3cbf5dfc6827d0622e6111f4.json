@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM secret WHERE owner_id = $1 AND kind IN ('totp_seed', 'totp_pending')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c5f94a42470e54e4a2b130c56040c765cd2e3ebc3cbf5dfc6827d0622e6111f4"
+}

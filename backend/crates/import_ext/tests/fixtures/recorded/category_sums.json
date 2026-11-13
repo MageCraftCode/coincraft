@@ -1,0 +1,227 @@
+{
+  "2026-08": [
+    {
+      "category": "11",
+      "expenses": null,
+      "incomes": {
+        "sum": 3339362.76,
+        "count": 2
+      }
+    },
+    {
+      "category": "12",
+      "expenses": {
+        "sum": 1605009.81,
+        "count": 24
+      },
+      "incomes": null
+    },
+    {
+      "category": "13",
+      "expenses": {
+        "sum": 38160.32,
+        "count": 3
+      },
+      "incomes": null
+    },
+    {
+      "category": "14",
+      "expenses": {
+        "sum": 1455237.13,
+        "count": 2
+      },
+      "incomes": null
+    },
+    {
+      "category": "24",
+      "expenses": {
+        "sum": 4553.08,
+        "count": 1
+      },
+      "incomes": null
+    },
+    {
+      "category": "3",
+      "expenses": null,
+      "incomes": {
+        "sum": 6417.75,
+        "count": 1
+      }
+    },
+    {
+      "category": "4",
+      "expenses": null,
+      "incomes": {
+        "sum": 25984.18,
+        "count": 1
+      }
+    }
+  ],
+  "2026-09": [
+    {
+      "category": "1",
+      "expenses": {
+        "sum": 107339.12,
+        "count": 5
+      },
+      "incomes": null
+    },
+    {
+      "category": "12",
+      "expenses": {
+        "sum": 6774067.82,
+        "count": 53
+      },
+      "incomes": null
+    },
+    {
+      "category": "14",
+      "expenses": {
+        "sum": 1228264.2,
+        "count": 2
+      },
+      "incomes": null
+    },
+    {
+      "category": "17",
+      "expenses": {
+        "sum": 176152.48,
+        "count": 5
+      },
+      "incomes": null
+    },
+    {
+      "category": "19",
+      "expenses": {
+        "sum": 37636.41,
+        "count": 3
+      },
+      "incomes": null
+    },
+    {
+      "category": "2",
+      "expenses": {
+        "sum": 28356.48,
+        "count": 5
+      },
+      "incomes": null
+    },
+    {
+      "category": "21",
+      "expenses": {
+        "sum": 28674.47,
+        "count": 3
+      },
+      "incomes": null
+    },
+    {
+      "category": "22",
+      "expenses": {
+        "sum": 50470.5,
+        "count": 5
+      },
+      "incomes": null
+    },
+    {
+      "category": "24",
+      "expenses": {
+        "sum": 445239.28,
+        "count": 31
+      },
+      "incomes": null
+    },
+    {
+      "category": "7",
+      "expenses": null,
+      "incomes": {
+        "sum": 2153449.12,
+        "count": 11
+      }
+    },
+    {
+      "category": "reconciliation",
+      "expenses": {
+        "sum": 1113808.53,
+        "count": 8
+      },
+      "incomes": {
+        "sum": 3264761.86,
+        "count": 15
+      }
+    }
+  ],
+  "2026-10": [
+    {
+      "category": "1",
+      "expenses": {
+        "sum": 156479.06,
+        "count": 5
+      },
+      "incomes": null
+    },
+    {
+      "category": "12",
+      "expenses": {
+        "sum": 7864425.27,
+        "count": 57
+      },
+      "incomes": null
+    },
+    {
+      "category": "17",
+      "expenses": {
+        "sum": 5853.41,
+        "count": 1
+      },
+      "incomes": null
+    },
+    {
+      "category": "18",
+      "expenses": {
+        "sum": 4465.06,
+        "count": 2
+      },
+      "incomes": null
+    },
+    {
+      "category": "2",
+      "expenses": {
+        "sum": 37579.8,
+        "count": 9
+      },
+      "incomes": null
+    },
+    {
+      "category": "21",
+      "expenses": {
+        "sum": 4627.5,
+        "count": 1
+      },
+      "incomes": null
+    },
+    {
+      "category": "22",
+      "expenses": {
+        "sum": 57115.91,
+        "count": 4
+      },
+      "incomes": null
+    },
+    {
+      "category": "24",
+      "expenses": {
+        "sum": 433987.85,
+        "count": 29
+      },
+      "incomes": null
+    },
+    {
+      "category": "7",
+      "expenses": null,
+      "incomes": {
+        "sum": 3721148.2,
+        "count": 10
+      }
+    }
+  ]
+}

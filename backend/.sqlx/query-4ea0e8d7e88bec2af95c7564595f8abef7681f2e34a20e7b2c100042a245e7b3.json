@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH c AS (\n             UPDATE delivery SET next_at = now() + interval '5 minutes'\n             WHERE id IN (SELECT id FROM delivery WHERE state = 'pending' AND next_at <= now()\n                          ORDER BY next_at LIMIT 5 FOR UPDATE SKIP LOCKED)\n             RETURNING id, channel, attempts, notification_id, next_at)\n           SELECT c.id AS \"id!\", c.channel AS \"channel!\", c.attempts AS \"attempts!\",\n                  n.kind AS \"kind!\", n.name AS \"name!\", c.next_at AS \"token!\"\n           FROM c JOIN notification n ON n.id = c.notification_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "delivery",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "channel!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "delivery",
+            "name": "channel"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "attempts!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "delivery",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notification",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "token!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "delivery",
+            "name": "next_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4ea0e8d7e88bec2af95c7564595f8abef7681f2e34a20e7b2c100042a245e7b3"
+}

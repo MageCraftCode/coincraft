@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbound_message SET wait_reason = $2, related = $3\n         WHERE owner_id = pw_uid() AND x_gm_msgid = $1\n           AND (wait_reason IS DISTINCT FROM $2 OR related <> $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "81857007c31ec08a15c353aaea9424c3301fe2dabe7833369881a73e27739c47"
+}

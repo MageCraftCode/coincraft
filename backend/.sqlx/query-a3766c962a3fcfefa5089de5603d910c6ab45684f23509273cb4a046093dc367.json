@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x_gm_msgid FROM inbound_message\n         WHERE owner_id = pw_uid() AND x_gm_msgid = ANY($1) AND booked_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x_gm_msgid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "x_gm_msgid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a3766c962a3fcfefa5089de5603d910c6ab45684f23509273cb4a046093dc367"
+}

@@ -1,0 +1,242 @@
+# Install
+
+One host, Docker Compose, one reverse proxy. Replace `example.com` with your own domain.
+
+## 1. Get the source and build the image
+```sh
+mkdir -p ~/src && cd ~/src
+git clone https://github.com/MageCraftCode/coincraft.git
+cd coincraft
+docker build -f deploy/Dockerfile --build-arg COINCRAFT_COMMIT=$(git describe --always --dirty) -t coincraft:latest -t coincraft:$(git describe --tags --always) .   # first build takes several minutes (Rust + Node)
+```
+No images are published: you build from source. A Rust release build is memory-hungry; no minimum has been measured, so on a small board expect it may run out of memory. If the server is small, build on another machine of the same CPU architecture and move the image: `docker save coincraft:latest | ssh user@server docker load`. The Dockerfile uses generic Debian/Rust/Node images; arm64 is untested. The build needs no database (it reads the committed `backend/.sqlx`). The extra tag is your rollback target for the first upgrade. Releases are git tags named `v<version>` (`v0.1.0`, `v0.2.0`...), one per section of the [Changelog](changelog.md); the first is `v0.1.0`. For a release, run `git fetch --tags && git checkout v0.1.0` before the build (a detached HEAD is fine); `main` is the development branch and runs ahead of the last tag by whatever the Changelog's *Unreleased* section lists. Until the maintainer pushes the first tag, `main` is what there is. You need git, openssl, Docker with the Compose v2 plugin (a recent one: compose.yml uses nested `${A:-${B:-x}}` defaults) and a few GiB of free disk for the build. Commands in this guide assume bash (the `read -rsp` password prompts do not work in fish or zsh: run `bash` first, or write the password to a file with `openssl rand` / your editor and pipe it with `< file`, then delete the file).
+
+## 2. Make a stack directory
+The stack directory is separate from the clone (`~/src/coincraft`). Copy the deployment files into it and run every later `docker compose` command from there; secrets live only there, never in the clone:
+```sh
+mkdir -p ~/coincraft-stack
+cp deploy/compose.yml ~/coincraft-stack/
+cp .env.example ~/coincraft-stack/.env
+cp -r deploy/secrets.example ~/coincraft-stack/secrets
+cd ~/coincraft-stack
+```
+Edit `.env` (see [Configuration](configuration.md)): set `COINCRAFT_PUBLIC_URL` to the https address users will type (required for a working install, push and links). The default `COINCRAFT_PUBLISH=127.0.0.1:8095` is right when a proxy runs on the same host.
+
+Every later `docker compose` command assumes this directory.
+
+## 3. Secrets
+Four files in `./secrets`, with no trailing text. The copied files are empty placeholders; the commands below overwrite them:
+```sh
+chmod 700 secrets
+printf '1:%s\n' "$(openssl rand -base64 32)" > secrets/coincraft_kek
+openssl rand -base64 48 > secrets/coincraft_pepper
+openssl rand -hex 24 > secrets/coincraft_db_owner_password
+openssl rand -hex 24 > secrets/coincraft_db_app_password
+chmod 644 secrets/*
+wc -c secrets/*     # every file must be non-empty
+```
+The container user (uid 10001) must read these files, so they are mode 644 inside a 700 directory
+owned by you (each file is bind-mounted on its own, so the directory mode does not hide it from the container); keep the directory on a non-shared host path. Rootless Docker and Docker Desktop map
+uids differently: if the app logs that it cannot read a secret, adjust ownership/mode for your setup.
+
+**Copy `coincraft_kek` and `coincraft_pepper` to a password manager now**, and never keep them next
+to database dumps. See [Security](security.md).
+
+## 4. Database and migrations
+```sh
+docker compose up -d db --wait
+docker compose run --rm migrate
+```
+`migrate` connects as the owner role `coincraft_owner`, runs every migration and sets the password
+of the low-privilege role `coincraft_app` from its secret. The app only ever connects as
+`coincraft_app` (row-level security applies to it) and never sees the owner password.
+
+The bundled Postgres uses the image's default `en_US.utf8` locale; the app relies on it for case
+folding of accented capitals, so never use a `C` locale.
+
+An external or managed Postgres is not a tested setup: migrations create roles (including a
+BYPASSRLS helper role), so the owner must be a superuser-equivalent. The supported path is the
+bundled `postgres:17`.
+
+A fresh database also receives two unused roles from early migrations (their names start with the project's old working name). They hold no privileges; ignore them.
+
+## 5. Start and create the first admin
+```sh
+docker compose up -d app --wait
+curl -fsS http://127.0.0.1:8095/api/health        # use your COINCRAFT_PUBLISH value; {"status":"ok","db":"ok"}
+read -rsp 'Admin password: ' PW; echo
+printf '%s\n' "$PW" | docker compose run --rm -T app coincraft-cli create-admin --email admin@example.com
+unset PW
+```
+The password is read from stdin (first line); a terminal on stdin is refused. Policy: at least 12
+characters and a zxcvbn score of 3 or more. `--if-missing` makes the command idempotent.
+
+If the first `up` failed after the database was created, remember that the owner password is fixed
+when Postgres first initialises its volume: regenerating `secrets/` afterwards does not change it
+(see [Operations](operations.md#troubleshooting), which also shows how to set the stored password to the new file's value without losing data); on a fresh install you can instead run `docker compose down -v` and start again.
+
+### If the first run fails
+| Symptom | Look at | Common cause and safe retry |
+|---|---|---|
+| `up` reports `app` unhealthy | `docker compose logs app` | The log names the cause: unreadable or malformed secret file (`COINCRAFT_KEK_FILE (...)`), migrations not applied (run `migrate`, then `docker compose up -d app`), or the database not ready. Fix, then re-run `up -d app`; repeating is safe. |
+| `migrate` fails with `owner login failed` | the message, `docker compose logs db` | The owner password in `secrets/` differs from the one the database volume was created with. Restore the original file; on a fresh install only, `docker compose down -v` and start over. `migrate` is safe to re-run. |
+| `migrate` fails with `migrations failed` | the printed error | Fix the cause and re-run. Report it with the error if it persists. |
+| `create-admin` says `stdin is a terminal` | | Pipe the password in, as shown. |
+| `create-admin` rejects the password | the printed code | Use 12+ characters that are hard to guess (zxcvbn 3+). Nothing was created: retry. |
+| `create-admin` cannot reach the database or the app role | `docker compose ps`, `logs app` | Same causes as an unhealthy app (run `migrate`, check secrets). Retry; `--if-missing` makes repeats harmless. |
+
+## 6. Reverse proxy with HTTPS
+The app speaks plain HTTP on the published port (default `127.0.0.1:8095`) and serves both the API and
+the UI. Use HTTPS: session cookies are `Secure`, so **sign-in fails over plain http** except on
+`localhost`; PWA install and Web Push also need https. Keep `COINCRAFT_PUBLISH` on loopback and put a proxy in front.
+
+### Mandatory check after the proxy is live
+Do these two checks from a machine **outside** your network (a phone on mobile data is enough) before you tell anyone the address:
+```sh
+curl -sS -o /dev/null -w '%{http_code}\n' https://coincraft.example.com/api/health   # expect 200
+curl -sS -o /dev/null -w '%{http_code}\n' https://coincraft.example.com/mcp          # expect 404
+```
+Anything but `404` on `/mcp` means the agent endpoint is reachable from the internet: fix the proxy block below before going on. Also try `/mcp/` and `//mcp` with the same `curl`; proxies normalise paths differently and this documentation has not tested every variant. Then do [Client IP and rate limiting](#client-ip-and-rate-limiting) **before** public use: until the trusted proxy is set, every visitor shares one sign-in throttle bucket, so one attacker could lock everyone's logins.
+
+### Caddy
+```caddyfile
+coincraft.example.com {
+    encode zstd gzip
+    @mcp path /mcp*          # keep the agent endpoint off the internet
+    respond @mcp 404
+    reverse_proxy 127.0.0.1:8095
+}
+```
+Caddy gets the certificate automatically and appends the visitor to `X-Forwarded-For`.
+
+### nginx
+```nginx
+server {
+    listen 80;
+    server_name coincraft.example.com;
+    return 301 https://$host$request_uri;
+}
+server {
+    listen 443 ssl;
+    server_name coincraft.example.com;
+    ssl_certificate     /etc/letsencrypt/live/coincraft.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/coincraft.example.com/privkey.pem;
+    client_max_body_size 12m;   # attachments are limited to 10 MiB
+    location /mcp { return 404; }   # keep the agent endpoint off the internet
+    location / {
+        proxy_pass http://127.0.0.1:8095;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+`$proxy_add_x_forwarded_for` appends the visitor as the last hop, which is what the trust setting below expects; do not add `real_ip` modules. Forward the `Host` header unchanged: the API rejects state-changing requests whose `Origin` host differs from
+the `Host` it receives (a proxy that rewrites `Host` breaks sign-in with a bad-origin error). Set
+`COINCRAFT_PUBLIC_URL` to the same https origin.
+
+Check end to end: `curl -fsS https://coincraft.example.com/api/health` from another machine, then sign in from a browser; a bad-origin error means `Host` is being rewritten.
+
+### Home or LAN-only setups (no public domain)
+You still need HTTPS. Two good ways; both keep the app published on `127.0.0.1:8095`. Either way the app is reachable only from the home network or the tailnet: a partner who is away from home must be on the tailnet (Tailscale), or on a VPN into your LAN for the Caddy option, to sign in.
+
+**Tailscale.** Minimal steps: enable HTTPS certificates for your tailnet in the Tailscale admin console (see Tailscale's documentation), then on the server run `tailscale serve --bg 8095` (a bare port number proxies to the local service; `tailscale serve status` shows the result, `tailscale serve reset` undoes it) and open the `https://host.tailnet.ts.net` address it prints. Plain `http://<tailnet-ip>:8095` does not work for sign-in, because cookies are `Secure`. Everyone who uses CoinCraft this way, a partner included, must be on the tailnet, so away from home they need the Tailscale app switched on. Set `COINCRAFT_PUBLIC_URL=https://host.tailnet.ts.net`. Share the device with a partner through Tailscale if they have their own tailnet; an invite link is useless to someone outside it. Notes: the tailnet name becomes publicly visible in certificate transparency logs; and `serve` connects to the app from the host, so treat it like a proxy on the host for the client-IP step below (whether `serve` adds an `X-Forwarded-For` header is not documented here; if it does not, the app sees every visitor as the host itself, and for a household that only means everyone shares one sign-in throttle bucket: leaving the defaults is acceptable, and so is `COINCRAFT_TRUST_PROXY=0` in `.env`, which trusts no forwarded address, avoids the start-up warning and changes only that: the sign-in throttle is then shared by everybody). Do not use `tailscale funnel` for this service without blocking [`/mcp`](user-guide/agents-mcp.md#block-mcp-on-anything-public).
+
+**Caddy with its internal CA (any LAN).**
+1. Name: make `coincraft.example.lan` resolve to the host's LAN address for every device: an override in your router or Pi-hole style DNS, or a line in each device's hosts file (`192.0.2.10 coincraft.example.lan`).
+2. Caddyfile on the host:
+   ```caddyfile
+   coincraft.example.lan {
+       tls internal
+       reverse_proxy 127.0.0.1:8095
+   }
+   ```
+   Set `COINCRAFT_PUBLIC_URL=https://coincraft.example.lan`.
+3. Trust Caddy's root certificate on each device. It is `pki/authorities/local/root.crt` inside Caddy's data directory (see Caddy's documentation for where your install keeps it). **Keep that data directory persistent** (a container needs a volume for `/data`): if it is lost, Caddy creates a new CA and every device must trust it again. How to install a CA differs per operating system and version; follow your OS documentation (system trust store on Linux, macOS and Windows; certificate profile on iOS; user CA on Android, which not every app honors). Install it on a phone before opening an invitation link from it.
+4. Whether Web Push and PWA install work with a private CA depends on the browser and OS and is not tested here; Tailscale avoids the question.
+5. Run Caddy as a host service, or as a container with its `/data` kept; allow ports 80 and 443 from the LAN in the host firewall. `.lan` is not a reserved name (`home.arpa` is; avoid `.local`, which clashes with mDNS).
+
+The same Caddy site can also serve [`/mcp`](user-guide/agents-mcp.md) to an agent on the LAN; a public site on the same proxy must deny `/mcp`.
+
+### Client IP and rate limiting
+Login throttling is per client IP and per account (limits in [Operations](operations.md#password-reset-and-lockouts)). The app believes a forwarded client address only from
+trusted peers; otherwise every visitor looks like the proxy and all share one throttle bucket (nobody is
+locked out of their own data by that alone, but one attacker can lock everyone's logins). Two settings in `.env`:
+
+- `COINCRAFT_TRUST_PROXY=1` (default) enables trust. `0` trusts nobody.
+- `COINCRAFT_CADDY_CIDR`: the peer(s) the app sees your proxy as, for a proxy that appends the visitor as the
+  last `X-Forwarded-For` hop (Caddy and the nginx sample do). Default: `COINCRAFT_CADDY_IP` + `/32`, meant for a
+  proxy *container* attached to the `edge` network.
+
+**Proxy on the host (the setup above).** The proxy connects to `127.0.0.1:8095`, which Docker forwards into
+the container, so the app sees the **gateway address of the Docker network the port is published through**,
+not the proxy's own address. In the default setup that is normally the `edge` network's gateway (the app's first non-internal network):
+```sh
+docker network inspect coincraft_edge --format '{{(index .IPAM.Config 0).Gateway}}'   # 172.30.60.1 by default
+```
+The network only exists once the stack has been created, so do this after step 5: start the stack, read the gateway, put it in `.env`, then recreate the app:
+```sh
+echo 'COINCRAFT_CADDY_CIDR=172.30.60.1/32' >> .env     # use the address printed above
+docker compose up -d app
+```
+Check that it works: sign in from two different devices with a wrong password on one; only that device's
+address should be throttled. (The app has no screen or log line that shows the client address it derived, a known gap; the startup log warns `TRUST_PROXY=1 but neither COINCRAFT_CADDY_CIDR nor COINCRAFT_TUNNEL_CIDR is set` when no proxy is trusted, see `docker compose logs app`.) If both are throttled together, also add the gateway of the tunnel network (`docker network inspect coincraft_tunnel ...`), comma-separated: which of the two networks Docker uses for the published port is not something to guess, and listing both is safe because both are your own host's gateways.
+Trusting the gateway means any process on the host can forge the client IP; that is acceptable on a
+single-purpose host and the reason not to trust a whole subnet.
+
+**A CDN or second proxy in front of Caddy** (for example Cloudflare's orange cloud) is not covered: the app reads the **last** `X-Forwarded-For` hop that a trusted proxy appended, which would be the CDN's address, so all visitors behind one CDN node share a throttle bucket. Use a tunnel that the app understands (`COINCRAFT_TUNNEL_CIDR`, which reads `CF-Connecting-IP`) or accept the shared bucket.
+
+**Proxy in a container.** Attach it to the `edge` network and pin its address (its name is `COINCRAFT_EDGE_NET`, default `coincraft_edge`, independent of `COINCRAFT_PROJECT`; leave `COINCRAFT_CADDY_CIDR` unset). In the proxy's own compose file:
+```yaml
+services:
+  caddy:
+    networks:
+      coincraft_edge:
+        ipv4_address: 172.30.60.250        # = COINCRAFT_CADDY_IP
+networks:
+  coincraft_edge:
+    external: true
+```
+and in its Caddyfile proxy to the app by service name: `reverse_proxy app:8088` (the container port, not the published one).
+
+**Tunnel.** A "tunnel" here means a service such as Cloudflare Tunnel that reaches the app from the internet and passes the visitor in `CF-Connecting-IP`. Run it as a container attached to the `tunnel` network (`COINCRAFT_TUNNEL_NET`, default `coincraft_tunnel`), pinned to `COINCRAFT_TUNNEL_IP`, with its ingress pointing at `http://app:8088`. The app then trusts `CF-Connecting-IP` from that address only, and refuses [`/mcp`](user-guide/agents-mcp.md) from it. A tunnel running as a host service looks like a host proxy to the app (same gateway address), so it cannot be told apart: use the container form. If you use no tunnel, ignore these settings.
+
+The default subnets (`172.30.60.0/24`, `172.30.61.0/24`) are inside the private range `172.16.0.0/12`. If they clash with your VPN or other Docker networks
+("Pool overlaps with other one"), or you run a second stack on the same host (the network names and subnets are fixed, not per project), change the names and `COINCRAFT_EDGE_SUBNET` / `COINCRAFT_TUNNEL_SUBNET` (and the IPs).
+With `COINCRAFT_TRUST_PROXY=1` (the name in `.env`; compose passes it to the app as `TRUST_PROXY`) and no matching CIDR the app starts and logs a warning, which is expected until this step is done.
+
+## 7. First sign-in
+Open `https://coincraft.example.com`, sign in with the admin email and
+password, and set up in this order: Settings (language, timezone, main currency), then your financial accounts (a new
+instance has none; give each its *Initial balance* when you create it, which is how an opening balance is entered), then categories (a few built-in system categories exist; you create your own), then add your first entry. To add family members, open the admin
+section in Settings and create an invite link for each (valid 7 days, single use; the link is built from `COINCRAFT_PUBLIC_URL`; the invitee picks their password and then sets their own language, timezone and currency in Settings; send it yourself; see [Administration](user-guide/admin.md)).
+New accounts default to timezone `America/Costa_Rica` and main currency CRC.
+
+Optional next steps, in this order:
+1. **Exchange rates** (admins): a fresh install has **no rates**, so USD and EUR entries are flagged instead of converted. Either save a BCCR access token or switch the source to Manual in Settings, Administration, see [Administration](user-guide/admin.md).
+2. **Financial month start**, if your month does not begin on the 1st: [Financial month start](user-guide/financial-month.md).
+3. **Notifications** (each user): email, Telegram, push, and the optional per-transaction alert: [Notifications](user-guide/notifications.md).
+4. **Bank-mail import** and, if you want it, the **AI assistant**: [Bank-mail import](user-guide/bank-mail.md), [AI assistant](user-guide/assistant.md).
+5. **Agents**: [Agents (MCP)](user-guide/agents-mcp.md).
+
+## Upgrades
+Take a [backup](operations.md#backups) first. Tag every build so you can roll back:
+```sh
+cd ~/src/coincraft && git fetch --tags && git checkout v<version>   # or, to follow development: git checkout main && git pull
+REV=$(git describe --tags --always)   # v0.2.0 on a tag, v0.2.0-4-g1a2b3c4 (4 commits after it) or a bare commit id
+docker images coincraft            # your rollback target is the REV tag of the build you are replacing (step 1 created the first one)
+docker build -f deploy/Dockerfile --build-arg COINCRAFT_COMMIT=$(git describe --always --dirty) -t coincraft:$REV -t coincraft:latest .
+```
+The stack directory holds a *copy* of `compose.yml` and `.env`, which drift from the repo: compare them and
+carry over new variables (`diff deploy/compose.yml ~/coincraft-stack/compose.yml`, `diff <(cut -d= -f1 .env.example | sort -u) <(cut -d= -f1 ~/coincraft-stack/.env | sort -u)` to compare variable names only).
+Then, in `~/coincraft-stack`:
+```sh
+docker compose run --rm migrate
+docker compose up -d app
+```
+`up -d app` recreates the container because the `latest` tag now points at a new image. Downtime is the few seconds of the restart; the old app keeps running during `migrate`; migrations are not guaranteed to be compatible with the old binary, so when the release notes or `git diff` show a new migration, stop the app first (`docker compose stop app`). Read the [Changelog](changelog.md) first (its *Upgrading* notes say what to do per release; when you skip several releases, read every entry in between). To see exactly what a pull contains before building: `git log OLD..NEW --oneline` and `git diff --stat OLD..NEW -- backend/migrations deploy .env.example`. A new file under `backend/migrations` means a migration (`docker compose run --rm migrate`, always before `up -d app`); changes to `deploy/compose.yml` or `.env.example` mean carrying over variables.
+
+**Which version am I running?** Nothing in the app or in `/api/health` shows it today (a known gap). The tag of your image is the answer: `docker compose images app` prints it (`v0.1.0`, or `v0.1.0-4-g1a2b3c4` for a build after that release; a bare commit id comes from a clone without tags). Find the entry in the [Changelog](changelog.md) (`CHANGELOG.md` at the repository root) with that version; a commit id maps through `git describe --tags <id>` in your clone. Quote the image tag when you report an issue.
+
+**Rollback.** Migrations are forward-only in practice (the `.down.sql` files can drop data and are not a supported
+rollback path). To go back to the previous version you need the **pre-upgrade backup** and the previous image tag (step "Upgrades" above printed it; `docker images coincraft` lists it). Follow [Operations, Restore](operations.md#restore) with that image: it restores the dump into an empty database with the image that made it and leaves you running that image. **Everything entered after the backup is lost.** Then pin `COINCRAFT_IMAGE=coincraft:<previous-tag>` in `.env`; remove the pin (or set it to the new build's tag) before the next upgrade, because while it is set a newly built `latest` is ignored. Rolling back the image alone, without the database, only works if the upgrade ran no migration. The rollback sequence itself has not been rehearsed end to end; Operations says what was and was not tried.

@@ -1,0 +1,15 @@
+MIME-Version: 1.0
+From: servicioalcliente@davibank.cr
+To: titular@example.com
+Date: 18 May 2024 21:00:00 -0600
+Subject: =?utf-8?B?RGV2b2x1Y2nDs24gZGUgZMOpYml0byBkaXJlY3Rv?=
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+RGV2b2x1Y2nDs24gZGUgZMOpYml0byBkaXJlY3RvIEVzdGltYWRvIENs
+aWVudGU6IFRJVFVMQVIgUFJVRUJBIC4gREFWSWJhbmsgbGUgaW5mb3JtYSBxdWUgc3UgdHJhbnNh
+Y2Npw7NuIFNJTlBFIGNvbiBuw7ptZXJvIGRlIHJlZmVyZW5jaWEgOTk5OTk5OTk5OTk5OTk5OTk5
+OTk5OTk5NCBwb3IgdW4gbW9udG8gZGUgMywwMDAuMDAgQ1JDIGVsIGTDrWEgMjAyNC8wNS8xOCAx
+MjowMDowMCBBTSBhIGxhIGN1ZW50YSBjbGllbnRlIENSMDB4eHh4eHh4eHh4eHh4eDAwMDAgLCBu
+byBmdWUgcHJvY2VzYWRhLiBQYXJhIG1heW9yIGluZm9ybWFjacOzbiBsZSBhZ3JhZGVjZW1vcyBj
+b211bmljYXJzZSBhbCB0ZWzDqWZvbm8gODE2NS0wMDAwMDAuPC9wPjwvYm9keT48L2h0bWw+

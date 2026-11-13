@@ -1,0 +1,824 @@
+Delivered-To: titular@example.com
+From: Banco Promerica <info@promerica.fi.cr>
+To: titular@example.com
+Subject: =?utf-8?B?UGFnbyBkZSB0YXJqZXRhIGRlIGNy77+9ZGl0byBl?=
+ =?utf-8?B?eGl0b3Nv?=
+MIME-Version: 1.0
+Content-Type: text/html; charset=iso-8859-1
+Content-Disposition: inline;
+Content-Transfer_Encoding: 8bit
+Message-Id: <0b5c8a1c2e49f003@example.com>
+Date: Thu, 15 Feb 2024 11:48:38 -0600 (CST)
+
+
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+
+<head>
+<meta charset="utf-8" />
+<meta content="width=device-width" name="viewport" />
+<meta content="IE=edge" http-equiv="X-UA-Compatible" />
+<meta name="x-apple-disable-message-reformatting" />
+<meta content="telephone=no,address=no,email=no,date=no,url=no" name="format-detection" />
+<title>Pago Tarjeta de Crédito Propia de DTR Exitoso</title>
+<!--[if mso]>
+            <style>
+                * {
+                    font-family: sans-serif !important;
+                }
+            </style>
+        <![endif]-->
+<!--[if !mso]><!-->
+<!-- <![endif]-->
+<style>
+html {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+* {
+    -ms-text-size-adjust: 100%;
+    -webkit-text-size-adjust: 100%;
+}
+td {
+    vertical-align: top;
+    mso-table-lspace: 0pt !important;
+    mso-table-rspace: 0pt !important;
+}
+a {
+    text-decoration: none;
+}
+img {
+    -ms-interpolation-mode:bicubic;
+}
+@media only screen and (min-device-width: 320px) and (max-device-width: 374px) {
+    u ~ div .email-container {
+        min-width: 320px !important;
+    }
+}
+@media only screen and (min-device-width: 375px) and (max-device-width: 413px) {
+    u ~ div .email-container {
+        min-width: 375px !important;
+    }
+}
+@media only screen and (min-device-width: 414px) {
+    u ~ div .email-container {
+        min-width: 414px !important;
+    }
+}
+
+</style>
+<!--[if gte mso 9]>
+        <xml>
+            <o:OfficeDocumentSettings>
+                <o:AllowPNG/>
+                <o:PixelsPerInch>96</o:PixelsPerInch>
+            </o:OfficeDocumentSettings>
+        </xml>
+        <![endif]-->
+<style>
+@media only screen and (max-device-width: 599px), only screen and (max-width: 599px) {
+
+    .eh {
+        height:auto !important;
+    }
+    .desktop {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+        visibility: hidden !important;
+        width: 0 !important;
+        min-height: 0 !important;
+    }
+    .mobile {
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        float: none !important;
+    }
+    .email-container {
+        width: 100% !important;
+        margin: auto !important;
+    }
+    .stack-column,
+    .stack-column-center {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        direction: ltr !important;
+    }
+    .wid-auto {
+        width:auto !important;
+    }
+
+    .table-w-full-mobile {
+        width: 100%;
+    }
+    .full-button {
+        width: 100% !important;
+    }
+
+    .text-22524338 {font-size:18px !important;}.text-32038509 {line-height:22px !important;}.text-57169483 {font-size:18px !important;}.text-42987939 {line-height:22px !important;}.text-39996432 {font-size:18px !important;}.text-33722704 {line-height:22px !important;}.text-49007214 {font-size:16px !important;}.text-57139799 {line-height:18px !important;}.text-81597628 {font-size:16px !important;}.text-91175837 {line-height:18px !important;}.text-90092083 {font-size:16px !important;}.text-30089443 {line-height:18px !important;}.text-71212668 {font-size:16px !important;}.text-12861487 {line-height:18px !important;}.text-41716538 {font-size:16px !important;}.text-98011618 {line-height:18px !important;}.text-29707432 {font-size:16px !important;}.text-46987108 {line-height:18px !important;}.text-59747625 {font-size:16px !important;}.text-45296945 {line-height:18px !important;}.text-80622974 {font-size:12px !important;}.text-38628298 {line-height:13px !important;}
+    .pl-29582704 {padding-left:20px !important;}.pr-06388744 {padding-right:20px !important;}.pl-77337159 {padding-left:30px !important;}.pr-97465064 {padding-right:30px !important;}.pl-53147679 {padding-left:16px !important;}.pr-68506488 {padding-right:16px !important;}.pl-59252917 {padding-left:16px !important;}.pr-13761830 {padding-right:16px !important;}.pl-80505593 {padding-left:16px !important;}.pr-22349213 {padding-right:16px !important;}.pl-20501160 {padding-left:16px !important;}.pr-39785272 {padding-right:16px !important;}.pl-26512794 {padding-left:16px !important;}.pr-79774332 {padding-right:16px !important;}.pl-45639244 {padding-left:16px !important;}.pr-43289483 {padding-right:16px !important;}.pl-38818057 {padding-left:16px !important;}.pr-48842519 {padding-right:16px !important;}.pl-32129535 {padding-left:16px !important;}.pr-33413135 {padding-right:16px !important;}.pl-61505353 {padding-left:20px !important;}.pr-35403498 {padding-right:20px !important;}
+
+    .mobile-center {
+        text-align: center;
+    }
+
+    .mobile-center > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+    .mobile-left {
+        text-align: left;
+    }
+
+    .mobile-left > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+    .mobile-right {
+        text-align: right;
+    }
+
+    .mobile-right > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+}
+
+</style>
+</head>
+
+<body width="100%" style="background-color:#fafafa;margin:0;padding:0!important;mso-line-height-rule:exactly;">
+<div style="background-color:#fafafa">
+<!--[if gte mso 9]>
+                                            <v:background xmlns:v="urn:schemas-microsoft-com:vml" fill="t">
+                                            <v:fill type="tile" color="#fafafa"/>
+                                            </v:background>
+                                            <![endif]-->
+<table width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td valign="top" align="center">
+<div id="preview_text" style="display: none; font-size: 1px; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden; mso-hide: all; font-family: sans-serif;"> Pago de tarjeta por solicitud de fondos se realizó con éxito. </div>
+<!-- Visually Hidden Preheader Text : END -->
+<!-- Preview Text Spacing Hack : BEGIN -->
+<div style="display: none; font-size: 1px; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden; mso-hide: all; font-family: sans-serif;"> &zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwn
+ j;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp; </div>
+<table bgcolor="#ffffff" style="margin:0 auto;" align="center" id="brick_container" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container">
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="background-color:#ffffff;  " bgcolor="#ffffff">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" align="center" style="vertical-align: middle; height:88px; background-color:#ffffff;   padding-left:8px; padding-right:8px;" bgcolor="#ffffff">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td style="vertical-align: middle;" width="194" align="center"><img src="https://media.marka-img.com/aec2753c/AHp9K0LlurjXjpjlLgIzK6as0yb9De.ier" width="194" border="0" style="min-width:194px; width:194px;
+         height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="height:16px; background-color:#003f24;  " bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-29582704 pr-06388744" style="background-color:#003f24;   padding-left:40px; padding-right:40px;" bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div class="text-32038509" style="line-height:32px;text-align:center;"><span class="text-22524338 text-32038509" style="color:#ffffff;font-family:Tahoma,Arial,sans-serif;font-size:20px;line-height:32px;text-align:center;">¡Hola, TITULAR PRUEBA!</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" align="center" class="pl-77337159 pr-97465064" style="background-color:#003f24;   padding-left:60px; padding-right:60px;" bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div class="text-42987939" style="line-height:32px;text-align:center;"><span class="text-57169483 text-42987939" style="color:#ffffff;font-family:Tahoma,Arial,sans-serif;font-size:20px;letter-spacing:7.48509342093548126px;line-height:32px;text-align:center;">El pago de la tarjeta de crédito propia por un monto de </span><span class="text-57169483 text-42987939" style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:20px;letter-spacing:7.48509342093548126px;line-height:32px;text-align:center;">
+2,662.27 CRC
+</span><span class="text-57169483 text-42987939" style="color:#ffffff;font-family:Tahoma,Arial,sans-serif;font-size:20px;letter-spacing:7.48509342093548126px;line-height:32px;text-align:center;"> mediante solicitud de fondos desde otro banco </span><span class="text-57169483 text-42987939" style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:20px;letter-spacing:7.48509342093548126px;line-height:32px;text-align:center;">se realizó con éxito.</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="height:16px; background-color:#003f24;  " bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600" style="height:32px;  ">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:5px; height:5px; font-size:5px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:5px; height:5px; font-size:5px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-53147679 pr-68506488" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div class="text-33722704" style="line-height:28px;text-align:left;"><span class="text-39996432 text-33722704" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:20px;letter-spacing:1.60958911285616742px;line-height:28px;text-align:left;">Detalles del pago</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" style="  padding-left:79px; padding-right:79px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:4px; height:4px; font-size:4px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:3px; height:3px; font-size:3px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-59252917 pr-13761830" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div class="text-57139799" style="line-height:24px;text-align:left;"><span class="text-49007214 text-57139799" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">Referencia:</span><span class="text-49007214 text-57139799" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+9962041475
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-80505593 pr-22349213" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div class="text-91175837" style="line-height:24px;text-align:left;"><span class="text-81597628 text-91175837" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:24px;text-align:left;">Referencia SINPE</span><span class="text-81597628 text-91175837" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">:</span><span class="text-81597628 text-91175837" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+8169856948031685443653280
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-20501160 pr-39785272" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div class="text-30089443" style="line-height:24px;text-align:left;"><span class="text-90092083 text-30089443" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">Titular de la tarjeta:</span><span class="text-90092083 text-30089443" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+TITULAR PRUEBA
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-26512794 pr-79774332" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div class="text-12861487" style="line-height:24px;text-align:left;"><span class="text-71212668 text-12861487" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:24px;text-align:left;">Número de tarjeta</span><span class="text-71212668 text-12861487" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">:</span><span class="text-71212668 text-12861487" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+5499 **** **** 7777
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-45639244 pr-43289483" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div class="text-98011618" style="line-height:24px;text-align:left;"><span class="text-41716538 text-98011618" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">Cuenta origen:</span><span class="text-41716538 text-98011618" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+CR16746430313046335551
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" style="  padding-left:79px; padding-right:79px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:4px; height:4px; font-size:4px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:3px; height:3px; font-size:3px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-38818057 pr-48842519" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div class="text-46987108" style="line-height:24px;text-align:left;"><span class="text-29707432 text-46987108" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:24px;text-align:left;">Fecha/Hora</span><span class="text-29707432 text-46987108" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">:</span><span class="text-29707432 text-46987108" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+15/02/2024 11:48:37 AM
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-32129535 pr-33413135" style="  padding-left:40px; padding-right:40px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div class="text-45296945" style="line-height:24px;text-align:left;"><span class="text-59747625 text-45296945" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;line-height:24px;text-align:left;">Canal</span><span class="text-59747625 text-45296945" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">:</span><span class="text-59747625 text-45296945" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:1.60958911285616742px;line-height:24px;text-align:left;">
+Promerica M&oacute;vil
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" style="height:24px;   padding-left:79px; padding-right:79px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:4px; height:4px; font-size:4px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:3px; height:3px; font-size:3px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" style="  padding-left:30px; padding-right:30px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="540">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="540">
+<table cellpadding="0" cellspacing="0" bgcolor="#dddae4" height="1" width="100%" style="line-height:1px;height:1px!important;background-color:#dddae4;  border-collapse:separate !important;margin:0 auto;text-align:center;">
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600">
+<table cellpadding="0" cellspacing="0" bgcolor="#ffffff" height="14" width="100%" style="line-height:14px;height:14px!important;background-color:#ffffff;  border-collapse:separate !important;margin:0 auto;text-align:center;">
+<tr>
+<td>
+<div style="line-height:14px; height:14px; font-size:14px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" align="center" class="pl-61505353 pr-35403498" style="  padding-left:20px; padding-right:20px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div class="text-38628298" style="line-height:19px;text-align:center;"><span class="text-80622974 text-38628298" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;">Este correo se genera automáticamente, por favor no contestarlo. ¿Tenés dudas sobre este correo? Comunicate al número </span><span class="text-80622974 text-38628298" style="color:#00693c;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;">8165-1009</span><span class="text-80622974 text-38628298" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;"> o envianos un correo a </span><span class="text-80622974 text-38628298" style="color:#00693c;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;text-decoration:underline;"><a style="color:#00693c;text-decoration:underline;" href="mailto:titular@example.com" target="_blank">solucion@promerica
+ .fi.cr</a></span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" style="  padding-left:79px; padding-right:79px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:4px; height:4px; font-size:4px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:3px; height:3px; font-size:3px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600">
+<table cellpadding="0" cellspacing="0" bgcolor="#ffffff" height="14" width="100%" style="line-height:14px;height:14px!important;background-color:#ffffff;  border-collapse:separate !important;margin:0 auto;text-align:center;">
+<tr>
+<td>
+<div style="line-height:14px; height:14px; font-size:14px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600"><img src="https://media.marka-img.com/aec2753c/jP6JNFBsA3F0CRK5Mg9MQ134UIzQiP.xqok" width="600" border="0" style="max-width:600px; width: 100%;
+        border-radius:8px; height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</div>
+</body>
+
+</html>

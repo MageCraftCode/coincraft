@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbound_message SET booked_at = $2\n         WHERE owner_id = pw_uid() AND id = ANY($1) AND (booked_at IS NULL OR entry_id IS NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6c9e8779ed4c911c77805c07300314a93a0465623159a38c4cd6d4a6b41050a"
+}

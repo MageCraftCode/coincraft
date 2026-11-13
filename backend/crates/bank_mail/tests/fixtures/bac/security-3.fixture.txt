@@ -1,0 +1,152 @@
+Delivered-To: titular@example.com
+Date: Tue, 28 Nov 2023 18:18:14 +0000 (UTC)
+From: Notificaciones - BAC Credomatic
+ <no-reply@notificaciones.baccredomatic.com>
+To: titular@example.com
+Message-id: <e841d2e3fb602d58@example.com>
+Subject: La solicitud # 1449643195 ha sido creada
+MIME-version: 1.0
+Content-type: text/html; charset=UTF-8
+Content-transfer-encoding: quoted-printable
+
+
+   <table width=3D"400" style=3D"border-collapse: collapse;background-color=
+: #FFFFFF;">
+      <tbody><tr>
+         <td>
+            <table width=3D"400" align=3D"center" style=3D"background-color=
+: #FFFFFF;">
+               <tbody><tr>
+                  <td>
+                     <table width=3D"400" align=3D"center" style=3D"border-=
+collapse: collapse;">
+                        <tbody><tr style=3D"background-color: #E4002B;">
+                           <td style=3D"padding: 20px 15px;">
+                              <img src=3D"https://www2.baccredomatic.com/si=
+tes/all/themes/custom/kerzhfyswm_yip/images/elmn-abfgl.kyx" width=3D"100" h=
+eight=3D"30" alt=3D"BAC Credomatic"/>
+                           </td>
+                        </tr>
+                        <tr style=3D"padding: 15px;">
+                           <td style=3D"padding: 15px;">
+                              <table>
+                                 <tbody><tr style=3D"font-family:Arial, Hel=
+vetica, sans-serif;font-size:12px;color:#000000;font-weight: bold;">
+                                    <td width=3D"300" style=3D"font-size:16=
+px;">Hola TITULAR PRUEBA,</td>
+                                    <td width=3D"100" style=3D"text-align:e=
+nd;">
+                                       <span style=3D"background: #1075BB;b=
+order-radius: 100%;display: inline-block;height: 15px;width: 15px;"></span>
+                                       <span style=3D"background: #E6E6E6;b=
+order-radius: 100%;display: inline-block;height: 15px;width: 15px;"></span>
+                                       <span style=3D"background: #E6E6E6;b=
+order-radius: 100%;display: inline-block;height: 15px;width: 15px;"></span>
+                                    </td>
+                                 </tr>
+                                 <tr style=3D"font-family:Arial, Helvetica,=
+ sans-serif;font-size:12px;color:#000000;font-weight: bold;">
+                                    <td style=3D"font-size:14px;">Su solici=
+tud se encuentra</td>
+                                    <td style=3D"font-size:16px;text-align:=
+end;">Ingresada</td>
+                                 </tr>
+                              </tbody></table>
+                           </td>
+                        </tr>
+                        <tr style=3D"border-top: 1.5px solid #BEBEBE;backgr=
+ound-color: #FFFFFF;">
+                           <td height=3D"20"></td>
+                        </tr>
+                        <tr>
+                           <td style=3D"font-family:Arial, Helvetica, sans-=
+serif;font-size:12px;padding: 15px;color: #6D6E71;">
+                              <p style=3D"text-align: justify;">A continuac=
+i=C3=B3n le detallamos la solicitud realizada:
+                              </p>
+                           </td>
+                        </tr>
+                        <tr>
+                           <td height=3D"10"></td>
+                        </tr>
+                        <tr>
+                           <td style=3D"padding-left: 15px;">
+                              <table style=3D"border-collapse: collapse;">
+                                 <tbody><tr style=3D"font-family:Arial, Hel=
+vetica, sans-serif;font-size:12px;color:#000000;">
+                                    <td width=3D"150" style=3D"color: #6D6E=
+71;padding-left: 12px;">Solicitud</td>
+                                    <td width=3D"200">Redenci=C3=B3n de Pun=
+tos</td>
+                                 </tr>
+                                 <tr style=3D"border-bottom: 1.5px solid #E=
+6E6E6;">
+                                    <td height=3D"10"></td>
+                                    <td height=3D"10"></td>
+                                 </tr>
+                                 <tr>
+                                    <td height=3D"10"></td>
+                                 </tr>
+                                 <tr style=3D"font-family:Arial, Helvetica,=
+ sans-serif;font-size:12px;color:#000000;">
+                                    <td style=3D"color: #6D6E71;padding-lef=
+t: 12px;">N=C3=BAmero de solicitud</td>
+                                    <td style=3D"font-weight: bold;">144964=
+3195</td>
+                                 </tr>
+                                 <tr style=3D"border-bottom: 1.5px solid #E=
+6E6E6;">
+                                    <td height=3D"10"></td>
+                                    <td height=3D"10"></td>
+                                 </tr>
+                                 <tr>
+                                    <td height=3D"10"></td>
+                                 </tr>
+                                 <tr style=3D"font-family:Arial, Helvetica,=
+ sans-serif;font-size:12px;color:#000000;">
+                                    <td style=3D"color: #6D6E71;padding-lef=
+t: 12px;">Canal de servicio</td>
+                                    <td>Banca en L=C3=ADnea</td>
+                                 </tr>
+                                 <tr style=3D"border-bottom: 1.5px solid #E=
+6E6E6;">
+                                    <td height=3D"10"></td>
+                                    <td height=3D"10"></td>
+                                 </tr>
+                                 <tr>
+                                    <td height=3D"10"></td>
+                                 </tr>
+                                 <tr style=3D"font-family:Arial, Helvetica,=
+ sans-serif;font-size:12px;color:#000000;">
+                                    <td style=3D"color: #6D6E71;padding-lef=
+t: 12px;">Tr=C3=A1mite relacionado a</td>
+                                    <td>Tarjeta de Cr=C3=A9dito</td>
+                                 </tr>
+                              </tbody></table>
+                           </td>
+                        </tr>
+                        <tr>
+                           <td height=3D"50"><br/></td>
+                        </tr>
+                        <tr style=3D"background-color: #F1F1F2;">
+                           <td height=3D"20" style=3D"font-family:Arial, He=
+lvetica, sans-serif;font-size:10px;color:#6D6E71;padding: 15px;">
+                              <p style=3D"text-align: center;">Todos los de=
+rechos reservados. 2023 &copy; BAC
+                                 International Bank. </p>
+                              <p style=3D"text-align: center;">Antes de imp=
+rimir este mensaje piense en el ambiente.
+                              </p>
+                           </td>
+                        </tr>
+                        <tr>
+                           <td height=3D"20"></td>
+                        </tr>
+                     </tbody></table>
+                  </td>
+               </tr>
+            </tbody></table>
+         </td>
+      </tr>
+   </tbody></table>
+<p>{##848077629912284##}</p>

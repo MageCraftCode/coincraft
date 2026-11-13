@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO account_map (owner_id, bank, hint_kind, digits, currency, account_id)\n         VALUES (pw_uid(), $1, $2, $3, $4, $5)\n         ON CONFLICT (owner_id, bank, hint_kind, digits, currency) DO UPDATE SET account_id = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c51fa3c0605fd49277b69c1806daac8eb53c80945ef13b3642f25fb04a5c07b"
+}

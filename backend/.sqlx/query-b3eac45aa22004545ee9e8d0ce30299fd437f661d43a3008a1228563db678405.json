@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM secret WHERE owner_id IS NOT DISTINCT FROM $1 AND kind = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b3eac45aa22004545ee9e8d0ce30299fd437f661d43a3008a1228563db678405"
+}

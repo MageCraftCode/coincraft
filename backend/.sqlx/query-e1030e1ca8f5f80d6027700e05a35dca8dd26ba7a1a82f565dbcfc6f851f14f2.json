@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recurrence_rule SET bank_rule_id = $2, amount_tolerance = $3, match_days = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Numeric",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e1030e1ca8f5f80d6027700e05a35dca8dd26ba7a1a82f565dbcfc6f851f14f2"
+}

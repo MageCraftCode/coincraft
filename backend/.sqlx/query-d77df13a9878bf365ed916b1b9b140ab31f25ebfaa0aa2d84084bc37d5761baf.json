@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE app_user SET email = $2,\n                former_emails = COALESCE((SELECT array_agg(e ORDER BY n) FROM (\n                    SELECT e, n FROM unnest(array_remove(array_append(array_remove(former_emails, $3), $3), $2))\n                        WITH ORDINALITY AS t(e, n) ORDER BY n DESC LIMIT 5) last5), '{}')\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d77df13a9878bf365ed916b1b9b140ab31f25ebfaa0aa2d84084bc37d5761baf"
+}

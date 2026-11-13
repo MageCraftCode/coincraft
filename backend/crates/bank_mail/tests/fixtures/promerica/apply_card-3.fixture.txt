@@ -1,0 +1,44 @@
+Delivered-To: titular@example.com
+MIME-Version: 1.0
+From: "Banco Promerica" <info@promerica.fi.cr>
+To: titular@example.com
+Date: 13 Jan 2024 19:01:55 -0600
+Subject: =?utf-8?B?QXBsaWNhY2nDs24gZGUgVHJhbnNhY2Npw7NuIEV4?=
+ =?utf-8?B?aXRvc2E=?=
+Content-Type: text/html; charset=us-ascii
+Content-Transfer-Encoding: quoted-printable
+Message-Id: <2d87f096a1b365a4@example.com>
+
+<div>
+<font face=3D"linotypeunivers, Tahoma, helvetica"  style=3D"font-size: 9pt"=
+>
+<br />
+<br />
+<p>Estimado(a) Cliente:</p>
+<br />
+<p>Le informamos que el pago TITULAR PRUEBA 481*********
+2222
+ con el n&#250;mero de referencia
+88986473 por un monto de 725,57 DOLARES ESTADOUNIDENSES, ha sido aplicada c=
+on &#233;xito.</p>
+<br />
+<p>En caso de consultas, por favor comun&#237;quese con el Centro de Intera=
+cci&#243;n con el Cliente al 8165-1009 o al correo
+electr&#243;nico titular@example.com o ingrese a Promerica en L&#237;nea ww=
+w.promerica.fi.cr</p>
+<br />
+<p>NOTA CONFIDENCIAL: La informaci&#243;n contenida en este correo electr&#=
+243;nico originado en
+Banco Promerica de Costa Rica S.A. es confidencial, de propiedad exclusiva =
+del banco y s&#243;lo puede ser utilizada por la persona,
+entidad o compa&#241;&#237;a a la cual est&#225; dirigido. Si usted no es e=
+l destinatario autorizado,
+le informamos que cualquier retenci&#243;n, difusi&#243;n, distribuci&#243;=
+n, copia
+total o parcial de este mensaje y sus archivos adjuntos o su aprovechamient=
+o ileg&#237;timo, est&#225; prohibido
+y ser&#225; sancionado por la Ley. Si por error usted recibe  este mensaje =
+favor reenviarlo al remitente
+y borrarlo inmediatamente.</p>
+</font>
+</div>

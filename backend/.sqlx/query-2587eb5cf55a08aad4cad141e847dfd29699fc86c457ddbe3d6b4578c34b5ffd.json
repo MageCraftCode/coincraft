@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.parsed->>'merchant' AS merchant, e.category_id,\n                  COALESCE((SELECT array_agg(t.tag_id) FROM entry_tag t WHERE t.entry_id = e.id), '{}') AS \"tags!: Vec<Uuid>\"\n           FROM entry e JOIN inbound_message m ON m.id = e.inbound_message_id WHERE e.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "merchant",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "tags!: Vec<Uuid>",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "2587eb5cf55a08aad4cad141e847dfd29699fc86c457ddbe3d6b4578c34b5ffd"
+}

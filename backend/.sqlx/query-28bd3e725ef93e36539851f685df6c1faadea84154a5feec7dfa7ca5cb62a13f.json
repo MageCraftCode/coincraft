@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recurrence_rule SET match_days = COALESCE($2, match_days), amount_tolerance = $3 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28bd3e725ef93e36539851f685df6c1faadea84154a5feec7dfa7ca5cb62a13f"
+}

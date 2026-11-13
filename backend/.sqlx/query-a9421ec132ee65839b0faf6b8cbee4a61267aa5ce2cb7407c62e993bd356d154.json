@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pw_account_access($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pw_account_access",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a9421ec132ee65839b0faf6b8cbee4a61267aa5ce2cb7407c62e993bd356d154"
+}

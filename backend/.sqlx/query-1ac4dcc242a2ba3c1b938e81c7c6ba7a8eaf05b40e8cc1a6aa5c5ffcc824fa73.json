@@ -1,0 +1,220 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.bank_rule_id AS \"bank_rule_id!\", r.id, r.kind, r.description, r.amount, r.currency, r.variable,\n                  r.freq, r.interval, r.anchor, a.name AS account_name, r.category_id, c.name AS \"category_name?\",\n                  c.icon AS \"category_icon?\", c.color AS \"category_color?\", r.amount_tolerance, r.match_days\n           FROM recurrence_rule r JOIN account a ON a.id = r.account_id\n           LEFT JOIN category c ON c.id = r.category_id\n           WHERE r.bank_rule_id = ANY($1) ORDER BY r.kind, r.description, r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bank_rule_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "bank_rule_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "variable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "variable"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "freq",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "freq"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "interval",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "interval"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "anchor",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "anchor"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "account_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "category_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "category_icon?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "icon"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "category_color?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "color"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "amount_tolerance",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "amount_tolerance"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "match_days",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "match_days"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "1ac4dcc242a2ba3c1b938e81c7c6ba7a8eaf05b40e8cc1a6aa5c5ffcc824fa73"
+}

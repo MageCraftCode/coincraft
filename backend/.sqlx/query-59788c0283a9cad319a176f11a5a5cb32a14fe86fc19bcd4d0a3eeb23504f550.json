@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification_channel SET status = 'failing', last_error_code = $2\n                 WHERE kind = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "59788c0283a9cad319a176f11a5a5cb32a14fe86fc19bcd4d0a3eeb23504f550"
+}

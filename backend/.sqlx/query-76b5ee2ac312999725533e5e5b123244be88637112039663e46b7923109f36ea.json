@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET paused = false WHERE kind = 'fx'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "76b5ee2ac312999725533e5e5b123244be88637112039663e46b7923109f36ea"
+}

@@ -1,0 +1,19 @@
+Delivered-To: titular@example.com
+Message-Id: <0c5a7198eb9db4ca@example.com>
+MIME-Version: 1.0
+From: servicioalcliente@scotiabank.com
+To: titular@example.com
+Date: 17 Nov 2023 11:35:46 -0600
+Subject: =?utf-8?B?RW52w61vIGV4aXRvc28gZGUgZMOpYml0byBlbiB0?=
+ =?utf-8?B?aWVtcG8gcmVhbA==?=
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+RXN0aW1hZG8gQ2xpZW50ZTogIFRJVFVMQVIgUFJVRUJBIC4KClNjb3RpYWJhbmsgbGUgY29tdW5p
+Y2EgcXVlIHVzdGVkIHJlYWxpesOzIHVuYSB0cmFuc2FjY2nDs24gU0lOUEUgZWwgZMOtYSAgIDIw
+MjMvMTEvMTcgMTE6MzU6MDAgQU0gLCBlbCBuw7ptZXJvIGRlIHJlZmVyZW5jaWEgZXM6ICAgNjEw
+ODc0Njc5MzYwNjQzMzQxNTY1NTYzNiwgZGUgc3UgY3VlbnRhICAgQ1IxMnh4eHh4eHh4eHh4eHh4
+ODg3NyAgcG9yIHVuIG1vbnRvIGRlICAgMjg3LjM5ICAgVVNELCBwb3IgY29uY2VwdG8gZGUgIFBh
+Z28gZGUgdGFyamV0YSBwb3IgRFRSIC4KClBhcmEgbWF5b3IgaW5mb3JtYWNpw7NuIGxlIGFncmFk
+ZWNlbW9zIGNvbXVuaWNhcnNlIGNvbiBhbGfDum4gZnVuY2lvbmFyaW8gZGUgU2NvdGlhIGVuIEzD
+rW5lYSBhbCB0ZWzDqWZvbm8gODE2NS1TY290aWEoMjExNzgxMTg4NSku

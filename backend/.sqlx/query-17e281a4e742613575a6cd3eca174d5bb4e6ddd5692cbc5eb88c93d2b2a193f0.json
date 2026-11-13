@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT entry_id FROM inbound_message WHERE owner_id = pw_uid() AND x_gm_msgid = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "entry_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "17e281a4e742613575a6cd3eca174d5bb4e6ddd5692cbc5eb88c93d2b2a193f0"
+}

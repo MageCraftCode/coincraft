@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE session s SET last_seen_at = now() FROM app_user u\n               WHERE s.token_hash = $1 AND u.id = s.user_id AND NOT u.disabled\n                 AND s.last_seen_at > now() - interval '7 days' AND s.created_at > now() - interval '30 days'\n               RETURNING s.id AS sid, u.id, u.email, u.is_admin, u.timezone, u.month_start_day,\n                         (COALESCE((SELECT require_2fa FROM instance_setting), false)\n                          AND NOT EXISTS (SELECT 1 FROM secret k WHERE k.owner_id = u.id AND k.kind = 'totp_seed')) AS \"must_set_up_2fa!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sid",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_admin",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "is_admin"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "timezone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "timezone"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "month_start_day",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "month_start_day"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "must_set_up_2fa!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "9e26c6d88e2dea52e197725a6b9c33159b2998692fb5bf8c37232ceca55b469f"
+}

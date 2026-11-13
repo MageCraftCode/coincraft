@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT require_2fa AS \"r!\" FROM instance_setting",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "r!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "instance_setting",
+            "name": "require_2fa"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1826c9e7f11a742f777e5f1cea43fd235f066dbc74365e24a12fa6f10a623bc8"
+}

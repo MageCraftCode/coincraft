@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.rolsuper OR r.rolbypassrls\n                  OR EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid) AS \"b!\"\n           FROM pg_roles r WHERE r.rolname = current_user",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "b!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4d711b1315ba6de4c909a6999a938427b60d766336718ea6a5d78ef5900143aa"
+}

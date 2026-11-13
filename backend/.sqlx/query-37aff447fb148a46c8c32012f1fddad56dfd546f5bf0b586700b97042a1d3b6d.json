@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM secret WHERE owner_id = pw_uid() AND kind = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "37aff447fb148a46c8c32012f1fddad56dfd546f5bf0b586700b97042a1d3b6d"
+}

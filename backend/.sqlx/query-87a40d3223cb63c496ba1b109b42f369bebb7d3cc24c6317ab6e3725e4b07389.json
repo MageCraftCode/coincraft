@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM llm_endpoint",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "87a40d3223cb63c496ba1b109b42f369bebb7d3cc24c6317ab6e3725e4b07389"
+}

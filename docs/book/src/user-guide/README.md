@@ -1,0 +1,29 @@
+# User guide
+
+Sign in with the email and password your admin set up (or an invitation link). The UI language
+(Spanish or English), timezone and main currency are per user, in Settings. Dates are shown as
+`dd/MM/yy HH:mm` in your timezone, and reports group by your local day.
+
+Layout: a sidebar on desktop; on phones a menu button (top left) opens the same list as a slide-out drawer, with search, the period picker and the bell at the top and a round **+** button for a new entry. You can install CoinCraft as an app from your
+browser's menu (needs https). Offline use is not supported; the app needs the server.
+
+![The Overview page: this month's balance, a daily chart of expenses and incomes and the latest entries](../images/overview.png)
+
+Pages: Overview, Expenses, Incomes, graphs for both, Budgets, Planning, Locations, Review, Export,
+Import data, Settings. On a phone they are in the menu drawer:
+
+![The Overview on a phone](../images/mobile-overview.png)
+
+The **Overview** shows the money left in the period (incomes minus expenses; this is different from the end-of-month *balance* of your accounts shown in Planning), a **daily chart** (red bars are expenses, green bars incomes; hover or tap a day for its expenses, income and net; an arrow marks a bar that goes off the scale; the line marks today) and the latest entries by date or by category. The period is your [financial month](financial-month.md) unless you pick another.
+
+## Settings, Profile
+
+The first Settings tab holds your account basics.
+- **Name**: shown to people you share accounts with (up to 60 characters). Empty means the part of your email before `@`.
+- **Email**: your sign-in name. Changing it needs your current password and, when two-factor is on, a code or recovery code. It signs out your other sessions and revokes your API tokens; this session stays. There is no verification mail: a typo is fixed by an admin password reset or a new change here. Your authenticator entry keeps the old email as its label, which is harmless.
+- **Password**: change it here (12+ characters). It signs out your other sessions and revokes your API tokens.
+- **Danger zone**: delete your movements or your whole user, see [Delete your data](danger-zone.md).
+
+![The Profile tab with name, email and password cards](../images/settings-profile.png)
+
+The other Settings tabs: General (language, theme, time zone, default currency and the [financial month start](financial-month.md)), Security, Notifications, Categories and tags, Accounts and sharing, Bank import, AI assistant, Import services, API tokens and, for admins, Administration.

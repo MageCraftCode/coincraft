@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO job (kind, last_run_at, attempts) VALUES ('fx_eur', now(), 1)\n             ON CONFLICT (kind) DO UPDATE SET last_run_at = now(), attempts = job.attempts + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "594ca892ddf44b8bb35c69528bb7904864444a84b4143741b1eca9d5530b75bf"
+}

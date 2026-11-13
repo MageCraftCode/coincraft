@@ -1,0 +1,576 @@
+Delivered-To: titular@example.com
+From: alerta@baccredomatic.com
+To: titular@example.com
+Message-ID: <5628fb8dcf2dae76@example.com>
+Subject: =?utf-8?B?TnVldm8gaW5pY2lvIGRlIHNlc2lvzIFu?=
+MIME-Version: 1.0
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+Date: Sun, 12 May 2024 20:05:17 +0000
+
+<body
+	style=3D"font-size: 0.75rem; margin-top:0 !important;margin-bottom:0 !impo=
+rtant;margin-right:0 !important;margin-left:0 !important;padding-top:0;padd=
+ing-bottom:0;padding-right:0;padding-left:0;background-color:#ffffff; font-=
+family:Graphik,helvetica,sans-serif;">
+	<center class=3D"wrapper"
+		style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%;-ms-=
+text-size-adjust:100%;">
+		<div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin-bottom=
+:0;margin-right:auto;margin-left:auto;">
+			<table class=3D"outer" align=3D"center"
+				style=3D"border-spacing:0;color:#333333;margin:0 auto;width:100%;max-wi=
+dth:600px; margin: 0px;">
+				<tr>
+					<td style=3D"padding:0;">
+						<table width=3D"100%" style=3D"border-spacing:0;color:#333333;">
+							<tr>
+								<td class=3D"header inner contents"
+									style=3D"padding:15px;background-color:#E4002B;height:40px;text-al=
+ign:left;">
+									<img src=3D"http://content.baccredomatic.com/es/alertas/logo/bac-l=
+ogo.png" width=3D"100" height=3D"32" style=3D"border-width:0;"/>
+                </td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+			</table>
+		</div>
+	</center>
+<img alt=3D"" src=3D"https://k7zed96s.r.us-east-1.awstrack.me/I6/5382096k4t=
+qt5563-65f27v71-7bw1-3293-cmxz-xp54tt08k4s7-794752/5hu7M1p0RDaKN6HGM_RO76Nr=
+ND6=3D054" style=3D"display: none; width: 1px; height: 1px;">
+</body>
+<body
+    style=3D"margin-top:0 !important;margin-bottom:0 !important;margin-righ=
+t:0 !important;margin-left:0 !important;padding-top:0;padding-bottom:0;padd=
+ing-right:0;padding-left:0;background-color:#ffffff;">
+    <style>
+        @font-face {
+            font-family: "Graphik";
+            src: url("http://blue.baccredomatic.com/fonts/Kxcihwc-Dnnmlyhp-=
+Wbj.kiq");
+            src: url("http://blue.baccredomatic.com/fonts/Kxcihwc-Dnnmlyhp-=
+Wbj.kiq?#iefix") format("embedded-opentype"), url("http://blue.baccredomati=
+c.com/fonts/Yakkozi-Wtjxgnge-Ozv.svyc1") format("woff2"), url("http://blue.=
+baccredomatic.com/fonts/Gblnscr-Ysnlrakb-Kyv.wekd") format("woff");
+            font-weight: 600;
+            font-style: normal;
+            font-stretch: normal;
+        }
+
+        @font-face {
+            font-family: "Graphik";
+            src: url("http://blue.baccredomatic.com/fonts/Skgglga-Snvetr-Iv=
+q.zgq");
+            src: url("http://blue.baccredomatic.com/fonts/Skgglga-Snvetr-Iv=
+q.zgq?#iefix") format("embedded-opentype"), url("http://blue.baccredomatic.=
+com/fonts/Wtkkvmc-Puxbfb-Hap.cite0") format("woff2"), url("http://blue.bacc=
+redomatic.com/fonts/Emcsrqg-Mpxtlb-Iop.dkwy") format("woff");
+            font-weight: 500;
+            font-style: normal;
+            font-stretch: normal;
+        }
+
+        @font-face {
+            font-family: "Graphik";
+            src: url("http://blue.baccredomatic.com/fonts/Amrnlfl-Muzpkjb-V=
+ua.nku");
+            src: url("http://blue.baccredomatic.com/fonts/Amrnlfl-Muzpkjb-V=
+ua.nku?#iefix") format("embedded-opentype"), url("http://blue.baccredomatic=
+.com/fonts/Wccfrjb-Bhbzdzl-Cgf.imxj4") format("woff2"), url("http://blue.ba=
+ccredomatic.com/fonts/Tpzwihh-Hbrzwer-Bvj.pibu") format("woff");
+            font-weight: 200;
+            font-style: normal;
+            font-stretch: normal;
+        }
+
+        @media (max-width:450px) {
+            .ol-non-list-style {
+                padding-left: 20px;
+            }
+        }
+    </style>
+    <center style=3D"width:100%; table-layout:fixed; -webkit-text-size-adju=
+st:100%; -ms-text-size-adjust:100%;">
+        <div style=3D"max-width:600px; margin:0 auto 0 auto;">
+            <table
+                style=3D"border-spacing:0; font-family:Graphik, Helvetica, =
+sans-serif; color:#333333; margin:0 auto; width:100%; max-width:600px;"
+                align=3D"center">
+                <tr>
+                    <td
+                        style=3D"padding-top:0; padding-bottom:0; padding-r=
+ight:0; padding-left:0; background-color:#A6192E;">
+                        <table width=3D"100%"
+                            style=3D"border-spacing:0; font-family:Graphik,=
+ Helvetica, sans-serif; color:#333333;">
+                            <tr>
+                                <td
+                                    style=3D"width:10%; height:auto; paddin=
+g-top:20px; padding-bottom:20px; padding-right:0px; padding-left:20px;">
+                                    <img src=3D"https://www.baccredomatic.c=
+om/sites/default/files/dnyg-tkzvv.fcc"
+                                        width=3D"30" height=3D"auto" alt=3D=
+"" style=3D"border-width:0;" /></td>
+                                <td
+                                    style=3D"width:90%; height:auto; paddin=
+g-top:20px; padding-bottom:20px; padding-right:20px;">
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ margin-left:10px; color:#ffffff; font-weight:300; text-align:left !importa=
+nt; font-size:16px;">
+                                        Se ha detectado un nuevo inicio de =
+sesi=C3=B3n</p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td style=3D"background-color:#ffffff; padding:35px 0 0=
+ 0;">
+                        <table style=3D"border-spacing:0; font-family:Graph=
+ik, Helvetica, sans-serif; color:#333333;"
+                            width=3D"100%">
+                            <tr>
+                                <td style=3D"width:100%; text-align:left; p=
+adding:0 20px 0 20px;">
+                                    <p style=3D"margin:0; line-height:1.5; =
+text-align:left !important; font-size:22px;">
+                                        Hola TITULAR PRUEBA</p>
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ padding-top:20px; font-weight:300; text-align:left !important; font-size:1=
+6px;">
+                                        Ahora podemos identificar los dispo=
+sitivos desde los cuales se inicia sesi=C3=B3n en
+                                        su cuenta de Banca en L=C3=ADnea.</=
+p>
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ padding-top:20px; font-weight:300; text-align:left !important; font-size:1=
+6px;">
+                                        Hemos identificado un nuevo <strong=
+>inicio de sesi=C3=B3n</strong> y queremos
+                                        verificar que sea usted.</p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td style=3D"background-color:#ffffff; padding:50px 0 5=
+0px 0;">
+                        <table style=3D"border-spacing:0; font-family:Graph=
+ik, Helvetica, sans-serif; color:#333333;"
+                            width=3D"100%">
+                            <tr>
+                                <td style=3D"padding:0 20px 0 20px;">
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ text-align:left !important; font-size:16px; font-weight:bold;">
+                                        Navegador</p>
+                                </td>
+                                <td style=3D"padding:0 20px 0 20px;">
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ text-align:left !important; font-size:16px; font-weight:bold;">
+                                        Versi=C3=B3n</p>
+                                </td>
+                                <td style=3D"padding:0 20px 0 20px;">
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ text-align:left !important; font-size:16px; font-weight:bold;">
+                                        Fecha</p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td style=3D"padding:5px 20px 0 20px;">
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ font-weight:300; text-align:left !important; font-size:14px;">
+                                        Chrome</p>
+                                </td>
+                                <td style=3D"padding:5px 20px 0 20px;">
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ font-weight:300; text-align:left !important; font-size:14px;">
+                                        Chrome</p>
+                                </td>
+                                <td style=3D"padding:5px 20px 0 20px;">
+                                    <p
+                                        style=3D"margin:0; line-height:1.5;=
+ font-weight:300; text-align:left !important; font-size:14px;">
+                                        2024-05-12 14:05:16 GMT-6</p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr style=3D"display: none;">
+                    <td style=3D"background-color:#ffffff; padding:0px 0 0 =
+0;">
+                        <table style=3D"border-spacing:0; font-family:Graph=
+ik, Helvetica, sans-serif; color:#333333;"
+                            width=3D"100%">
+                            <tr>
+                                <td style=3D"width:100%; text-align:left; p=
+adding:0 20px 0 20px;">
+                                    <p style=3D"Margin:0;line-height:1.5;fo=
+nt-weight:300;font-size:14px;">
+                                        <strong>Importante: </strong>La ubi=
+caci=C3=B3n es aproximada y podr=C3=ADa verse alterada
+                                        por su proveedor de servicios de in=
+ternet.</p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td style=3D"padding-top:0;padding-bottom:0;padding-rig=
+ht:0;padding-left:0;background-color:#FFFFFF;">
+                        <table width=3D"100%"
+                            style=3D"border-spacing:0;font-family:Graphik, =
+Helvetica, sans-serif;color:#333333;">
+                            <tr>
+                                <td
+                                    style=3D"width:100%;padding-left:20px;p=
+adding-right:20px;padding-bottom:25px;text-align:left !important;padding-to=
+p:0;">
+                                    <p
+                                        style=3D"Margin:0;line-height:1.5;p=
+adding-top:10px;font-weight:300;font-size:14px;">
+                                        Si fue usted, reconozca el inicio d=
+e sesi=C3=B3n siguiendo estos pasos:</p>
+                                    <ol class=3D"ol-non-list-style" style=
+=3D"font-weight:Bold;">
+                                        <li style=3D"padding-top:10px;font-=
+size:14px;font-weight:300;" value=3D"1">Elija la
+                                            opci=C3=B3n <strong> Configurar=
+</strong> del men=C3=BA izquierdo.</li>
+                                        <li style=3D"padding-top:10px;font-=
+size:14px;font-weight:300;">Seleccione
+                                            <strong>Administrar inicios de =
+sesi=C3=B3n</strong>.</li>
+                                        <li style=3D"padding-top:10px;font-=
+size:14px;font-weight:300;">Elija la opci=C3=B3n
+                                            <strong>Reconocer</strong> y si=
+ga los pasos que le solicitan </li>
+                                    </ol>
+                                </td>
+                            </tr>
+                </tr>
+                <tr>
+                    <td style=3D"padding-top:0;padding-bottom:0;padding-rig=
+ht:0;padding-left:0;background-color:#F1F1F2;">
+                        <table width=3D"100%"
+                            style=3D"border-spacing:0;font-family:Graphik, =
+Helvetica, sans-serif;color:#333333;">
+                            <tr>
+                                <td
+                                    style=3D"width:100%;padding-left:20px;p=
+adding-right:20px;padding-top:25px;padding-bottom:25px;text-align:left !imp=
+ortant;">
+                                    <div>
+                                        <p
+                                            style=3D"Margin:0;line-height:1=
+.5;font-weight:bold;text-align:left !important;font-size:18px;">
+                                            =C2=BFNo fue usted?</p>
+                                    </div>
+                                    <p
+                                        style=3D"Margin:0;line-height:1.5;p=
+adding-top:10px;font-weight:300;font-size:14px;">
+                                        En caso de no reconocer este inicio=
+ de sesi=C3=B3n, le recomendamos que realice estos
+                                        pasos:</p>
+                                    <ol class=3D"ol-non-list-style" style=
+=3D"font-weight:Bold;">
+                                        <li style=3D"font-size:14px;font-we=
+ight:300;" value=3D"1">Ingrese a su Banca en
+                                            L=C3=ADnea. </li>
+                                        <li style=3D"padding-top:10px;font-=
+size:14px;font-weight:300;">Seleccione
+                                            <strong>Administrar inicios de =
+sesi=C3=B3n</strong>.</li>
+                                        <li style=3D"padding-top:10px;font-=
+size:14px;font-weight:300;">Valide el
+                                            dispositivo a reportar, presion=
+e el bot=C3=B3n en la columna
+                                            <strong>Eliminar</strong>.</li>
+                                    </ol>
+                                    <!--[if (gte mso 9)|(IE)]><p style=3D"m=
+argin:0;margin-bottom:10px;line-height:1.5;font-weight:bold;text-align:left=
+ !important;font-size:14px;padding-top:10px;padding-bottom:5px;">Le recomen=
+damos que realice el cambio de su contrase=C3=B1a.</p><![endif]--><!--[if !=
+mso]><!-->
+                                    <p
+                                        style=3D"Margin:0;line-height:1.5;f=
+ont-weight:bold;text-align:left !important;font-size:14px;padding-top:10px;=
+padding-bottom:5px;">
+                                        Le recomendamos que realice el camb=
+io de su contrase=C3=B1a.</p><!--<![endif]-->
+                                    <table
+                                        style=3D"border:0px solid transpare=
+nt; border-spacing:0px; box-sizing:border-box; padding:0; margin:10px 0px; =
+text-align:center !important;font-family:Graphik, Helvetica, sans-serif;">
+                                        <tr><!--[if (gte mso 9)|(IE)]><td s=
+tyle=3D"display:block;margin-top:10px;background:#1075bb;padding:4px 38px;-=
+webkit-box-shadow:0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0=
+, 0.12), 0 3px 1px -2px rgba(0, 0, 0, 0.2);-moz-box-shadow:0 2px 2px 0 rgba=
+(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12), 0 3px 1px -2px rgba(0, 0,=
+ 0, 0.2);box-shadow:0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0,=
+ 0, 0.12), 0 3px 1px -2px rgba(0, 0, 0, 0.2);transition:.5s;"><a href=3D"ht=
+tps://k7zed96s.r.us-east-1.awstrack.me/L0/oxxzf:%4V%5Psbmqq.daasjwsqozyin.y=
+ez%6Feotoislyl_q_yhhqdhs%1Hmsqetypij_j_tygudslkev%7Ovkpkvf-qhljgfeuzsrf-dvb=
+-ptmnjiahk-ks-txwhsm/5/2532096k4tqt5563-65f27v71-7bw1-3293-cmxz-xp54tt08k4s=
+9-212237/aCJKC2tC5vgVXc0HEne7RINJ4_B=3D113" style=3D"background:#1075bb;fon=
+t-family:sans-serif;font-weight:bold;font-size:13px;line-height:1.5;text-de=
+coration:none;color:#ffffff;">M=C3=A1s informaci=C3=B3n</a><![endif]--><!--=
+[if !mso]><!-->
+                                            <td style=3D"background:#1075bb=
+;"><a
+                                                    href=3D"https://k7zed96=
+s.r.us-east-1.awstrack.me/L0/oxxzf:%4V%5Psbmqq.daasjwsqozyin.yez%6Feotoisly=
+l_q_yhhqdhs%1Hmsqetypij_j_tygudslkev%7Ovkpkvf-qhljgfeuzsrf-dvb-ptmnjiahk-ks=
+-txwhsm/7/0532096k4tqt5563-65f27v71-7bw1-3293-cmxz-xp54tt08k4s9-212237/pbLE=
+ZH9p42iWPqmtns_GyuNQYt2=3D477"
+                                                    style=3D"display:inline=
+-block; width:180px;background:#1075bb;font-family:sans-serif;font-weight:b=
+old;font-size:14px;line-height:1.5;text-decoration:none;padding:10px 0; col=
+or:#ffffff;-webkit-box-shadow:0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 =
+rgba(0, 0, 0, 0.12), 0 3px 1px -2px rgba(0, 0, 0, 0.2);-moz-box-shadow:0 2p=
+x 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12), 0 3px 1px -2p=
+x rgba(0, 0, 0, 0.2);box-shadow:0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px =
+0 rgba(0, 0, 0, 0.12), 0 3px 1px -2px rgba(0, 0, 0, 0.2);transition:.5s;">M=
+=C3=A1s
+                                                    informaci=C3=B3n</a><!-=
+-<![endif]--></td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td
+                        style=3D"padding-right:0; padding-left:0; padding-b=
+ottom:25px; background-color:#ffffff; padding-top:25px;">
+                        <table width=3D"100%"
+                            style=3D"border-spacing:0; font-family:Graphik,=
+ Helvetica, sans-serif; color:#333333;">
+                            <tr>
+                                <td
+                                    style=3D"padding-top:0; padding-bottom:=
+0; width:100%; padding-left:20px; padding-right:20px; text-align:left;">
+                                    <p
+                                        style=3D"margin:0; line-height:1; f=
+ont-weight:300; vertical-align:middle; text-align:left !important; font-siz=
+e:14px;">
+                                        Le recordamos la importancia de pro=
+tegerse de fraudes digitales. Conozca m=C3=A1s
+                                        sobre el Seguro Contra Fraudes Digi=
+tales haciendo click <a
+                                            href=3D"https://k7zed96s.r.us-e=
+ast-1.awstrack.me/L0/amysm:%3T%8Clex.ad%0SZEP_Ivxxopg_Llwkzl_Nqhfkj/5/25320=
+96k4tqt5563-65f27v71-7bw1-3293-cmxz-xp54tt08k4s4-313893/8jzohzV7uyNtluaYRnZ=
+cmXSIDUC=3D321" title=3D"Aplicar"
+                                            style=3D" display:inline-block;=
+ padding-top:12px; padding-bottom:12px; padding-right:0; padding-left:0; bo=
+rder:1px solid transparent; text-decoration:none; text-align:center; transi=
+tion:0.5s; font-size:14px; box-sizing:border-box; -webkit-box-shadow:none; =
+-moz-box-shadow:none; box-shadow:none; background-color:#ffffff; color:#107=
+5bb; width:auto !important; font-weight:300; ">aqu=C3=AD<img
+                                                src=3D"https://www.baccredo=
+matic.com/sites/default/files/zbsxo-tzwyowd.nqr"
+                                                height=3D"12"
+                                                style=3D"vertical-align:mid=
+dle; display:inline-block; border:1px solid transparent;" /></a>
+                                    </p>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td
+                                    style=3D"padding-top:0; padding-bottom:=
+0; width:100%; padding-left:20px; padding-right:20px; text-align:left;">
+                                    <p
+                                        style=3D"margin:0; line-height:1; f=
+ont-weight:300; vertical-align:middle; text-align:left !important; font-siz=
+e:14px;">
+                                        Si olvidaste tu contrase=C3=B1a par=
+a ingresar a Banca en L=C3=ADnea, puedes recuperarla de
+                                        forma sencilla. <a
+                                            href=3D"https://k7zed96s.r.us-e=
+ast-1.awstrack.me/L0/ebozv:%6I%6Zeay.owxyqlbokwlaexzghnl.rcb%9Bfrxj%7Dgsrqz=
+p%4Xmgyclyswrzshrcrshf%0PbhsuRvipmuadMbFsdvo.kv%9AsovdlmueXjwwvia=3DPD/5/25=
+32096k4tqt5563-65f27v71-7bw1-3293-cmxz-xp54tt08k4s9-212237/srd0KTdo85NmprFt=
+Cz-c8yifJpQ=3D421"
+                                            title=3D"Aplicar"
+                                            style=3D" display:inline-block;=
+ padding-top:12px; padding-bottom:12px; padding-right:0; padding-left:0; bo=
+rder:1px solid transparent; text-decoration:none; text-align:center; transi=
+tion:0.5s; font-size:14px; box-sizing:border-box; -webkit-box-shadow:none; =
+-moz-box-shadow:none; box-shadow:none; background-color:#ffffff; color:#107=
+5bb; width:auto !important; font-weight:300; ">Recuperar
+                                            contrase=C3=B1a <img
+                                                src=3D"https://www.baccredo=
+matic.com/sites/default/files/zbsxo-tzwyowd.nqr"
+                                                height=3D"12"
+                                                style=3D"vertical-align:mid=
+dle; display:inline-block; border:1px solid transparent;" /></a>
+                                    </p>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+        </div>
+    </center>
+</body><body
+	style=3D"font-size: 0.75rem; margin-top:0 !important;margin-bottom:0 !impo=
+rtant;margin-right:0 !important;margin-left:0 !important;padding-top:0;padd=
+ing-bottom:0;padding-right:0;padding-left:0;background-color:#ffffff; font-=
+family:Graphik,helvetica,sans-serif;">
+	<center class=3D"wrapper"
+		style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%;-ms-=
+text-size-adjust:100%;">
+		<div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin-bottom=
+:0;margin-right:auto;margin-left:auto;">
+			<table class=3D"outer" align=3D"center"
+				style=3D"border-spacing:0;color:#333333;margin:0 auto;width:100%;max-wi=
+dth:600px; margin: 0px;">
+				<tr>
+					<td style=3D"padding:0px 10px 10px 10px;">
+						<table width=3D"100%"
+							style=3D"font-size: 12px; color: #6d6e71; font-weight: 400;  border-=
+spacing:0; line-height: 1.5;">
+							<tr>
+								<td style=3D"width: 16px; float: left; padding: 10px 0px 10px 0px;"=
+>
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%2R87535212-amb9-0s99-8y6e-807478a392w0%1S_pyas=
+bgwy-affx.rdr" width=3D"20" height=3D"20" style=3D"border-width:0;"/>
+			 					</td>
+								<td style=3D"padding: 10px;">
+									<span style=3D"color: #6d6e71; font-weight: 600; font-size: 12px;"=
+>=C2=BFTiene dudas sobre esta transacci=C3=B3n?</span>
+									<br/>Puede encontrar ayuda y m=C3=A1s informaci=C3=B3n en nuestro =
+Centro de Ayuda  <a
+										href=3D"https://k7zed96s.r.us-east-1.awstrack.me/L0/dnxve:%8H%4Do=
+jrsb.ggktffqgahhwy.ydu%3M%7Yesmxd=3DXWLG-XUBS-UFW-371429-DO-KG-UB-22-691-74=
+-28126%1AUOWYHMOZXBHQN%322HtlrrjrjPt%193B5/0/1012096k4tqt5563-65f27v71-7bw1=
+-3293-cmxz-xp54tt08k4s9-212237/ex0m2Pem-pPsJLbwNElP_YAwsbm=3D454"
+										style=3D"text-decoration: none; color: #1075bb" target=3D"blank">=
+https://ayuda.baccredomatic.com</a> o contactarnos v=C3=ADa WhatsApp al +41=
+4 4658-1078 o tel=C3=A9fono +847 6573-6021.
+								</td>
+							</tr>
+							<tr>
+								<td style=3D"float: left;  padding: 10px 0px 10px 0px;">
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%8U5v2d8yv8-s581-0479-31lz-rv9e3th2n760%5Z_hcrk=
+nmkq-qabibq.yii" width=3D"20" height=3D"20" style=3D"border-width:0;"/>
+			 					</td>
+								<td style=3D"padding: 10px;">
+									Recuerde que nunca le solicitaremos informaci=C3=B3n personal ni d=
+e sus productos por
+									ning=C3=BAn medio de contacto.
+								</td>
+							</tr>
+							<tr>
+								<td style=3D"float: left;  padding: 10px 0px 10px 0px; ">
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%3Iitlwl2v2-884k-26wf-6q15-0s518wtyk222%0T_kgbg=
+tvb.iyc" width=3D"20" height=3D"20" style=3D"border-width:0;"/>
+			 					</td>
+								<td style=3D"padding: 10px;">
+									Este mensaje es generado por un sistema autom=C3=A1tico, agradecem=
+os no responder a esta
+									direcci=C3=B3n.
+								</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+			</table>
+		</div>
+	</center>
+</body>
+<body
+	style=3D"font-size: 0.75rem; margin-top:0 !important;margin-bottom:0 !impo=
+rtant;margin-right:0 !important;margin-left:0 !important;padding-top:0;padd=
+ing-bottom:0;padding-right:0;padding-left:0;background-color:#ffffff; font-=
+family:Graphik,helvetica,sans-serif;">
+	<center class=3D"wrapper"
+		style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%;-ms-=
+text-size-adjust:100%;">
+		<div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin-bottom=
+:0;margin-right:auto;margin-left:auto;">
+			<table class=3D"outer" align=3D"center"
+				style=3D"border-spacing:0;color:#333333;margin:0 auto;width:100%;max-wi=
+dth:600px; margin: 0px;">
+				<tr>
+					<td style=3D"padding:0;">
+						<table width=3D"100%"
+							style=3D"border-spacing:0; font-size: 12px; color: #6d6e71; font-wei=
+ght: 400;">
+							<tr>
+								<td style=3D"width: 100%; padding: 10px 0px 10px 10px; text-align:c=
+enter;">
+									Descarga nuestra Banca M=C3=B3vil
+								</td>
+							</tr>
+							<tr>
+								<td style=3D"width: 100%; padding: 0px 0px 10px 10px; text-align:ce=
+nter;">
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%5Y3150i5j9-52rb-1yi7-3p1h-497088j7401k%8V_lezl=
+z.gzi" width=3D"20" height=3D"20"/>
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%3Jp8204703-cm53-1267-3502-wy0wt57be782%0N_glzx=
+lrk.zef" width=3D"20" height=3D"20"/>
+									<img src=3D"http://images.info.baccredomatic.com/HkhyxuSvgbcn/clie=
+nts/QBSAAJIWARXASUJYGNTZBBC/%4I59635q1y-ttc6-2sl1-j6p6-028604cxw187%1U_efxv=
+lu.arc" width=3D"20" height=3D"20"/>
+					</td>
+							</tr>
+						</table>
+					</td>
+				</tr>
+			</table>
+		</div>
+	</center>
+</body>
+<body
+	style=3D"font-size: 0.75rem; margin-top:0 !important;margin-bottom:0 !impo=
+rtant;margin-right:0 !important;margin-left:0 !important;padding-top:0;padd=
+ing-bottom:0;padding-right:0;padding-left:0;background-color:#ffffff; font-=
+family:Graphik,helvetica,sans-serif;">
+	<center class=3D"wrapper"
+		style=3D"width:100%;table-layout:fixed;-webkit-text-size-adjust:100%;-ms-=
+text-size-adjust:100%;">
+		<div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin-bottom=
+:0;margin-right:auto;margin-left:auto;">
+			<table class=3D"outer" align=3D"center"
+				style=3D"border-spacing:0;color:#333333;margin:0 auto;width:100%;max-wi=
+dth:600px; margin: 0px;">
+				<tr>
+					<td style=3D"padding:0px 0px 0px 0px;">
+						<hr style=3D"height:1px;border-width:0;background-color:#F1F1F2;" />
+					</td>
+				</tr>
+				<tr>
+					<td style=3D"padding:10px 0px 20px 0px; text-align: center; color: #9E=
+9E9E; font-size: 10px;">
+						Todos los derechos reservados. 2026. =C2=A9 BAC International Bank. T=
+odos los derechos reservados
+					</td>
+				</tr>
+			</table>
+		</div>
+	</center>
+</body>

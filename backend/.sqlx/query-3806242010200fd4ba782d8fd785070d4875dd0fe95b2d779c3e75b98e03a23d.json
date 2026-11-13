@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mail_source SET other_senders = $2 WHERE id = $1 AND owner_id = pw_uid()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3806242010200fd4ba782d8fd785070d4875dd0fe95b2d779c3e75b98e03a23d"
+}

@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.bank, m.hint_kind, m.digits, m.currency, m.account_id, a.currency AS account_currency\n         FROM account_map m JOIN account a ON a.id = m.account_id\n         WHERE m.owner_id = pw_uid() AND a.owner_id = pw_uid()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bank",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_map",
+            "name": "bank"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "hint_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_map",
+            "name": "hint_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "digits",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_map",
+            "name": "digits"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account_map",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "account_map",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "account_currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "currency"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "eaeffe684590f27d6a99b9b5715846de737817702377cf50e6a94342f71457fa"
+}

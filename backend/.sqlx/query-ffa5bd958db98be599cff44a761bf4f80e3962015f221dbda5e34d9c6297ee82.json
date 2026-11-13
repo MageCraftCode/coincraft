@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry_tag (entry_id, tag_id) SELECT $2, tag_id FROM entry_tag WHERE entry_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ffa5bd958db98be599cff44a761bf4f80e3962015f221dbda5e34d9c6297ee82"
+}

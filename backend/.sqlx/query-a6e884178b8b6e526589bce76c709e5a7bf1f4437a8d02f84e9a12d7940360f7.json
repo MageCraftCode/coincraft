@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job SET last_error = $1,\n           last_ok_at = CASE WHEN $1::text IS NULL THEN now() ELSE last_ok_at END,\n           attempts = CASE WHEN $1::text IS NULL THEN 0 ELSE attempts END\n         WHERE kind = 'fx_eur' RETURNING attempts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attempts",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "job",
+            "name": "attempts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a6e884178b8b6e526589bce76c709e5a7bf1f4437a8d02f84e9a12d7940360f7"
+}

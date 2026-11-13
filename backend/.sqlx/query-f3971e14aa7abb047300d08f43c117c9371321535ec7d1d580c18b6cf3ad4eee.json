@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO mail_source (owner_id, address, since, book_from) VALUES (pw_uid(), $1, $2, $3)\n         ON CONFLICT (owner_id) DO UPDATE SET address = $1,\n             since = CASE WHEN mail_source.state = 'disconnected' THEN $2 ELSE mail_source.since END,\n             book_from = CASE WHEN mail_source.state = 'disconnected' THEN $3\n                              ELSE COALESCE($3, mail_source.book_from) END,\n             state = CASE WHEN mail_source.state = 'disconnected' THEN 'setup' ELSE mail_source.state END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f3971e14aa7abb047300d08f43c117c9371321535ec7d1d580c18b6cf3ad4eee"
+}

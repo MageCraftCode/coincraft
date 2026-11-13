@@ -1,0 +1,305 @@
+Delivered-To: titular@example.com
+Date: Sun, 27 Oct 2024 14:51:00 +0000
+From: =?UTF-8?Q?Notificaci=C3=B3n_BAC?= <NotificacionBAC@baccredomatic.cr>
+To: titular@example.com
+Message-ID: <b16429f505d9e5df@example.com>
+Subject: =?utf-8?B?Tm90aWZpY2FjacOzbiBkZSB0cmFuc2FjY2nDs24gU0VHVVJP?=
+ =?utf-8?B?IEZSQVVERSAyNy0xMC0yMDI0IC0gMDA6MDA=?=
+MIME-Version: 1.0
+Content-Type: multipart/related; 
+	boundary="----=_Part_48525098_1818701595.1793112660110"
+
+------=_Part_48525098_1818701595.1793112660110
+Content-Type: text/html; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html>
+<html lang=3D"es-CR">
+<head>
+	<title>BAC</title>
+	<meta charset=3D"UTF-8">
+	<meta name=3D"viewport" content=3D"width=3Ddevice-width, initial-scale=3D1=
+.0">
+	<meta http-equiv=3D"X-UA-Compatible" content=3D"IE=3Dedge">
+	<meta name=3D"description" content=3D"Comprobante de transacci=C3=B3n BAC =
+Credomatic">
+</head>
+<body style=3D"margin: 0; padding: 0; font-family: Arial, sans-serif;">
+<table class=3D"all" style=3D"width:600px;max-width:600px;border-collapse:c=
+ollapse;border-spacing:0;margin:0 auto;border:0">
+	<thead>
+	<tr style=3D"position:absolute;width:1px;height:1px;padding:0;margin:-1px;=
+overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+		<th scope=3D"col"></th>
+	</tr>
+	</thead>
+	<tbody>
+	<tr>
+		<td>
+			<img src=3D"https://www.baccredomatic.com/sites/default/files/4363-35/oc=
+_submtn-fhub-crwwoupg-PAU.igc" style=3D"display:block;width:100%;height:aut=
+o;max-width:600px" alt=3D"Header BAC">
+		</td>
+	</tr>
+	<tr>
+		<td>
+			<table style=3D"width:600px;max-width:600px;border-collapse:collapse;bor=
+der-spacing:0;background-color:#ffffff;margin:0 auto;border:0" class=3D"all=
+">
+				<thead>
+				<tr style=3D"position:absolute;width:1px;height:1px;padding:0;margin:-1=
+px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+					<th scope=3D"col"></th>
+					<th scope=3D"col"></th>
+					<th scope=3D"col"></th>
+				</tr>
+				</thead>
+				<tbody>
+				<tr>
+					<td class=3D"w10" style=3D"width:30px"></td>
+					<td style=3D"padding-top:20px;padding-bottom:30px">
+						<h2 style=3D"color:#e4032b;margin-bottom:10px">Hola TITULAR PRUEBA</h=
+2>
+						<h5 style=3D"color:#6d6e71">A continuaci=C3=B3n le detallamos la tran=
+sacci=C3=B3n realizada:</h5>
+					</td>
+					<td class=3D"w10" style=3D"width:30px"></td>
+				</tr>
+				</tbody>
+			</table>
+		</td>
+	</tr>
+	<tr>
+		<td>
+			<table style=3D"width:100%;border-collapse:collapse;border-spacing:0;bor=
+der:0">
+				<thead>
+				<tr style=3D"position:absolute;width:1px;height:1px;padding:0;margin:-1=
+px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+					<th scope=3D"col"></th>
+					<th scope=3D"col"></th>
+					<th scope=3D"col"></th>
+				</tr>
+				</thead>
+				<tbody>
+				<tr>
+					<td class=3D"w10" style=3D"width:30px"></td>
+					<td>
+						<table style=3D"width:100%;border-collapse:collapse;border-spacing:0;=
+margin:0 auto;border:0">
+							<thead>
+							<tr style=3D"position:absolute;width:1px;height:1px;padding:0;margin=
+:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+								<th scope=3D"col"></th>
+								<th scope=3D"col"></th>
+							</tr>
+							</thead>
+							<tbody>
+							<tr style=3D"background-color:#f1f2f2;height:33px">
+								<td style=3D"color:#6d6e71;padding:8px 20px">Comercio:</td>
+								<td style=3D"color:#000000;font-weight:bold;padding:8px 20px">SEGUR=
+O FRAUDE</td>
+							</tr>
+							<tr style=3D"background-color:#ffffff;height:33px">
+								<td style=3D"color:#6d6e71;padding:8px 20px">Ciudad y pa=C3=ADs:</t=
+d>
+								<td style=3D"padding:8px 20px">CIUDAD EJEMPLO, Costa Rica</td>
+							</tr>
+							<tr style=3D"background-color:#f1f2f2;height:33px">
+								<td style=3D"color:#6d6e71;padding:8px 20px">Fecha:</td>
+								<td style=3D"color:#000000;font-weight:bold;padding:8px 20px">Oct 2=
+7,2024, 00:00</td>
+							</tr>
+							<tr style=3D"background-color:#ffffff;height:33px">
+									<td style=3D"color:#6d6e71;padding:8px 20px">AMEX:</td>
+								<td style=3D"padding:8px 20px">***********1111</td>
+							</tr>
+							<tr style=3D"background-color:#f1f2f2;height:33px">
+								<td style=3D"color:#6d6e71;padding:8px 20px">Autorizaci=C3=B3n:</td=
+>
+								<td style=3D"padding:8px 20px">696837</td>
+							</tr>
+							<tr style=3D"background-color:#ffffff;height:33px">
+								<td style=3D"color:#6d6e71;padding:8px 20px">Referencia:</td>
+								<td style=3D"padding:8px 20px">BELD29531</td>
+							</tr>
+							<tr style=3D"background-color:#f1f2f2;height:33px">
+								<td style=3D"color:#6d6e71;padding:8px 20px">Tipo de Transacci=C3=
+=B3n:</td>
+								<td style=3D"padding:8px 20px">CARGO AUTOMATICO</td>
+							</tr>
+							<tr style=3D"background-color:#ffffff;height:80px">
+								<td style=3D"color:#6d6e71;font-weight:bold;padding:8px 20px;font-s=
+ize:20px">Monto:</td>
+								<td style=3D"color:#e4032b;font-weight:bold;font-size:20px;padding:=
+8px 20px">USD 9.75</td>
+							</tr>
+							</tbody>
+						</table>
+					</td>
+					<td class=3D"w10" style=3D"font-size:0px;line-height:0px;width:30px"><=
+/td>
+				</tr>
+				</tbody>
+			</table>
+		</td>
+	</tr>
+	<tr>
+		<td style=3D"height:10px;font-size:0px;line-height:0px"></td>
+	</tr>
+	<tr>
+		<td style=3D"padding-left:30px;padding-right:30px">
+			<a href=3D"https://wp0w36vs.r.us-east-1.awstrack.me/L0/jfiue:%8T%8Djup.j=
+c%1HIwjjpwa-Wkkzb/5/228887u10wn1z1b5-70mi5nq7-81e6-2ttt-o4ne-32649491s273-3=
+82298/uqLRHv4j5gwcZXK4UUkS3SeuHDa=3D523" target=3D"_blank" rel=3D"noopener =
+noreferrer">
+				<img src=3D"cid:banner-promo" alt=3D"BANNER PROMOCIONAL" style=3D"width=
+:100%;height:auto">
+			</a>
+		</td>
+	</tr>
+	<tr>
+		<td style=3D"padding-top:10px;padding-bottom:20px">
+			<table style=3D"width:100%;border-collapse:collapse;border-spacing:0;bor=
+der:0">
+				<thead>
+				<tr style=3D"position:absolute;width:1px;height:1px;padding:0;margin:-1=
+px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+					<th scope=3D"col"></th>
+					<th scope=3D"col"></th>
+					<th scope=3D"col"></th>
+				</tr>
+				</thead>
+				<tbody>
+				<tr>
+					<td class=3D"w10" style=3D"font-size:0px;line-height:0px;width:30px"><=
+/td>
+					<td>
+						<table style=3D"width:100%;border-collapse:collapse;border-spacing:0;=
+margin:0 auto;border:0">
+							<thead>
+							<tr style=3D"position:absolute;width:1px;height:1px;padding:0;margin=
+:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+								<th scope=3D"col"></th>
+								<th scope=3D"col"></th>
+							</tr>
+							</thead>
+							<tbody>
+							<tr>
+								<td style=3D"width:60px;text-align:center;vertical-align:middle">
+									<img src=3D"https://www.baccredomatic.com/sites/default/files/styl=
+es/medium/public/6049-65/ym_tfddqojmjenw_Yrqvds.kfd" alt=3D"Icono Alarma" s=
+tyle=3D"width:40px;height:40px">
+								</td>
+								<td style=3D"width:100%;text-align:left;padding:15px">
+									<p style=3D"font-size:12px;font-weight:bold;color:#6d6e71;padding-=
+bottom:5px;margin:0">=C2=BFTiene dudas sobre esta transacci=C3=B3n?</p>
+									<p style=3D"font-size:12px;color:#6d6e71;margin:0">Puede contactar=
+nos v=C3=ADa WhatsApp <a style=3D"text-decoration:underline;color:#1075bb" =
+href=3D"https://wp0w36vs.r.us-east-1.awstrack.me/L0/sgpih:%2U%9Iai.kg%1H%5X=
+73904378701/0/478887u10wn1z1b5-70mi5nq7-81e6-2ttt-o4ne-32649491s405-016502/=
+4gi9Y5n5BPSDnJ1K7-xpiTdWR8z=3D134">presionando aqu=C3=AD</a>. O bien escr=
+=C3=ADbanos al <a style=3D"text-decoration:underline;color:#1075bb" href=3D=
+"https://wp0w36vs.r.us-east-1.awstrack.me/L0/sgpih:%2U%9Iai.kg%1H%5X9882170=
+4168/9/218887u10wn1z1b5-70mi5nq7-81e6-2ttt-o4ne-32649491s461-652886/4FE333P=
+-ogYXERRHCJc4M-Nl8jh=3D559">2258-1078</a> agregando la palabra <b>"alerta".=
+</b></p>
+								</td>
+							</tr>
+							<tr>
+								<td style=3D"width:60px;text-align:center;vertical-align:middle">
+									<img src=3D"https://www.baccredomatic.com/sites/default/files/styl=
+es/medium/public/6049-65/xm_kkdfbklebhfi_Bldqeyghsl.hex" alt=3D"Icono Docum=
+ento" style=3D"width:40px;height:40px">
+								</td>
+								<td style=3D"width:100%;text-align:left;padding:15px">
+									<p style=3D"font-size:12px;color:#6d6e71;margin:0">Este comprobant=
+e de su transacci=C3=B3n hace referencia al art=C3=ADculo 18 y 19 del regla=
+mento del sistema de tarjetas de pago establecidos por el BCCR.</p>
+								</td>
+							</tr>
+							<tr>
+								<td style=3D"width:60px;text-align:center;vertical-align:middle">
+									<img src=3D"https://www.baccredomatic.com/sites/default/files/styl=
+es/medium/public/6049-65/dp_ybawgtsnqvot_Aemav.nio" alt=3D"Icono Promociona=
+l" style=3D"width:40px;height:40px">
+								</td>
+								<td style=3D"width:100%;text-align:left;padding:15px">
+									<p style=3D"font-size:12px;color:#6d6e71;margin:0">Conozca m=C3=A1=
+s de nuestras promociones, productos y servicios ingresando a: <a style=3D"=
+text-decoration:underline;color:#1075bb" href=3D"https://wp0w36vs.r.us-east=
+-1.awstrack.me/L0/fcckk:%2W%6Lols.wfcywevvwxbpf.aui%6Dcw-fb/5/228887u10wn1z=
+1b5-70mi5nq7-81e6-2ttt-o4ne-32649491s273-382298/gxQHSsOZDZteW5gB_ZAJh5jVcDm=
+=3D764">https://www.baccredomatic.com/es-cr</a></p>
+								</td>
+							</tr>
+							</tbody>
+						</table>
+					</td>
+					<td class=3D"w10" style=3D"font-size:0px;line-height:0px;width:30px"><=
+/td>
+				</tr>
+				</tbody>
+			</table>
+		</td>
+	</tr>
+	<tr>
+		<td>
+			<table style=3D"width:100%;border-collapse:collapse;border-spacing:0;mar=
+gin:0 auto;border:0">
+				<thead>
+				<tr style=3D"position:absolute;width:1px;height:1px;padding:0;margin:-1=
+px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+					<th scope=3D"col"></th>
+				</tr>
+				</thead>
+				<tbody>
+				<tr>
+					<td style=3D"background-color:#f2f2f2;padding:20px;text-align:center">
+						<p style=3D"font-size:12px;color:#4d4d4f;margin:0px">Comunicado v=C3=
+=A1lido =C3=BAnicamente para <b>Costa Rica</b>.</p>
+					</td>
+				</tr>
+				<tr>
+					<td style=3D"background-color:#c8102e;padding:20px;text-align:center">
+						<p style=3D"margin:0;line-height:1.5;color:#ffffff;font-size:10px">
+							<a href=3D"https://wp0w36vs.r.us-east-1.awstrack.me/L0/hjaco:%6Q%3Ij=
+bf.afazexscwtjop.tci%1Fbt-dp%1Rzucjdpgf%5Srwizokcshhf%8Zrxucv=3DVgc%13R5%43=
+DWhlim%8Yai%1HHzhhweasis%79duup=3DVem%38whjfmq=3DAkt%12bftitnbt=3D94754%13v=
+dbf_ek=3Dgiuvvjp/5/228887u10wn1z1b5-70mi5nq7-81e6-2ttt-o4ne-32649491s577-59=
+9264/5rqU6M2wBvS-PpO5n2QmL6jPXTa=3D767" style=3D"text-decoration:none;color=
+:#ffffff;font-weight:bold">Pol=C3=ADticas de privacidad</a>
+							<strong>&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;</strong>
+							<a href=3D"https://wp0w36vs.r.us-east-1.awstrack.me/L0/xvwaz:%7H%0Qm=
+os.krliipgvzmkdp.fal%5Rav-nj%9Bskbujumq%2Wflddpgmlgok%0Kzyctw=3DEeiwxfacrxd=
+%7Eh%4Yq%57V7%99U1chywwn%5Nxu%1Zsne%0P%706B%0LKWQ%60crkb=3DWfn%08dtxfhm=3DO=
+mc%05ywrutvoq=3DTlg%00zyrg_xg=3Duzndwhz/5/228887u10wn1z1b5-70mi5nq7-81e6-2t=
+tt-o4ne-32649491s273-382298/tIFDJnrrw_DQlZjytpkvy3k7y9C=3D556" style=3D"tex=
+t-decoration:none;color:#ffffff;font-weight:bold">T=C3=A9rminos y condicion=
+es</a>
+						</p>
+						<p style=3D"margin:5px 0 0 0;line-height:1.5;color:#ffffff;font-weigh=
+t:bold;font-size:10px">TODOS LOS DERECHOS RESERVADOS. 2026 =C2=A9 BAC INTER=
+NATIONAL BANK</p>
+					</td>
+				</tr>
+				</tbody>
+			</table>
+		</td>
+	</tr>
+	</tbody>
+</table>
+<img alt=3D"" src=3D"https://wp0w36vs.r.us-east-1.awstrack.me/I8/078887u10w=
+n1z1b5-70mi5nq7-81e6-2ttt-o4ne-32649491s273-382298/fOzVMgvXqYpcK3KBdpQlV9o1=
+X46=3D905" style=3D"display: none; width: 1px; height: 1px;">
+</body>
+</html>
+
+------=_Part_48525098_1818701595.1793112660110
+Content-Type: image/jpeg; name=banner.jpg
+Content-Transfer-Encoding: base64
+Content-ID: <banner-promo>
+Content-Disposition: inline; filename=banner.jpg
+
+
+------=_Part_48525098_1818701595.1793112660110--

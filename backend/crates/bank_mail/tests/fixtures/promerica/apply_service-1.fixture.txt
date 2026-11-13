@@ -1,0 +1,73 @@
+Delivered-To: titular@example.com
+MIME-Version: 1.0
+From: "Banco Promerica" <info@promerica.fi.cr>
+To: titular@example.com
+Date: 13 Mar 2024 08:33:04 -0600
+Subject: =?utf-8?B?Tm90aWZpY2FjacOzbiBBcGxpY2FjacOzbiBUcmFu?=
+ =?utf-8?B?c2FjY2nDs24gRXhpdG9zYQ==?=
+Content-Type: text/html; charset=us-ascii
+Content-Transfer-Encoding: quoted-printable
+Message-Id: <b30d6789a1e5793e@example.com>
+
+<div style=3D"width:700px;">
+  <center>
+    <div id=3D"header">
+      <img src=3D"https://www.promerica.fi.cr/media/078598/aqfdz-zqcxcmdbc-=
+phua.grv" alt=3D"Promerica logo">        <h3>
+        <p>Notificaci&#243;n de Aplicaci&#243;n Transacci&#243;n Exitosa
+        </p></h3>
+    </div>
+  </center>
+  <div style=3D"width:700px; text-align:justify;  font-family:LinotypeUnive=
+rs, Tahoma, Helvetica; font-size: 9pt;">
+    <div id=3D"body">            Estimado(a) cliente: TITULAR PRUEBA       =
+      <br /><br />            Banco Promerica le informa que la transacci&#=
+243;n Pagos de servicios grupal por un monto de      453,146.61 COLONES COS=
+TARRICENSES de su cuenta 481*********
+2222
+ a nombre de TITULAR PRUEBA, por concepto de Pago de servicios grupal ha si=
+do aplicada con &#233;xito.             <br /><br />            Cantidad de=
+ servicios pagados: 1.             <br /><br />            En caso de consu=
+ltas, por favor comun&#237;quese con Soluci&#243;n al 4483-8417 o al correo=
+ electr&#243;nico titular@example.com.             <br /><br />            =
+ El n&#250;mero de comprobante es 98085868.              <br /><br />      =
+      Muchas gracias.
+    </div>
+    <div id=3D"footer">
+     <div style=3D"padding:30px 0px 30px 80px;">
+     <div style=3D"opacity:0.6; display:inline-block;"> Descargar nuestra a=
+pp en:</div>
+     <div style=3D"display:inline-block; padding-left:30px;">
+     <a title=3D"Apple Store" href=3D"https://itunes.apple.com/es/app/ablls=
+xnii-mzomu-er/zl882595748">                                  <img height=3D=
+"35px" width=3D"100px" style=3D"padding:30px 5px 40px 5px;" align=3D"middle=
+" src=3D"https://www.promerica.fi.cr/media/614440/ldo-iuhqu-538z34.ljc" alt=
+=3D"Apple Store logo" /></a>
+     <a title=3D"Google Store" href=3D"https://play.google.com/store/apps/d=
+etails?id=3Dx"><img height=3D"35px" width=3D"100px" style=3D"padding:30px 0=
+px 40px 10px;" align=3D"middle" src=3D"https://www.promerica.fi.cr/media/12=
+2970/vcgrje-ovyn-851v16.efd" alt=3D"Google Store logo" /></a>
+     <a title=3D"Huawei Store"href=3D"https://appgallery.cloud.huawei.com/m=
+arketshare/app/O357308889">                                  <img height=3D=
+"35px" width=3D"100px" style=3D"padding:22px 0px 32px 10px;" align=3D"middl=
+e" src=3D"https://www.promerica.fi.cr/media/451004/pjh-rvmlvlo-grntyn-035p4=
+3.ugm" alt=3D"Huawei Store logo" /></a>
+     </div>
+     </div>
+      <p>                NOTA CONFIDENCIAL: La informaci&#243;n contenida e=
+n este correo electr&#243;nico originado en Banco Promerica de Costa Rica S=
+.A. es confidencial, de propiedad exclusiva del banco y solo puede ser util=
+izada por la persona, entidad o compa&#241;&#237;a a la cual est&#225; diri=
+gido. Si usted no es el destinatario autorizado, le informamos que cualquie=
+r retenci&#243;n, difusi&#243;n, distribuci&#243;n, copia total o parcial d=
+e este mensaje y sus archivos adjuntos o su aprovechamiento ileg&#237;timo,=
+ est&#225; prohibido y ser&#225; sancionado por la Ley. Si por error usted =
+recibe  este mensaje favor reenviarlo al remitente y borrarlo inmediatament=
+e.
+      </p>
+    </div>        <h4>
+      <font color=3D"#009933">Gracias por preferir a Banco Promerica
+      </font></h4>
+  </div>
+  </center>
+</div>

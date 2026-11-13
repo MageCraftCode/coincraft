@@ -1,0 +1,4 @@
+#!/bin/sh
+command -v just >/dev/null || { echo "leak-check: just not found (fail closed). Install: pacman -S just" >&2; exit 1; }
+# Bypass only with git commit --no-verify.
+exec just leak-check staged

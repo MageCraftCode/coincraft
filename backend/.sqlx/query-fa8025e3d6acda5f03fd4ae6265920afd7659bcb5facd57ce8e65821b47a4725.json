@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known,\n                                description, category_id, foreign_category, fx_override,\n                                split_parent_id, created_by)\n             SELECT p.account_id, p.kind, $2, p.currency, p.occurred_at, p.time_known, $3, $4, $5,\n                    p.fx_override, p.id, $6\n             FROM entry p WHERE p.id = $1\n             RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Numeric",
+        "Text",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fa8025e3d6acda5f03fd4ae6265920afd7659bcb5facd57ce8e65821b47a4725"
+}

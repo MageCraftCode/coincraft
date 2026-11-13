@@ -1,0 +1,32 @@
+@import 'tailwindcss';
+
+/* Design tokens; `.dark` is toggled on <html> by applyTheme. */
+:root {
+	--bg: #f3f4f8; --surface: #fff; --surface2: #eaecf2; --line: #dcdfe8; --text: #12151b; --muted: #566072; --side: #fff;
+	--exp: #be123c; --inc: #15803d; --bud: #1d4ed8; --exp-f: #e11d48; --inc-f: #16a34a; --bud-f: #2563eb;
+	--acc: #4f46e5; --acc-t: #4338ca; --scrim: rgba(15, 18, 28, 0.45); --warn: #b45309; --coin: #b07a0e;
+}
+.dark {
+	--bg: #0e1014; --surface: #171b22; --surface2: #212733; --line: #2b3240; --text: #e9ebf0; --muted: #9ba5b6; --side: #0a0c10;
+	--exp: #fb7185; --inc: #4ade80; --bud: #7aa7ff; --exp-f: #f43f5e; --inc-f: #22c55e; --bud-f: #3b82f6;
+	--acc: #5b54f0; --acc-t: #a5b4fc; --scrim: rgba(0, 0, 0, 0.6); --warn: #fbbf24; --coin: #c58b18;
+}
+
+@theme inline {
+	--color-bg: var(--bg); --color-surface: var(--surface); --color-surface2: var(--surface2); --color-line: var(--line);
+	--color-ink: var(--text); --color-muted: var(--muted); --color-side: var(--side);
+	--color-exp: var(--exp); --color-inc: var(--inc); --color-bud: var(--bud);
+	--color-expf: var(--exp-f); --color-incf: var(--inc-f); --color-budf: var(--bud-f);
+	--color-acc: var(--acc); --color-acct: var(--acc-t); --color-scrim: var(--scrim); --color-warn: var(--warn);
+}
+
+html { color-scheme: light; }
+html.dark { color-scheme: dark; }
+body {
+	font-family: ui-sans-serif, system-ui, 'Noto Sans', 'Segoe UI', sans-serif;
+	background: var(--bg);
+	color: var(--text);
+	-webkit-font-smoothing: antialiased;
+}
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--acc-t); outline-offset: 2px; }

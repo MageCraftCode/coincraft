@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO fx_rate (day, base, quote, buy, sell, source) VALUES ($1, $4, 'CRC', $2, $3, 'manual')\n         ON CONFLICT (day, base, quote) DO UPDATE\n           SET buy = EXCLUDED.buy, sell = EXCLUDED.sell, source = 'manual', updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Numeric",
+        "Numeric",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6fce8c49baedbad4d7466cb0e3485da71bd6d27d5be91ee3a1f1113930ca67f9"
+}

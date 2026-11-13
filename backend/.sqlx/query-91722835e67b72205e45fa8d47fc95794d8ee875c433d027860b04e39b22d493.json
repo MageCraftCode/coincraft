@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET amount = CASE WHEN amount < 0 THEN COALESCE($2, amount)\n                                        ELSE COALESCE($3, amount) END,\n                occurred_at = COALESCE($4, occurred_at), time_known = COALESCE($5, time_known),\n                description = COALESCE($6, description)\n         WHERE id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Numeric",
+        "Numeric",
+        "Timestamptz",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "91722835e67b72205e45fa8d47fc95794d8ee875c433d027860b04e39b22d493"
+}

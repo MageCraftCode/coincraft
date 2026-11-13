@@ -1,0 +1,23 @@
+Received: from mx.relay.test (mx.relay.test [192.0.2.10]) by mail.test; Mon, 9 Nov 2026 10:00:00 -0600
+DKIM-Signature: v=1; a=rsa-sha256; d=banco-ejemplo.test; s=k1; b=AAAA
+ARC-Seal: i=1; a=rsa-sha256; d=relay.test; s=arc; b=BBBB
+Authentication-Results: mail.test; dkim=pass
+X-Mailer: FakeMailer 1.0
+Reply-To: soporte@banco-ejemplo.test
+From: Avisos Banco Ejemplo <avisos@banco-ejemplo.test>
+To: ANA PRUEBA LOPEZ <ana.prueba@example.org>
+Delivered-To: ana.prueba@example.org
+Message-ID: <real-id-123@mx.relay.test>
+Subject: Compra aprobada ANA PRUEBA
+Date: Mon, 9 Nov 2026 10:00:00 -0600
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+<html><body><table width=3D"600" class=3D"t"><tr><td>Estimado(a) ANA PRUEBA LOPEZ</td></tr>
+<tr><td>Tarjeta</td><td>**** 4321</td></tr>
+<tr><td>Comercio</td><td>TIENDA FICTICIA SA</td></tr>
+<tr><td>Monto</td><td>USD 1,234.56</td></tr>
+<tr><td>Autorizaci=C3=B3n</td><td>987654</td></tr>
+<tr><td>Tel=C3=A9fono</td><td>2222-3333</td></tr>
+<tr><td>Correo</td><td>ana.prueba@example.org</td></tr></table></body></html>

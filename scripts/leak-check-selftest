@@ -1,0 +1,88 @@
+#!/bin/sh
+# Commits synthetic bad files in throwaway repos and asserts each rule fires, no value leaks, clean passes.
+set -eu
+chk="$(cd "$(dirname "$0")" && pwd)/leak-check"
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+fail() { echo "selftest FAIL: $1" >&2; exit 1; }
+newrepo() { rm -rf "$d/r"; mkdir "$d/r"; cd "$d/r"; git init -q .; git config user.email t@example.com; git config user.name t
+    echo hello > ok.txt; git add ok.txt; git commit -qm clean; }
+# hit RULE FILE: scan HEAD~1..HEAD and require "RULE FILE:" in the report
+hit() { out=$("$chk" range HEAD~1..HEAD 2>&1) && fail "$1 $2 passed"; printf '%s\n' "$out" > "$d/out"
+    grep -qF -- "$1 $2:" "$d/out" || fail "rule $1 not reported for $2"; }
+nohit() { "$chk" range HEAD~1..HEAD >/dev/null 2>&1 || fail "$1 wrongly flagged"; }
+
+# the source-name pattern comes from a file outside the repo
+printf '%s\n' "Tos""hl" > "$d/srcname"; export LEAK_SOURCE_NAME_FILE="$d/srcname"
+newrepo
+"$chk" range HEAD >/dev/null 2>&1 || fail "clean commit flagged"
+
+# Values are split so this file itself holds no matchable literal.
+aws="AKIA""QYLPMN5HHHFPZAM2"; card="4111""111111111111"; iban="CR05""015202001026284066"
+mail="jane.doe@""gmail.com"; src="Tos""hl"; ph="+506 ""8888 1234"
+printf 'key=%s\n' "$aws" > aws.txt
+printf 'card %s\n' "$card" > card.txt
+printf 'iban %s\n' "$iban" > iban.txt
+printf 'mail %s\n' "$mail" > mail.txt
+printf 'from %s\n' "$src" > src.txt
+printf 'call %s\n' "$ph" > phone.txt
+printf 'ok a@example.com b@x.test c@X.IO d@ejemplo.com\n' > allowed.txt
+printf 'X=1\n' > .env
+git add -f . ; git commit -qm bad
+out=$("$chk" range HEAD~1..HEAD 2>&1) && fail "bad commit passed"
+for r in aws-access-token card-number cr-iban email source-name cr-phone forbidden-path; do
+    echo "$out" | grep -q "^$r " || fail "rule $r not reported"
+done
+echo "$out" | grep -q '^email allowed.txt' && fail "allowlisted email flagged"
+for v in "$aws" "$card" "$iban" "$mail" "$ph"; do
+    echo "$out" | grep -qF -- "$v" && fail "value leaked in output"
+done
+
+# review repros: each must still be caught
+newrepo; printf 'a\n++ x\ncard %s\n' "$card" > h.txt; git add h.txt; git commit -qm t; hit card-number h.txt
+newrepo; printf 'card %s\n' "$card" > "é x.txt"; git add .; git commit -qm t; hit card-number "é x.txt"
+newrepo; printf 'card %s.\n' "$card" > e.txt; git add .; git commit -qm t; hit card-number e.txt
+newrepo; printf 'id%s\n' "$card" > e.txt; git add .; git commit -qm t; hit card-number e.txt
+newrepo; printf 'at 2026-11-04 %s\n' "$card" > e.txt; git add .; git commit -qm t; hit card-number e.txt
+newrepo; printf 'x 123456-%s\n' "$card" > e.txt; git add .; git commit -qm t; hit card-number e.txt
+newrepo; printf 'n 12 %s\n' "$card" > e.txt; git add .; git commit -qm t; hit card-number e.txt
+newrepo; printf 'cafebabe%s\n' "$card" > e.txt; git add .; git commit -qm t; hit card-number e.txt
+newrepo; printf 'ok 123e4567-e89b-12d3-a456-426614174000\n' > e.txt; git add .; git commit -qm t; nohit uuid
+newrepo; ln -s ok.txt l; git add l; git commit -qm link; rm l; printf 'card %s\n' "$card" > l; git add l; git commit -qm t; hit card-number l
+newrepo; printf 'm %s\n' "$mail" > pnpm-lock.yaml; git add .; git commit -qm t; hit email pnpm-lock.yaml
+newrepo; printf 'm %s # gitleaks'':allow\n' "$mail" > a.txt; git add .; git commit -qm t; hit email a.txt; hit gitleaks-allow a.txt
+newrepo; echo 1 > .ENV; git add -f .; git commit -qm t; hit forbidden-path .ENV
+newrepo; printf 'PK\000\001' > a.xlsx; git add .; git commit -qm t; hit forbidden-path a.xlsx; hit binary-file a.xlsx
+newrepo; printf '\000\001\002' > a.bin; git add .; git commit -qm t; hit binary-file a.bin
+newrepo; git config user.email "$mail"; echo 1 > b.txt; git add .; git commit -qm t; hit author-email commit-metadata
+grep -qF -- "$mail" "$d/out" && fail "author email printed"
+newrepo; echo 1 > b.txt; git add .; git commit -qm "mail $mail"; hit email commit-message
+# evil merge: the resolution adds the leak
+newrepo; git checkout -qb side; echo 1 > s.txt; git add .; git commit -qm side; git checkout -q -
+echo 2 > m.txt; git add .; git commit -qm main
+git merge -q --no-commit --no-ff side >/dev/null; printf 'card %s\n' "$card" > evil.txt; git add .; git commit -qm merge
+hit card-number evil.txt
+
+# allowlist: bare globs are rejected is covered by the file format; clean text passes
+newrepo; printf 'plain\n' > p.txt; git add .; git commit -qm t; nohit clean
+
+# staged-only allowlist: a plan doc naming the source app passes staged, fails on push range
+newrepo; mkdir -p docs; printf 'from %s\n' "$src" > docs/PLAN.md; git add -f docs/PLAN.md
+"$chk" staged >/dev/null 2>&1 || fail "docs/PLAN.md blocked in staged mode"
+git commit -qm plan; hit source-name docs/PLAN.md
+
+newrepo; echo "x $mail" > s.txt; git add s.txt
+"$chk" staged >/dev/null 2>&1 && fail "staged leak passed"
+# denylist-scan: the source name passes only in files with a source-name entry in .leak-allow; other patterns still block there
+scan="$(dirname "$chk")/denylist-scan"; export LEAK_SOURCE_NAME_FILE="$d/srcname"
+printf '%s\n' "ba""lrog" > "$d/deny"; printf '%s\n' "$src" >> "$d/deny"
+newtree() { rm -rf "$d/t"; mkdir -p "$d/t/docs"; printf 'source-name:docs/ok.md  # t\n' > "$d/t/.leak-allow"; }
+newtree; printf 'from %s\n' "$src" > "$d/t/docs/ok.md"
+"$scan" "$d/t" "$d/deny" >/dev/null 2>&1 || fail "scoped file with the source name blocked"
+printf 'from %s\n' "$src" > "$d/t/docs/other.md"
+"$scan" "$d/t" "$d/deny" >/dev/null 2>&1 && fail "source name passed in a non-scoped file"
+newtree; printf 'x %s\n' "ba""lrog" > "$d/t/docs/ok.md"
+"$scan" "$d/t" "$d/deny" >/dev/null 2>&1 && fail "other denylist pattern passed in a scoped file"
+: > "$d/empty"; LEAK_SOURCE_NAME_FILE="$d/empty" "$scan" "$d/t" "$d/deny" >/dev/null 2>&1 && fail "empty source-name file did not fail closed"
+rc=0; LEAK_SOURCE_NAME_FILE="$d/none" "$scan" "$d/t" "$d/deny" >/dev/null 2>&1 || rc=$?; [ $rc = 2 ] || fail "missing source-name file did not fail closed"
+
+echo "selftest OK"

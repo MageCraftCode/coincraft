@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM budget_carry_override WHERE budget_id = $1 AND month = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "899ec169ff0f8a4567617d0d6c700ae85b19255a009f40f73d13bf817dbafa4c"
+}

@@ -1,0 +1,12 @@
+{
+	"extends": "$app/tsconfig",
+	"compilerOptions": {
+		"strict": true
+	},
+	"exclude": ["src/service-worker.ts"],
+	"include": [
+		"src",
+		"vite.config.ts",
+		"playwright.config.ts"
+	]
+}

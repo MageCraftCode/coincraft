@@ -1,0 +1,13 @@
+[
+{"id":"10-0","name":"Groceries","limit":200000,"currency":{"code":"CRC"},"type":"regular","rollover":true,"recurrence":{"frequency":"monthly","interval":1,"start":"2025-11-01"},"categories":["1"]},
+{"id":"11-0","name":"Eating out","limit":5000.5,"currency":{"code":"CRC"},"type":"regular","rollover":false,"recurrence":{"frequency":"monthly","interval":1,"start":"2026-03-15"},"categories":["1"],"accounts":["1"]},
+{"id":"11-1","name":"Eating out","limit":5000.5,"currency":{"code":"CRC"},"type":"regular","rollover":false,"recurrence":{"frequency":"monthly","interval":1,"start":"2026-03-15"},"categories":["1"],"accounts":["1"]},
+{"id":"12-0","name":"Share of income","limit":10,"percent":10,"type":"percent","recurrence":{"frequency":"monthly","interval":1,"start":"2026-01-01"},"categories":["1"]},
+{"id":"13-0","name":"Weekly cap","limit":1000,"type":"regular","recurrence":{"frequency":"weekly","interval":1,"start":"2026-01-01"},"categories":["1"]},
+{"id":"14-0","name":"Tagged","limit":1000,"type":"regular","recurrence":{"frequency":"monthly","interval":1,"start":"2026-01-01"},"tags":["1"]},
+{"id":"15-0","name":"Two categories","limit":1000,"type":"regular","recurrence":{"frequency":"monthly","interval":1,"start":"2026-01-01"},"categories":["1","2"]},
+{"id":"16-0","name":"  ","limit":100,"type":"regular","recurrence":{"frequency":"monthly","interval":1,"start":"2026-01-01"},"categories":["1"]},
+{"id":"17-0","name":"No category","limit":100,"type":"regular","recurrence":{"frequency":"monthly","interval":1,"start":"2026-01-01"}},
+{"id":"18-0","name":"Bad limit","limit":"lots","type":"regular","recurrence":{"frequency":"monthly","interval":1,"start":"2026-01-01"},"categories":["1"]},
+{"id":"19-0","limit":100,"type":"regular","recurrence":{"frequency":"monthly","interval":1,"start":"2026-01-01"},"categories":["1"]}
+]

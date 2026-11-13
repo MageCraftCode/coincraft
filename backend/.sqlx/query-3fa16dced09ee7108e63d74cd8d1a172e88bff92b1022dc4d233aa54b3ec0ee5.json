@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET occurred_at = COALESCE($2, occurred_at), time_known = COALESCE($3, time_known)\n             WHERE split_parent_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3fa16dced09ee7108e63d74cd8d1a172e88bff92b1022dc4d233aa54b3ec0ee5"
+}

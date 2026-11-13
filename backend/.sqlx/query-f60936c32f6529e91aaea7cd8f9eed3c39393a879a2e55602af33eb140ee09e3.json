@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry_tag (entry_id, tag_id)\n         SELECT $1, t.id FROM recurrence_rule r JOIN tag t ON t.id = ANY(r.tag_ids) AND t.owner_id = pw_uid()\n         WHERE r.id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f60936c32f6529e91aaea7cd8f9eed3c39393a879a2e55602af33eb140ee09e3"
+}

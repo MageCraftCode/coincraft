@@ -1,0 +1,21 @@
+# Secrets and personal financial data — never commit
+.env
+.env.*
+.secrets/
+.data/
+**/fixtures-raw/
+*.har
+*storageState*.json
+
+# Build output
+backend/target/
+frontend/node_modules/
+frontend/build/
+frontend/.svelte-kit/
+frontend/test-results/
+frontend/playwright-report/
+.superpowers/
+*.residual
+docs/book/book/
+!.env.example
+

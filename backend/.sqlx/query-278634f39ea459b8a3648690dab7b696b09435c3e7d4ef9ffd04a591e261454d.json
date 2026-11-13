@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT other_senders FROM mail_source WHERE owner_id = pw_uid()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "other_senders",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "mail_source",
+            "name": "other_senders"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "278634f39ea459b8a3648690dab7b696b09435c3e7d4ef9ffd04a591e261454d"
+}

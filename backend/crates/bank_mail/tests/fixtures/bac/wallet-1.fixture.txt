@@ -1,0 +1,144 @@
+Delivered-To: titular@example.com
+From: notificaciones@baccredomatic.com
+To: titular@example.com
+Message-ID: <1548cc38d1c13060@example.com>
+Subject: =?utf-8?B?Tm90aWZpY2FjacOzbiBCaWxsZXRlcmFzIERpZ2l0?=
+ =?utf-8?B?YWxlcw==?=
+MIME-Version: 1.0
+Content-Type: text/html; charset=ISO-8859-1
+Content-Transfer-Encoding: quoted-printable
+Date: Sun, 27 Oct 2024 20:25:19 +0000
+
+
+						<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" title=
+=3D"http://www.w3.org/TR/xhtml1/DTD/szfre7-tnkvyyupxzuf.ziu">
+						<html xmlns=3D"http://www.w3.org/1999/xhtml">
+						   <head>
+							  <meta http-equiv=3D"Content-Type" content=3D"text/html; charset=3D=
+utf-8"/>
+							  <meta http-equiv=3D"X-UA-Compatible" content=3D"IE=3Dedge"/>
+							  <meta name=3D"viewport" content=3D"width=3Ddevice-width, initial-s=
+cale=3D1.0">
+						   </head>
+						   <body style=3D"font-size: 0.75rem;  margin-top:0 !important;margin=
+-bottom:0 !important;margin-right:0 !important;margin-left:0 !important;pad=
+ding-top:0;padding-bottom:0;padding-right:0;padding-left:0;background-color=
+:#ffffff; font-family:Graphik,Helvetica,sans-serif;">
+							  <center class=3D"wrapper" style=3D"width:100%;table-layout:fixed;-=
+webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+								 <div class=3D"webkit" style=3D"max-width:600px;margin-top:0;margin=
+-bottom:0;margin-right:auto;margin-left:auto;">
+									<table class=3D"outer" align=3D"center" style=3D"border-spacing:0;=
+color:#333333;margin:0 auto;width:100%;max-width:600px; margin: 0px;">
+									   <tr>
+										  <td style=3D"padding:0;">
+											 <table width=3D"100%" style=3D"border-spacing:0;color:#333333;"=
+>
+												<tr>
+												   <td class=3D"header inner contents" style=3D"padding:15px;ba=
+ckground-color:#E4002B;height:40px;text-align:left;">
+													  <img src=3D"http://content.baccredomatic.com/es/alertas/logo=
+/bac-logo.png" width=3D"100" height=3D"32" style=3D"border-width:0;"/>
+												   </td>
+												</tr>
+											 </table>
+										  </td>
+									   </tr>
+									   <tr>
+										  <td class=3D"one-column" style=3D"padding-top:0;padding-bottom:=
+0;padding-right:0;padding-left:0;">
+											 <table width=3D"100%" style=3D"border-spacing:0;font-family:san=
+s-serif;color:#333333;">
+												<tr>
+												   <td class=3D"inner contents" style=3D"padding-top:10px;paddi=
+ng-bottom:10px;padding-right:10px;padding-left:10px;text-align:left;" >
+													  <p width=3D"100%" style=3D"font-size: 12px; color: #6d6e71; =
+font-weight: 400;  border-spacing:0; line-height: 1.5;">
+														 Estimado cliente, su tarjeta BAC Credomatic **4444 ha sido e=
+liminada en el servicio GOOGLE PAY.
+														 <br/>
+														 <br/>
+													  </p>
+												   </td>
+												</tr>
+											 </table>
+									   </tr>
+									   <tr>
+										  <td class=3D"one-column" style=3D"padding-top:0;padding-bottom:=
+0;padding-right:0;padding-left:0;" >
+											 <table width=3D"100%" style=3D"border-spacing:0;font-family:san=
+s-serif;color:#333333;" >
+												<tr>
+												   <td class=3D"notes inner contents" style=3D"background-color=
+:#F1F2F2;padding-top:20px !important;padding-bottom:10px !important;padding=
+-right:10px !important;padding-left:10px !important;text-align:left;" >
+													  <p style=3D"font-family:Helvetica, Arial, sans-serif;line-he=
+ight:1.4;Margin:0;font-size:14px;Margin-bottom:15px;color:#9A9A9A;" ><span =
+style=3D"color: #6d6e71; font-weight: 600; font-size: 12px;">=BFPreguntas f=
+recuentes sobre Billeteras digitales?</span>
+														 <br/>Puede encontrar ayuda y m=E1s informaci=F3n en nuestro =
+<a href=3D"https://k7zed96s.r.us-east-1.awstrack.me/L0/ihibp:%0R%8Jkmt.gyyj=
+swwhmagpc.kix%8Ghz-vu%5Vbrnzjfgg%5Bogdbu-vckavfv%8Pshlbdwaju-dtiegdi/7/0272=
+69z01f67tk02-12p2d62h-996s-709d-22n9-8027r12r46qb-208475/4wNIygqxB3DIViBOb4=
+DsJe02-V8=3D117" style=3D"text-decoration: none; color: #1075bb" target=3D"=
+blank">Centro de Ayuda</a>.
+													  </p>
+													  <p style=3D"font-family:Helvetica, Arial, sans-serif;line-he=
+ight:1.4;Margin:0;font-size:14px;Margin-bottom:15px;color:#9A9A9A;" >Recuer=
+de que nunca le solicitaremos informaci=F3n personal ni de sus productos po=
+r ning=FAn medio de contacto.</p>
+													  <p style=3D"font-family:Helvetica, Arial, sans-serif;line-he=
+ight:1.4;Margin:0;font-size:14px;Margin-bottom:15px;color:#9A9A9A;" >Este m=
+ensaje es generado por un sistema autom=E1tico, agradecemos no responder a =
+esta direcci=F3n.</p>
+													  <div class=3D"footer" style=3D"padding-top:20px;margin-top:2=
+0px;border-top-width:1px;border-top-style:solid;border-top-color:#DDDDDD;" =
+>
+														 <div class=3D"download-app" style=3D"text-align:center;margi=
+n-bottom:15px;" >
+															<p style=3D"font-family:Helvetica, Arial, sans-serif;line-he=
+ight:1.4;Margin:0;Margin-bottom:15px;color:#9A9A9A;text-align:center;font-s=
+ize:10px !important;font-weight:bold;" >Descarga nuestra Banca M=F3vil</p>
+															<a href=3D"https://k7zed96s.r.us-east-1.awstrack.me/L0/zynvv=
+:%0R%2Hrqgzwg.rsfoi.uwi%4Usur%2Baqjz%9Ioa256490612/2/567269z01f67tk02-12p2d=
+62h-996s-709d-22n9-8027r12r46qb-950114/5tFTuQMBZrc0mnJnRUmhN59iL4s=3D360 " =
+style=3D"color:#1075BB;text-decoration:none;" >
+															<img class=3D"app-store" src=3D"http://content.baccredomatic=
+.com/es/alertas/logo/app-store.png" width=3D"22" height=3D"26" style=3D"bor=
+der-width:0;margin-right:5px;" />
+															</a>
+															<a href=3D"https://k7zed96s.r.us-east-1.awstrack.me/L0/rozkw=
+:%4D%9Ndiea.icheps.zto%6Nzsdbb%0Tffrc%4Deeinoxt%6Bzu=3Dhdl.sog.jtq.oeybrxj/=
+7/027269z01f67tk02-12p2d62h-996s-709d-22n9-8027r12r46qb-269518/o9hnH0meTMqb=
+5QvOWPjH5ERpj35=3D342" style=3D"color:#1075BB;text-decoration:none;" >
+															<img src=3D"http://content.baccredomatic.com/es/alertas/logo=
+/adwqbz-vrmk.hnj" width=3D"21.5" height=3D"25" style=3D"border-width:0;" />
+															<a href=3D"https://k7zed96s.r.us-east-1.awstrack.me/L0/wajjf=
+:%2M%3Ngnxofrsjtl.sxncl.buwibr.iky%3Uti%2Ef%6Sorg%5LV724725831%8VwxefpnyYy=
+=3Dgwfscrb%04yptqwnWtnp=3D7/6/237269z01f67tk02-12p2d62h-996s-709d-22n9-8027=
+r12r46qb-500717/64Q1t4ic0oPYKobSzSDiuwgbwMQ=3D002" style=3D"color:#1075BB;t=
+ext-decoration:none;"><img src=3D"http://images.info.baccredomatic.com/Hkhy=
+xuSvgbcn/clients/QBSAAJIWARXASUJYGNTZBBC/%4I59635q1y-ttc6-2sl1-j6p6-028604c=
+xw187%1U_efxvlu.arc" width=3D"34" height=3D"30" style=3D"border-width:0;"/>=
+</a>
+															</a>
+														 </div>
+														 <p style=3D"font-family:Helvetica, Arial, sans-serif;line-he=
+ight:1.4;Margin:0;Margin-bottom:15px;color:#9A9A9A;font-size:12px !importan=
+t;text-align:center;" >Todos los derechos reservados.  =A9 BAC Internationa=
+l Bank.</p>
+													  </div>
+												   </td>
+												</tr>
+											 </table>
+										  </td>
+									   </tr>
+									</table>
+								 </div>
+							  </center>
+						   <img alt=3D"" src=3D"https://k7zed96s.r.us-east-1.awstrack.me/I9/3=
+87269z01f67tk02-12p2d62h-996s-709d-22n9-8027r12r46qb-269518/e5iYTq_T0p0bBBA=
+Knkq33BpKHK2=3D234" style=3D"display: none; width: 1px; height: 1px;">
+</body>
+						</html>
+                   =20

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id FROM bank_template_override o JOIN category c ON c.id = o.default_category_id\n         WHERE o.owner_id = pw_uid() AND o.template_id = $1 AND c.owner_id = pw_uid() AND c.kind = $2 AND NOT c.archived",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "category",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7712335650c428f214b93b27772b3ecc72cd3cc2c94d14ddaae8f8a17db22a26"
+}

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recurrence_rule SET amount = COALESCE($2, amount),\n                category_id = CASE WHEN $3 THEN $4 ELSE category_id END,\n                tag_ids = COALESCE($5, tag_ids), description = COALESCE($6, description),\n                variable = COALESCE($7, variable), freq = COALESCE($8, freq),\n                interval = COALESCE($9, interval), anchor = COALESCE($10, anchor),\n                end_date = CASE WHEN $11 THEN $12 ELSE end_date END,\n                done_through = CASE WHEN $13 THEN $14 ELSE done_through END,\n                match_days = COALESCE($15, match_days),\n                amount_tolerance = CASE WHEN $16 THEN $17 ELSE amount_tolerance END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Numeric",
+        "Bool",
+        "Uuid",
+        "UuidArray",
+        "Text",
+        "Bool",
+        "Text",
+        "Int4",
+        "Date",
+        "Bool",
+        "Date",
+        "Bool",
+        "Date",
+        "Int2",
+        "Bool",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0a9c5c8d7fa600e2d598a03e26b0b25a3fb91dc3b4a79951f9d349f012ec096d"
+}

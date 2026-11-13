@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE booked_at IS NOT NULL AND entry_id IS NOT NULL) AS \"imported!\",\n                  count(*) FILTER (WHERE outcome = 'ignored' AND booked_at IS NULL AND dismissed_at IS NULL) AS \"ignored!\",\n                  count(*) FILTER (WHERE outcome IN ('unparsed','error') AND booked_at IS NULL AND dismissed_at IS NULL) AS \"unparsed!\",\n                  count(*) FILTER (WHERE outcome = 'txn' AND booked_at IS NULL AND flag IS NULL AND dismissed_at IS NULL\n                                     AND wait_reason IN ('unmapped','currency_mismatch')\n                                     AND NOT COALESCE((occurred_at AT TIME ZONE $1)::date < $2::date, false)) AS \"unmapped!\"\n           FROM inbound_message WHERE owner_id = pw_uid()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "imported!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "ignored!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "unparsed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "unmapped!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "92d84e9e31852ce19c419eb76e8a5c2cbf418959d7475a78eecc77a93008936e"
+}

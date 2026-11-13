@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE push_subscription SET p256dh = $2, auth = $3, label = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7f351a0ee95e3ebf979c9ac17e12b1ae5b8b21b61b00ad71432b52f621610d9a"
+}

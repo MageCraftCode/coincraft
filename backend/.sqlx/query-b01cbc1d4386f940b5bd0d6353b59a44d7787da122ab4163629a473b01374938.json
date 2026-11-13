@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notification_channel SET last_delivery_at = now() WHERE kind = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b01cbc1d4386f940b5bd0d6353b59a44d7787da122ab4163629a473b01374938"
+}

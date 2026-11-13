@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE instance_setting SET mcp_enabled = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d80603b6ab122a6cbf3598224d33bb83bb217222fe157a719d56661ed74891ee"
+}

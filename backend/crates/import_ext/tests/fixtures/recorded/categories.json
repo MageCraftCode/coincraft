@@ -1,0 +1,146 @@
+[
+  {
+    "id": "1",
+    "name": "Seguros",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "2",
+    "name": "Category 2",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "3",
+    "name": "Category 3",
+    "name_override": null,
+    "type": "income"
+  },
+  {
+    "id": "4",
+    "name": "Seguro",
+    "name_override": null,
+    "type": "income"
+  },
+  {
+    "id": "5",
+    "name": "Conciliación",
+    "name_override": null,
+    "type": "system"
+  },
+  {
+    "id": "6",
+    "name": "sin categoría",
+    "name_override": null,
+    "type": "system"
+  },
+  {
+    "id": "7",
+    "name": "Otros",
+    "name_override": null,
+    "type": "income"
+  },
+  {
+    "id": "8",
+    "name": "Préstamos",
+    "name_override": null,
+    "type": "income"
+  },
+  {
+    "id": "9",
+    "name": "Category 9",
+    "name_override": null,
+    "type": "income"
+  },
+  {
+    "id": "10",
+    "name": "Category 10",
+    "name_override": null,
+    "type": "income"
+  },
+  {
+    "id": "11",
+    "name": "Salario",
+    "name_override": null,
+    "type": "income"
+  },
+  {
+    "id": "12",
+    "name": "Otros",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "13",
+    "name": "Category 13",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "14",
+    "name": "Préstamos",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "15",
+    "name": "Category 15",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "16",
+    "name": "Category 16",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "17",
+    "name": "Category 17",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "18",
+    "name": "Category 18",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "19",
+    "name": "Category 19",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "20",
+    "name": "Category 20",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "21",
+    "name": "Category 21",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "22",
+    "name": "Category 22",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "23",
+    "name": "Category 23",
+    "name_override": null,
+    "type": "expense"
+  },
+  {
+    "id": "24",
+    "name": "Comida y Bebidas",
+    "name_override": null,
+    "type": "expense"
+  }
+]

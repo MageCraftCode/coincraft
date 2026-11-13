@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT account_id, total, currency, n, first_date, paid_off_on FROM installment_plan WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "total",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "n",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "n"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "first_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "first_date"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "paid_off_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "paid_off_on"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "c26e4c6953ca395b1de0bc4da5f0a95656f5d6d236dd11ea42a983e70b731d78"
+}

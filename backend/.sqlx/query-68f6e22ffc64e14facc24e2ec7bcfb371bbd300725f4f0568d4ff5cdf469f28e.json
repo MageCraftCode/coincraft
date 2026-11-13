@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE login_throttle SET\n           failures = GREATEST(failures - 1, 0),\n           locked_until = CASE WHEN locked_until IS NOT DISTINCT FROM $2 THEN $3 ELSE locked_until END,\n           updated_at = CASE WHEN updated_at = $4 THEN $5 ELSE updated_at END\n         WHERE key = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "68f6e22ffc64e14facc24e2ec7bcfb371bbd300725f4f0568d4ff5cdf469f28e"
+}

@@ -1,0 +1,31 @@
+# Exceptions for every mode, one "rule:glob  # why" per line (fnmatch; a bare glob is rejected).
+forbidden-path:backend/crates/api/tests/fixtures/throwaway-smtp-test.key  # throwaway self-signed test cert key, no real use
+private-key:backend/crates/api/tests/fixtures/throwaway-smtp-test.key  # same throwaway key
+generic-api-key:frontend/src/routes/settings/Notifications.svelte  # i18n key union, not a key
+binary-file:docs/book/src/images/*.png  # documentation screenshots of synthetic demo data (fake names, merchants and amounts)
+binary-file:frontend/static/icons/icon-192.png  # app icon
+binary-file:frontend/static/icons/icon-512.png  # app icon
+binary-file:frontend/static/icons/icon-maskable-512.png  # app icon
+binary-file:frontend/static/icons/apple-touch-icon.png  # app icon
+binary-file:frontend/static/favicon.ico  # user's CoinCraft icon
+binary-file:frontend/static/brand/coincraft.png  # user's CoinCraft logo
+binary-file:frontend/static/brand/coincraft.ico  # user's CoinCraft icon
+binary-file:backend/crates/api/assets/logo-96.png  # inline logo of the HTML emails
+forbidden-path:frontend/.npmrc  # engine-strict only, no registry token
+generic-api-key:frontend/src/lib/i18n.svelte.ts  # i18n key unions, not keys
+card-number:scripts/leak-check-selftest  # synthetic test card/IBAN digits
+card-number:backend/crates/api/src/money.rs  # 16-digit decimal test constants
+card-number:backend/crates/api/src/routes/channels.rs  # numeric chat_id test constant
+card-number:backend/crates/api/src/routes/entries.rs  # 16-digit decimal test constant
+card-number:backend/crates/import_ext/src/anonymize.rs  # PRNG multiplier/increment constants
+card-number:frontend/src/lib/ui/LoginBackground.svelte  # SVG path coordinates, no card data
+email:backend/crates/bank_mail/tests/fixtures/bac/*  # bank sender addresses in anonymized mails
+card-number:backend/crates/bank_mail/tests/fixtures/bac/*  # fake SINPE reference numbers from the anonymizer
+email:backend/crates/bank_mail/tests/fixtures/promerica/*  # bank sender addresses and fake addresses in anonymized mails
+card-number:backend/crates/bank_mail/tests/fixtures/promerica/*  # fake SINPE/reference numbers from the anonymizer
+cr-iban:backend/crates/bank_mail/tests/fixtures/promerica/*  # fake source-account IBANs from the anonymizer
+email:backend/crates/bank_mail/tests/fixtures/davibank/*  # bank sender addresses and fake addresses in anonymized mails
+card-number:backend/crates/bank_mail/tests/fixtures/davibank/*  # fake SINPE reference numbers from the anonymizer
+source-name:backend/crates/api/src/importer/provider.rs  # the one place a provider's name and API address live
+source-name:docs/book/src/user-guide/import.md  # user guide names the provider it imports from
+source-name:CHANGELOG.md  # release notes name the provider

@@ -1,0 +1,239 @@
+#!/usr/bin/env -S python3 -I
+"""Leak check: scripts/leak-check staged | range <git log-opts>. Never prints matched values.
+
+Added lines of every changed file (and commit messages) are copied to neutral temp files and scanned with
+`gitleaks dir`, so gitleaks' built-in path allowlists, inline allow comments and .gitleaksignore never apply.
+"""
+import collections, fnmatch, json, os, re, shlex, shutil, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+FORBIDDEN = [
+    ".env", ".env.*", ".secrets/*", "private_export/*", "*.key", "*.pem", "*.p12", "*.pfx", "*.p8", "*.jks",
+    "*.kdbx", "id_rsa*", "*.sqlite", "*.sqlite3", "*.db", "*.dump", "*.eml", "*.mbox", "*.zip", "*.tar",
+    "*.gz", "*.7z", "*.xlsx", "*.xls", "*.csv", "*.pdf", "*.bak", ".netrc", ".npmrc",
+]
+CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+# keep in step with the email allowlist in .gitleaks.toml
+OK_MAIL = re.compile(r"(?i)(?:@(?:[a-z0-9-]+\.)*(?:example\.(?:com|org|net)|x\.io|ejemplo\.com|correo\.com"
+                     r"|users\.noreply\.github\.com|[a-z0-9-]*\.(?:test|invalid|localhost|example))|^noreply@anthropic\.com)$")
+
+
+# The source app's name is not written in this repo: the pattern lives in a file outside it
+# (LEAK_SOURCE_NAME_FILE, default ~/.config/coincraft/leak-source-name, one regex). No file, no check.
+_SRC_FILE = os.environ.get("LEAK_SOURCE_NAME_FILE") or os.path.expanduser("~/.config/coincraft/leak-source-name")
+SRC = re.compile(open(_SRC_FILE).read().strip(), re.I) if os.path.isfile(_SRC_FILE) else None
+
+
+class Fail(Exception):
+    pass
+
+
+def git(*a):
+    r = subprocess.run(["git", "-c", "core.quotePath=false", *a], capture_output=True)
+    if r.returncode:
+        raise Fail("git failed (commit missing locally? fetch first)")
+    return r.stdout.decode("utf-8", "replace")
+
+
+def allowed(name):
+    """Entries are "rule:glob" only; a bare glob would silence every rule for that path."""
+    try:
+        lines = [l.split("#")[0].strip() for l in open(os.path.join(ROOT, name))]
+    except FileNotFoundError:
+        return []
+    out = []
+    for l in filter(None, lines):
+        rule, sep, glob = l.partition(":")
+        if not sep or not rule or not glob:
+            raise Fail(f"{name}: entry must be rule:glob")
+        out.append((rule, glob))
+    return out
+
+
+def is_allowed(hit, entries):
+    return any(r == hit[0] and fnmatch.fnmatchcase(hit[1], g) for r, g in entries)
+
+
+def luhn(d):
+    s = 0
+    for i, c in enumerate(reversed(d)):
+        n = int(c) * (2 if i % 2 else 1)
+        s += n - 9 if n > 9 else n
+    return s % 10 == 0
+
+
+def is_forbidden(path):
+    parts = path.lower().split("/")
+    if parts[-1] == ".env.example":
+        return False
+    # every path suffix, so "a/b/.env" and "x/.secrets/f" match the same globs as top-level files
+    return any(fnmatch.fnmatchcase("/".join(parts[i:]), g) for g in FORBIDDEN for i in range(len(parts)))
+
+
+def cards(line):
+    """True if any 13-19 digit window of a digit run (single space/dash separators) passes Luhn."""
+    for m in re.finditer(r"\d(?:[ -]?\d)*", line):
+        d = re.sub(r"\D", "", m.group())
+        if not any(luhn(d[i:i + n]) for n in range(13, 20) for i in range(len(d) - n + 1)):
+            continue
+        a, b = m.span()
+        if re.search(r"\d\.$", line[:a]):  # fraction digits, e.g. 0.1234567890123456
+            continue
+        tok = re.search(r"[0-9A-Fa-f-]*$", line[:a]).group() + m.group() + re.match(r"[0-9A-Fa-f-]*", line[b:]).group()
+        # a whole-token hash or uuid is an id, not a card; anything else with digits embedded still counts
+        if re.fullmatch(r"[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{1,12}|[0-9A-Fa-f]{32}|[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", tok):
+            continue
+        return True
+    return False
+
+
+def parse_diff(diff):
+    """Return one list of (new_line_number, text) per file section, following the hunk counts so that
+    added lines that look like headers ("+++ x") cannot confuse the parse."""
+    secs, lines, i = [], diff.split("\n"), 0
+    while i < len(lines):
+        if lines[i].startswith("diff --git "):
+            secs.append([])
+            i += 1
+            while i < len(lines) and not lines[i].startswith("@@"):
+                if lines[i].startswith("diff --git "):
+                    break
+                i += 1
+            continue
+        m = re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", lines[i])
+        if not m or not secs:
+            i += 1
+            continue
+        old = int(m.group(1) or 1)
+        new = int(m.group(3) if m.group(3) is not None else 1)
+        ln = int(m.group(2))
+        i += 1
+        while (old or new) and i < len(lines):
+            t = lines[i]
+            if t.startswith("-"):
+                old -= 1
+            elif t.startswith("+"):
+                new -= 1
+                secs[-1].append((ln, t[1:]))
+                ln += 1
+            i += 1
+    return secs
+
+
+def changes(base, c, staged):
+    """Yield (path, is_binary, added_lines) for one commit (or the index)."""
+    rng = ["--cached"] if staged else [base, c]
+    flt = ["--no-renames", "--diff-filter=ACMRT"]
+    ns = git("diff", *rng, *flt, "--numstat", "-z").split("\0")
+    binary = {e.split("\t", 2)[2]: e.startswith("-\t-\t") for e in ns if e.count("\t") >= 2}
+    raw = git("diff", *rng, *flt, "--raw", "-z").split("\0")
+    files = [(raw[i + 1], raw[i][-1]) for i in range(0, len(raw) - 1, 2)]
+    secs = parse_diff(git("diff", *rng, *flt, "-U0", "--no-color"))
+    k = 0
+    for p, st in files:
+        k += 2 if st == "T" else 1  # git shows a type change as a delete section plus an add section
+        if k > len(secs):
+            raise Fail("diff/raw mismatch (fail closed)")
+        yield p, binary.get(p, False), secs[k - 1]
+    if k != len(secs):
+        raise Fail("diff/raw mismatch (fail closed)")
+
+
+def run_gitleaks(items):
+    """items: list of (path, commit, [(line_no, text)]). Returns hits."""
+    if not shutil.which("gitleaks"):
+        raise Fail("gitleaks not found (fail closed). Install: pacman -S gitleaks")
+    with tempfile.TemporaryDirectory() as t:
+        src, empty = os.path.join(t, "src"), os.path.join(t, "ign")
+        os.mkdir(src), os.mkdir(empty)
+        for n, (_, _, ls) in enumerate(items):
+            with open(os.path.join(src, f"{n}.txt"), "w", errors="replace") as f:
+                f.write("\n".join(x for _, x in ls) + "\n")
+        rep = os.path.join(t, "r.json")
+        cmd = ["gitleaks", "dir", "--no-banner", "--redact", "--log-level", "error", "--ignore-gitleaks-allow",
+               "-i", empty, "-c", os.path.join(ROOT, ".gitleaks.toml"), "-f", "json", "-r", rep, "--exit-code", "0", src]
+        r = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        if r.returncode:
+            raise Fail("gitleaks failed (fail closed), exit %d" % r.returncode)
+        out = []
+        for x in json.load(open(rep)) or []:
+            p, c, ls = items[int(os.path.basename(x["File"])[:-4])]
+            k = x["StartLine"] - 1
+            out.append((x["RuleID"], p, c, ls[k][0] if k < len(ls) else 0))
+        return out
+
+
+def collect(mode, opts):
+    hits, items = [], []
+
+    def add(path, c, lines):
+        items.append((path, c, lines))
+        if SRC and SRC.search(path):
+            hits.append(("source-name", path, c, 0))
+        if is_forbidden(path):
+            hits.append(("forbidden-path", path, c, 0))
+        for ln, t in lines:
+            if "gitleaks" ":allow" in t:
+                hits.append(("gitleaks-allow", path, c, ln))
+            if cards(t):
+                hits.append(("card-number", path, c, ln))
+            if SRC and SRC.search(t):
+                hits.append(("source-name", path, c, ln))
+
+    def scan(base, c, staged):
+        for p, bn, s in changes(base, c, staged):
+            if bn:
+                hits.append(("binary-file", p, c, 0))
+                if is_forbidden(p):
+                    hits.append(("forbidden-path", p, c, 0))
+                continue
+            add(p, c, s)
+
+    if mode == "staged":
+        scan(None, "", True)
+        return hits, items, "staged"
+    revs = git("rev-list", *shlex.split(opts)).split()
+    for c in revs:
+        base = c + "^1" if len(git("rev-list", "--parents", "-n1", c).split()) > 1 else EMPTY_TREE
+        scan(base, c, False)
+        msg = git("log", "-1", "--format=%B", c)
+        items.append(("commit-message", c, [(i + 1, l) for i, l in enumerate(msg.split("\n"))]))
+        for i, l in enumerate(msg.split("\n")):
+            if cards(l):
+                hits.append(("card-number", "commit-message", c, i + 1))
+        for e in git("log", "-1", "--format=%ae%n%ce", c).split():
+            if not OK_MAIL.search(e):
+                hits.append(("author-email", "commit-metadata", c, 0))
+    return hits, items, f"{len(revs)} commits"
+
+
+def esc(s):
+    return re.sub(r"[\x00-\x1f\x7f]", lambda m: "\\x%02x" % ord(m.group()), s)
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] not in ("staged", "range") or (sys.argv[1] == "range" and len(sys.argv) < 3):
+        sys.exit("usage: leak-check staged | range <git log-opts>")
+    mode, opts = sys.argv[1], " ".join(sys.argv[2:])
+    try:
+        hits, items, n = collect(mode, opts)
+        hits += run_gitleaks(items)
+        ok = allowed(".leak-allow") + (allowed(".leak-allow-staged") if mode == "staged" else [])
+    except Fail as e:
+        sys.exit(f"leak-check: {e}")
+    hits = sorted({h for h in hits if not is_allowed(h, ok)}, key=lambda h: (h[0], h[1], h[2], h[3]))
+    if not hits:
+        print(f"leak-check: clean ({n})")
+        return
+    print(f"leak-check: {len(hits)} finding(s) in {n}", file=sys.stderr)
+    for rule, k in collections.Counter(h[0] for h in hits).most_common():
+        print(f"  {rule}: {k}", file=sys.stderr)
+    for rule, f, c, ln in hits:
+        print(f"{rule} {esc(f)}:{ln} {c[:10] or 'staged'}", file=sys.stderr)
+    print("Bypass only with git --no-verify, after review.", file=sys.stderr)
+    sys.exit(1)
+
+
+main()

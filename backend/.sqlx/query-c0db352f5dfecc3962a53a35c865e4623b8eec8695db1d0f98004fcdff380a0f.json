@@ -1,0 +1,199 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id, r.account_id, r.kind, r.amount, r.currency, r.description, r.variable,\n                  r.freq, r.interval, r.anchor, r.end_date, r.created_at, r.done_through,\n                  r.category_id, (SELECT c.name FROM category c WHERE c.id = r.category_id) AS \"category?\",\n                  (SELECT e.amount FROM entry e WHERE e.rule_id = r.id\n                   ORDER BY e.occurrence_date DESC LIMIT 1) AS \"latest?\"\n           FROM recurrence_rule r\n           WHERE ($1::uuid[] IS NULL OR NOT r.account_id = ANY($1))\n             AND ($2::uuid IS NULL OR r.account_id = $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "variable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "variable"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "freq",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "freq"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "interval",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "interval"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "anchor",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "anchor"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "end_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "end_date"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "done_through",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "done_through"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "category_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "category_id"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "category?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 15,
+        "name": "latest?",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "c0db352f5dfecc3962a53a35c865e4623b8eec8695db1d0f98004fcdff380a0f"
+}

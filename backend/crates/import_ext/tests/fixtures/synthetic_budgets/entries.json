@@ -1,0 +1,7 @@
+[
+{"id":"20-0T","amount":-50000,"currency":{"code":"CRC","main_rate":1},"date":"2026-01-05","desc":"Rent","account":"1","category":"1","repeat":{"template":true,"frequency":"monthly","interval":1,"start":"2026-01-05"}},
+{"id":"21-0T","amount":100,"currency":{"code":"CRC","main_rate":1},"date":"2026-01-06","account":"1","category":"3","repeat":{"template":true,"frequency":"weekly","interval":2,"start":"2026-01-06"}},
+{"id":"22-0T","amount":-10,"currency":{"code":"CRC","main_rate":1},"date":"2026-01-07","account":"1","category":"1","repeat":{"template":true,"frequency":"daily","interval":1,"start":"2026-01-07"}},
+{"id":"23-0T","amount":-10,"currency":{"code":"CRC","main_rate":1},"date":"2026-01-08","account":"1","repeat":{"template":true,"frequency":"monthly","interval":1,"start":"2026-01-08"},"transaction":{"id":"24-0T","account":"2"}},
+{"id":"25-0T","amount":-10,"currency":{"code":"CRC","main_rate":1},"date":"2026-01-09","account":"1","category":"1","repeat":{"template":true,"frequency":"monthly","interval":1,"start":"2026-01-09","count":6}}
+]

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE delivery SET state = 'sent', attempts = attempts + 1, last_error_code = NULL\n                 WHERE id = $1 AND state = 'pending' AND next_at = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f170a0ec60749bcdbf8c3c361de538a5e11204afbc8b2801e8b1fa39e38a3f9"
+}

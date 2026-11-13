@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET installment_plan_id = $2, installment_no = 1, amount = $3, occurred_at = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Numeric",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8683c8bef0d66fc24a8a6cae82fae8113907037067c451cde5fce58329216e36"
+}

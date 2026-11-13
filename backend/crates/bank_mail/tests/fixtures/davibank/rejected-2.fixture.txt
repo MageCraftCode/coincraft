@@ -1,0 +1,14 @@
+MIME-Version: 1.0
+From: servicioalcliente@scotiabank.com
+To: titular@example.com
+Date: 12 Nov 2023 14:30:00 -0600
+Subject: =?utf-8?B?UmVjaGF6byBkZSBkw6liaXRvIGVuIHRpZW1wbyByZWFs?=
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+PGh0bWw+PGJvZHk+PHA+Tk8gRVhJVE9TTyBDbGllbnRlIE9yZGVuYW50ZTogTGUgY29uZmlybWFt
+b3MgcXVlIHN1IHRyYW5zZmVyZW5jaWEgU0lOUEUgY29uIGVsICMgZGUgcmVmZXJlbmNpYSA5OTk5
+OTk5OTk5OTk5OTk5OTk5OTk5OTkyIGNvbiBmZWNoYSAyMDIzLzExLzEyIDI6MzA6MDAgUE0gTk8g
+RlVFIFBST0NFU0EuIFBhcmEgbWF5b3IgaW5mb3JtYWNpw7NuIGxlIGFncmFkZWNlbW9zIGNvbXVu
+aWNhcnNlIGNvbiBhbGfDum4gZnVuY2lvbmFyaW8gZGUgU2NvdGlhIGVuIEzDrW5lYSBhbCB0ZWzD
+qWZvbm8gODE2NS1TQ09USUEgKDAwMDAwMCkuPC9wPjwvYm9keT48L2h0bWw+

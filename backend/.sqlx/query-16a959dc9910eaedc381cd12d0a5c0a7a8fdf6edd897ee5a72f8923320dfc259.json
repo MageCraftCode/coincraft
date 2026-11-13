@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE import_run SET status = $2, error = $3, updated_at = now(), finished_at = now()\n             WHERE id = $1 AND owner_id = pw_uid() AND status = 'running'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "16a959dc9910eaedc381cd12d0a5c0a7a8fdf6edd897ee5a72f8923320dfc259"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.source_id FROM source_ref s JOIN entry e ON e.id = s.local_id\n         WHERE s.owner_id = pw_uid() AND s.kind = 'entry'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "source_ref",
+            "name": "source_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ee9eab010c4720b7feb5fc3b976eb06022c8334c00df3275626cf6eed457bed4"
+}

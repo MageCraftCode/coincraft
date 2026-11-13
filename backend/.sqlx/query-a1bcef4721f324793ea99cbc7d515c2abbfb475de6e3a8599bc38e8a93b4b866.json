@@ -1,0 +1,133 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.name, a.currency, a.type, a.initial_balance, a.balance_limit, a.archived,\n                  a.sort_order, pw_account_access(a.id) AS \"access!\",\n                  (a.owner_id <> pw_uid()\n                   OR EXISTS (SELECT 1 FROM account_share s WHERE s.account_id = a.id)) AS \"shared!\",\n                  pw_account_balance(a.id) AS \"balance!\"\n           FROM account a WHERE ($1::uuid IS NULL OR a.id = $1)\n           ORDER BY a.sort_order, lower(a.name), a.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "initial_balance",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "initial_balance"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "balance_limit",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "balance_limit"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "archived",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "archived"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "sort_order",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "account",
+            "name": "sort_order"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "access!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "shared!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "balance!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "a1bcef4721f324793ea99cbc7d515c2abbfb475de6e3a8599bc38e8a93b4b866"
+}

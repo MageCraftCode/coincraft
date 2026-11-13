@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry x SET category_id = $2, foreign_category = $3\n             FROM entry me\n             WHERE me.id = $1 AND me.installment_no >= 1 AND x.installment_plan_id = me.installment_plan_id\n               AND x.installment_no > me.installment_no",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dbb349a2340138518f93cc0bea1724f8d031fa128aafa81aeb6e694bd2e0a0fc"
+}

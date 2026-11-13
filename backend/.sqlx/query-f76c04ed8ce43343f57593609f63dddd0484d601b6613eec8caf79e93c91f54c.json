@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT day, buy, sell, source FROM fx_rate WHERE base = $1 AND quote = 'CRC' ORDER BY day DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "buy",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "buy"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sell",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "sell"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "fx_rate",
+            "name": "source"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f76c04ed8ce43343f57593609f63dddd0484d601b6613eec8caf79e93c91f54c"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET transfer_pair_id = NULL WHERE id = $1 OR transfer_pair_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "187cb1dac07d74ca1e6de2c8614aeda42368e3275c336448f40e45654e4b7cbd"
+}

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE login_throttle SET locked_until = CASE WHEN failures >= $2\n             THEN now() + LEAST(interval '15 minutes', interval '30 seconds' * power(2, LEAST(failures - $2, 5)))\n             ELSE locked_until END\n           WHERE key = $1 RETURNING locked_until, updated_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "locked_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "login_throttle",
+            "name": "locked_until"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "login_throttle",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "44049caa13db47d36a921065e3a6f5e933082be610e43ff9720ac495e6fabee8"
+}

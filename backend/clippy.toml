@@ -1,0 +1,5 @@
+# Every API route goes through `OpenApiRouter::routes(routes!(..))` so the spec can't miss one.
+disallowed-methods = [
+    { path = "axum::Router::route", reason = "register routes in openapi::api_routes() with routes!()" },
+    { path = "utoipa_axum::router::OpenApiRouter::route", reason = "use .routes(routes!(..)) so the route is in the spec" },
+]

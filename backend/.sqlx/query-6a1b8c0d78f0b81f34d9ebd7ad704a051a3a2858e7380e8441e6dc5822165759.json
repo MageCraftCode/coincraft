@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET rule_id = NULL, occurrence_date = NULL WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6a1b8c0d78f0b81f34d9ebd7ad704a051a3a2858e7380e8441e6dc5822165759"
+}

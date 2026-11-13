@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE fx_source SET kind = $1, url = $2, date_format = $3, auth = $4, auth_header = $5,\n                items_path = $6, date_field = $7, buy_field = $8, sell_field = $9, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0eca48991e3501c655a06384d662390e00ab29dda4905c15e8c2da84c213c731"
+}

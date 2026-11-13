@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+# Argon2 (m=64 MiB, t=3) takes ~1.8 s per hash unoptimized; dev/test builds optimize just
+# the hashing crates so local logins and e2e stay near release speed.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

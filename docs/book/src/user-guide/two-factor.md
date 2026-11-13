@@ -1,0 +1,8 @@
+# Two-factor and sessions
+
+Settings, Security:
+- **Password**: change it in Settings, Profile (12+ characters, hard to guess).
+- **Two-factor (TOTP)**: setup shows a secret for an authenticator app; confirm with a code to enable. You receive 10 single-use recovery codes: store them offline. Disabling needs your password and a current code or one recovery code (which it uses up). If you lost both the authenticator and the recovery codes, ask the server operator to turn two-factor off for you (`coincraft-cli disable-totp`); you are notified in the app and on your notification channels (such as email), and can then set it up again.
+- **Required by the administrator**: when the administrator turns on the requirement, you are taken to a setup screen the next time you use CoinCraft (scan the code, type the 6-digit code and your password, save the recovery codes) and cannot use anything else until you finish; you can only sign out. Your API tokens and MCP clients stop working until two-factor is on.
+- **Regenerate recovery codes**: Settings, Security shows how many of the 10 codes are unused and lets you generate a new set (**Generate new recovery codes**). It needs your password and a current code from your authenticator app (a recovery code is not accepted here). The old codes, used or not, stop working immediately; the new ones are shown once, with copy and download buttons, and you must tick "I saved them" before closing. The regeneration is recorded in the admin's activity log.
+- **Sessions**: lists where you are signed in (a session ends after 7 days idle or 30 days since sign-in); revoke any of them.

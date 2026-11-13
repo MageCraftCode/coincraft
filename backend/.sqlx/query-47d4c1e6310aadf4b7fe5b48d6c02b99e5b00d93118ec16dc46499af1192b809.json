@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bank_template_override (owner_id, template_id, default_category_id, ignore_to_review)\n             VALUES (pw_uid(), $1, $2, $3)\n             ON CONFLICT (owner_id, template_id) DO UPDATE\n             SET default_category_id = $2, ignore_to_review = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "47d4c1e6310aadf4b7fe5b48d6c02b99e5b00d93118ec16dc46499af1192b809"
+}

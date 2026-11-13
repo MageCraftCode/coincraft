@@ -1,0 +1,38 @@
+<script lang="ts">
+	import './layout.css';
+	import favicon from '#lib/assets/favicon.svg';
+	import { i18n } from '#lib/i18n.svelte.ts';
+	import { announce } from '#lib/announce.svelte.ts';
+	import { me } from '#lib/me.svelte.ts';
+	import { resetNotices } from '#lib/notifications.svelte.ts';
+	import { resetSummary } from '#lib/summary.svelte.ts';
+	import { page } from '$app/state';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+	// Screen readers pick the voice from <html lang>.
+	$effect(() => {
+		document.documentElement.lang = i18n.lang;
+	});
+	let bare = $derived(['/login', '/invite', '/reset'].includes(page.url.pathname));
+	// Signed-out pages are always dark (Shell applies the saved theme once /me answers).
+	$effect(() => {
+		if (bare) {
+			me.loaded = false;
+			me.email = '';
+			me.display_name = '';
+			resetSummary();
+			resetNotices();
+			// Class only: persisting it would overwrite a light user's saved choice (pw.theme).
+			document.documentElement.classList.add('dark');
+		}
+	});
+</script>
+
+<svelte:head>
+	<link rel="icon" href={favicon} />
+</svelte:head>
+
+{@render children()}
+<!-- aria-live without role=status: an always-present status node would clash with every page that has its own -->
+<div aria-live="polite" class="sr-only">{announce.text}</div>

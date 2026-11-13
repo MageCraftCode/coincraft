@@ -1,0 +1,8 @@
+template = "davibank.account.debit"
+kind = "Expense"
+bank = "DAVIbank"
+hint = "account:5554"
+amount = "52009.95"
+currency = "CRC"
+occurred_at = "2024-06-14T07:10:22Z"
+merchant = "Débito en cuenta"

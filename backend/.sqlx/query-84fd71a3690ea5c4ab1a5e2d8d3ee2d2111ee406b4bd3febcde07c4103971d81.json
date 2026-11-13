@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM bank_pattern WHERE domain = $1 AND NOT disabled\n                          AND (shared OR created_by = pw_uid())) AS \"x!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "84fd71a3690ea5c4ab1a5e2d8d3ee2d2111ee406b4bd3febcde07c4103971d81"
+}

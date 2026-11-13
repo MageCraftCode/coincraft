@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notification_channel (owner_id, kind, enabled, config, status)\n         VALUES (pw_uid(), 'push', true, '{}', 'ok')\n         ON CONFLICT (owner_id, kind) DO UPDATE SET enabled = true, status = 'ok',\n             last_error_code = NULL, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7d993162b9a1ae05963589889b487b03e5ad755544f137a4779875c18e8aaf4d"
+}

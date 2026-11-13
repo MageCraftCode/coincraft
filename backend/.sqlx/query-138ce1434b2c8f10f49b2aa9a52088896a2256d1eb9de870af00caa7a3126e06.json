@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO delivery (owner_id, notification_id, channel)\n             SELECT pw_uid(), $1, kind FROM notification_channel\n             WHERE enabled AND status = 'ok' AND ($2::text IS NULL OR kind = $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "138ce1434b2c8f10f49b2aa9a52088896a2256d1eb9de870af00caa7a3126e06"
+}

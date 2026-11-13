@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE secret SET wrapped_dek = $2, dek_nonce = $3, key_version = $4 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c8a6b2d3aa596f15a73a223f6115d2a7ac8c0fc644bb6b63cc4dd1e44f99dfd3"
+}

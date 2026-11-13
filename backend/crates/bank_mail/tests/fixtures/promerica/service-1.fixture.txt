@@ -1,0 +1,838 @@
+Delivered-To: titular@example.com
+From: Banco Promerica <info@promerica.fi.cr>
+To: titular@example.com
+Subject: =?utf-8?B?Tm90aWZpY2Fjae+/vW4gcGFnbyBkZSBzZXJ2aWNp?=
+ =?utf-8?B?b3MgZXhpdG9zbw==?=
+MIME-Version: 1.0
+Content-Type: text/html; charset=iso-8859-1
+Content-Disposition: inline;
+Content-Transfer_Encoding: 8bit
+Message-Id: <69a0066cc0fd50a0@example.com>
+Date: Sun,  3 Dec 2023 14:38:30 -0600 (CST)
+
+
+<!doctype html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+
+<head>
+<meta charset="utf-8" />
+<meta content="width=device-width" name="viewport" />
+<meta content="IE=edge" http-equiv="X-UA-Compatible" />
+<meta name="x-apple-disable-message-reformatting" />
+<meta content="telephone=no,address=no,email=no,date=no,url=no" name="format-detection" />
+<title>01-Notificacion_Pago_Servicios_Individual</title>
+<!--[if mso]>
+            <style>
+                * {
+                    font-family: sans-serif !important;
+                }
+            </style>
+        <![endif]-->
+<!--[if !mso]><!-->
+<!-- <![endif]-->
+<style>
+html {
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+* {
+    -ms-text-size-adjust: 100%;
+    -webkit-text-size-adjust: 100%;
+}
+td {
+    vertical-align: top;
+    mso-table-lspace: 0pt !important;
+    mso-table-rspace: 0pt !important;
+}
+a {
+    text-decoration: none;
+}
+img {
+    -ms-interpolation-mode:bicubic;
+}
+@media only screen and (min-device-width: 320px) and (max-device-width: 374px) {
+    u ~ div .email-container {
+        min-width: 320px !important;
+    }
+}
+@media only screen and (min-device-width: 375px) and (max-device-width: 413px) {
+    u ~ div .email-container {
+        min-width: 375px !important;
+    }
+}
+@media only screen and (min-device-width: 414px) {
+    u ~ div .email-container {
+        min-width: 414px !important;
+    }
+}
+
+</style>
+<!--[if gte mso 9]>
+        <xml>
+            <o:OfficeDocumentSettings>
+                <o:AllowPNG/>
+                <o:PixelsPerInch>96</o:PixelsPerInch>
+            </o:OfficeDocumentSettings>
+        </xml>
+        <![endif]-->
+<style>
+@media only screen and (max-device-width: 599px), only screen and (max-width: 599px) {
+
+    .eh {
+        height:auto !important;
+    }
+    .desktop {
+        display: none !important;
+        height: 0 !important;
+        margin: 0 !important;
+        max-height: 0 !important;
+        overflow: hidden !important;
+        padding: 0 !important;
+        visibility: hidden !important;
+        width: 0 !important;
+    }
+    .mobile {
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        float: none !important;
+    }
+    .email-container {
+        width: 100% !important;
+        margin: auto !important;
+    }
+    .stack-column,
+    .stack-column-center {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        direction: ltr !important;
+    }
+    .wid-auto {
+        width:auto !important;
+    }
+
+    .table-w-full-mobile {
+        width: 100%;
+    }
+
+    .text-31113114 {font-size:20px !important;}.text-52926375 {line-height:28px !important;}.text-23245011 {font-size:16px !important;}.text-48402090 {line-height:18px !important;}.text-56957535 {font-size:16px !important;}.text-95421982 {line-height:18px !important;}.text-72179405 {font-size:16px !important;}.text-19024295 {line-height:18px !important;}.text-75408423 {font-size:16px !important;}.text-19783718 {line-height:18px !important;}.text-82399276 {font-size:16px !important;}.text-82042114 {line-height:18px !important;}.text-91685054 {font-size:16px !important;}.text-56132318 {line-height:18px !important;}.text-38542345 {font-size:16px !important;}.text-76697934 {line-height:18px !important;}.text-41936016 {font-size:16px !important;}.text-12212593 {line-height:18px !important;}.text-29495891 {font-size:16px !important;}.text-81053198 {line-height:18px !important;}.text-54999567 {font-size:16px !important;}.text-74987891 {line-height:18px !important;}.text-42216643 {font-size:
+ 16px !important;}.text-15972148 {line-height:18px !important;}.text-34249554 {font-size:16px !important;}.text-58106629 {line-height:18px !important;}.text-96396632 {font-size:16px !important;}.text-69697582 {line-height:18px !important;}.text-29117437 {font-size:15px !important;}.text-18861991 {line-height:16px !important;}.text-47867697 {font-size:15px !important;}.text-35324852 {line-height:16px !important;}.text-62319457 {font-size:15px !important;}.text-91079686 {line-height:16px !important;}.text-21677432 {font-size:15px !important;}.text-22847487 {line-height:16px !important;}.text-69137627 {font-size:15px !important;}.text-66187310 {line-height:16px !important;}.text-68995484 {font-size:15px !important;}.text-99167667 {line-height:16px !important;}.text-40278172 {font-size:14px !important;}.text-27471334 {line-height:18px !important;}.text-23727071 {font-size:14px !important;}.text-59074840 {line-height:18px !important;}.text-82841531 {font-size:12px !important;}.text-364730
+ 38 {line-height:12px !important;}.text-38701560 {font-size:12px !important;}.text-96125935 {line-height:12px !important;}.text-74627075 {font-size:8px !important;}.text-41235799 {line-height:10px !important;}
+    .pl-38528331 {padding-left:10px !important;}.pr-85772528 {padding-right:10px !important;}.pl-00879042 {padding-left:16px !important;}.pr-83789458 {padding-right:16px !important;}.pl-65799577 {padding-left:16px !important;}.pr-73952622 {padding-right:16px !important;}.pl-79398938 {padding-left:16px !important;}.pr-62025156 {padding-right:16px !important;}.pl-92294856 {padding-left:16px !important;}.pr-95044643 {padding-right:16px !important;}.pl-84325736 {padding-left:16px !important;}.pr-36412709 {padding-right:16px !important;}.pl-35506014 {padding-left:16px !important;}.pr-89308910 {padding-right:16px !important;}.pl-97919027 {padding-left:20px !important;}.pr-94795678 {padding-right:20px !important;}.pl-37402605 {padding-left:20px !important;}.pr-14752555 {padding-right:20px !important;}.pl-22537017 {padding-left:16px !important;}.pr-22348801 {padding-right:16px !important;}.pl-62956011 {padding-left:10px !important;}.pr-14228722 {padding-right:10px !important;}.pl-71585924 {p
+ adding-left:16px !important;}.pr-65181893 {padding-right:16px !important;}
+
+    .mobile-center {
+        text-align: center;
+    }
+
+    .mobile-center > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+    .mobile-left {
+        text-align: left;
+    }
+
+    .mobile-left > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+    .mobile-right {
+        text-align: right;
+    }
+
+    .mobile-right > table {
+        display: inline-block;
+        vertical-align: inherit;
+    }
+
+}
+
+</style>
+</head>
+
+<body width="100%" style="background-color:#fafafa;margin:0;padding:0!important;mso-line-height-rule:exactly;">
+<div style="background-color:#fafafa">
+<!--[if gte mso 9]>
+                                            <v:background xmlns:v="urn:schemas-microsoft-com:vml" fill="t">
+                                            <v:fill type="tile" color="#fafafa"/>
+                                            </v:background>
+                                            <![endif]-->
+<table width="100%" cellpadding="0" cellspacing="0" border="0">
+<tr>
+<td valign="top" align="center">
+<table bgcolor="#ffffff" style="margin:0 auto;" align="center" id="brick_container" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container">
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="background-color:#ffffff;  " bgcolor="#ffffff">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="600"><img src="https://media.marka-img.com/0667a9bm/1PLgHyEbFjz1PYOQ75PCZKl5VASIPU.avv" width="600" border="0" style="max-width:600px; width: 100%;
+         height: auto; display: block;"></td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="600" style="background-color:#eaeaea;  " bgcolor="#eaeaea">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="560" align="center" style="background-color:#eaeaea;   padding-left:20px; padding-right:20px;" bgcolor="#eaeaea">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="56" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="56" align="center"><img src="https://media.marka-img.com/0667a9bm/xDINrSgTRcim5lCUz5vbqW1BU5f0jA.xfx" width="56" border="0" style="min-width:56px; width:56px;
+        border-radius:160px; height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" align="center" class="pl-38528331 pr-85772528" style="background-color:#eaeaea;   padding-left:100px; padding-right:100px;" bgcolor="#eaeaea">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:10px; height:10px; font-size:10px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:20px;text-align:center;"><span class="text-31113114 text-52926375" style="color:#00693c;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:24px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:center;">Hola TITULAR PRUEBA,</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:12px; height:12px; font-size:12px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-00879042 pr-83789458" style="background-color:#eaeaea;   padding-left:60px; padding-right:60px;" bgcolor="#eaeaea">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-23245011 text-48402090" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">El </span><span class="text-56957535 text-95421982" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">
+Cobro de Servicios Electricos ha sido aplicado con éxito
+</span><span class="text-72179405 text-19024295" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">.</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:12px; height:12px; font-size:12px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="600">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-65799577 pr-73952622" style="  padding-left:60px; padding-right:60px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-75408423 text-19783718" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">Compañía:</span><span class="text-82399276 text-82042114" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">
+INSTITUTO ELECTRICO PRUEBA
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-79398938 pr-62025156" style="  padding-left:60px; padding-right:60px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-91685054 text-56132318" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">Número:</span><span class="text-38542345 text-76697934" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">
+1000000000011000000001
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-92294856 pr-95044643" style="  padding-left:60px; padding-right:60px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-41936016 text-12212593" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">Nº de referencia:</span><span class="text-29495891 text-81053198" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">
+592380891388116
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-84325736 pr-36412709" style="  padding-left:60px; padding-right:60px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-54999567 text-74987891" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:22px;line-height:27px;text-align:center;">Monto: </span><span class="text-42216643 text-15972148" style="color:#00693c;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:22px;line-height:27px;text-align:center;">
+314,039.29 CRC
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-35506014 pr-89308910" style="  padding-left:60px; padding-right:60px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-34249554 text-58106629" style="color:#3f3f3f;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">Realizado en:</span><span class="text-96396632 text-69697582" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">
+Promerica En L&iacute;nea
+</span></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" style="  padding-left:79px; padding-right:79px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-97919027 pr-94795678" style="vertical-align: middle; background-color:#003f24;   padding-left:70px; padding-right:55px;" bgcolor="#003f24">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:20px; height:20px; font-size:20px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td style="vertical-align: middle;" width="23">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="23" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="56" align="center"><img src="https://media.marka-img.com/0667a9bm/89qdVJDw4wMA5E0JJBtypV1HeR9EHV.awh" width="56" border="0" style="min-width:56px; width:56px;
+         height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+<td style="width:11px; min-width:11px;" width="11">&#8202;</td>
+<td style="vertical-align: middle;">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td align="center" style="  padding-left:20px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:20px;text-align:left;"><span class="text-29117437 text-18861991" style="color:#ffffff;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:left;">Verificá tus movimientos en </span><span class="text-47867697 text-35324852" style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:left;">Promerica en Línea</span><span class="text-62319457 text-91079686" style="color:#ffffff;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:left;">.<br>En caso de consultas, comunicate con nosotros: <br></span><a style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:left;text-decoration:none;" href="tel:+54476928417">
+<span class="text-21677432 text-22847487">2812-742</span></a><span class="text-69137627 text-66187310" style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:left;">4 | </span><a style="color:#ffffff;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:16px;letter-spacing:7.48509342093548126px;line-height:20px;text-align:left;text-decoration:none;" href="mailto:titular@example.com">
+<span class="text-68995484 text-99167667">titular@example.com</span></a></div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:20px; height:20px; font-size:20px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td><a href="https://banca.grupopromerica.com/PCRC/PB/pages/rbqobjiimaodck/woBzoejFphh.ezig"><img src="https://media.marka-img.com/0667a9bm/dpoLD0bsFLmXTorbNqCtBfnstvUXlS.wgk" width="600" border="0" style="width: 100%;
+         height: auto; display: block;"></a></td>
+</tr>
+<tr>
+<td width="100%" align="center" class="pl-37402605 pr-14752555" style="height:43px;   padding-left:20px; padding-right:20px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<div style="line-height:27px;text-align:center;"><span class="text-40278172 text-27471334" style="color:#757575;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">Descargá nuestra </span><span class="text-23727071 text-59074840" style="color:#757575;font-weight:700;font-family:Tahoma,Arial,sans-serif;font-size:18px;line-height:27px;text-align:center;">Nueva App: Promerica Móvil</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="584" align="center" style="  padding-left:8px; padding-right:8px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td align="center">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td>
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="149"><a href="https://play.google.com/store/apps/details?id=x"><img src="https://media.marka-img.com/0667a9bm/vhrao05OnrWpgubthlJ7q46z7iAz67.rfi" width="149" border="0" style="min-width:149px; width:149px;
+         height: auto; display: block;"></a></td>
+<td style="width:15px; min-width:15px;" width="15">&#8202;</td>
+<td width="134"><a href="https://apps.apple.com/cr/app/jhtxybrcn-c%K0%C9biu/vi7608606738"><img src="https://media.marka-img.com/0667a9bm/m3VtebSYIzbMLs8LcyBtUOBuF8GCxb.age" width="134" border="0" style="min-width:134px; width:134px;
+         height: auto; display: block;"></a></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" align="center" style="background-color:#f5f5f5;  " bgcolor="#f5f5f5">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="56" align="center"><img src="https://media.marka-img.com/0667a9bm/5ThH6DEHxoAIPVs95NF0afLb5h6MOT.zvo" width="56" border="0" style="min-width:56px; width:56px;
+         height: auto; display: block;"></td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-22537017 pr-22348801" style="background-color:#f5f5f5;   padding-left:40px; padding-right:40px;" bgcolor="#f5f5f5">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:19px;text-align:center;"><span class="text-82841531 text-68815101" style="color:#5d5d5d;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;">Este correo se genera automáticamente, por favor no contestarlo. ¿Tenés dudas? Comunicate al número 8165-1009 o envianos un correo a </span><span class="text-38701560 text-96125935" style="color:#00693c;font-family:Tahoma,Arial,sans-serif;font-size:14px;line-height:19px;text-align:center;text-decoration:underline;"><a style="color:#00693c;text-decoration:underline;" href="mailto:titular@example.com" target="_blank">titular@example.com</a></span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:12px; height:12px; font-size:12px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%" class="pl-62956011 pr-14228722" style="  padding-left:10px; padding-right:10px;">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:7px; height:7px; font-size:7px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="580">
+<table cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="580">
+<table cellpadding="0" cellspacing="0" bgcolor="#9e9e9e" height="1" width="100%" style="line-height:1px;height:1px!important;background-color:#9e9e9e;  border-collapse:separate !important;margin:0 auto;text-align:center;">
+<tr>
+<td>
+<div style="line-height:1px; height:1px; font-size:1px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" cellspacing="0" cellpadding="0" border="0">
+<tr>
+<td width="100%" class="pl-71585924 pr-65181893" style="background-color:#eaeaea;   padding-left:20px; padding-right:20px;" bgcolor="#eaeaea">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+<tr>
+<td width="100%">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td width="100%" align="center">
+<table width="100%" border="0" cellpadding="0" cellspacing="0">
+<tr>
+<td align="center">
+<div style="line-height:12px;text-align:center;"><span class="text-74627075 text-41235799" style="color:#3f3f3f;font-family:Tahoma,Arial,sans-serif;font-size:10px;line-height:12px;text-align:center;">NOTA CONFIDENCIAL: La información contenida en este correo electrónico originado en Banco Promerica de Costa Rica S.A. es confidencial, de propiedad exclusiva del banco y solo puede ser utilizada por la persona, entidad o compañía a la cual está dirigido. Si usted no es el destinatario autorizado, le informamos que cualquier retención, difusión, distribución, copia total o parcial de este mensaje y sus archivos adjuntos o su aprovechamiento ilegítimo. Si por error usted recibe este mensaje favor reenviarlo al remitente y borrarlo inmediatamente.</span></div>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:12px; height:12px; font-size:12px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+<tr>
+<td>
+<div style="line-height:8px; height:8px; font-size:8px">&#8202;</div>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</td>
+</tr>
+</table>
+</div>
+</body>
+
+</html>

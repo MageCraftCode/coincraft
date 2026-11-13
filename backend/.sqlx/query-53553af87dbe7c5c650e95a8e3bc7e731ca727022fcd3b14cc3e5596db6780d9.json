@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT et.entry_id AS \"entry_id!\", t.id AS \"id!\", t.name AS \"name!\", t.owner_id = pw_uid() AS \"own!\",\n               -- scalar subqueries, not a LEFT JOIN: sqlx's nullability for joined columns flipped between describes\n               (SELECT mt.id FROM tag mt WHERE t.owner_id <> pw_uid() AND mt.owner_id = pw_uid()\n                  AND lower(mt.name) = lower(t.name) ORDER BY mt.id LIMIT 1) AS \"mt_id?\",\n               (SELECT mt.name FROM tag mt WHERE t.owner_id <> pw_uid() AND mt.owner_id = pw_uid()\n                  AND lower(mt.name) = lower(t.name) ORDER BY mt.id LIMIT 1) AS \"mt_name?\"\n        FROM entry_tag et\n        JOIN tag t ON t.id = et.tag_id\n        WHERE et.entry_id = ANY($1)\n        ORDER BY lower(t.name)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entry_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry_tag",
+            "name": "entry_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "own!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "mt_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "mt_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "53553af87dbe7c5c650e95a8e3bc7e731ca727022fcd3b14cc3e5596db6780d9"
+}

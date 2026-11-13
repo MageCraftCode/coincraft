@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, description, category_id, created_by,\n                            rule_id, occurrence_date, review_state, idempotency_key, inbound_message_id)\n         SELECT account_id, kind, $3, currency, $4, description, category_id, pw_uid(), id, $2, $5, $6, $7\n         FROM recurrence_rule WHERE id = $1\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Numeric",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "8258ab3210455b69ab429dabb5722517d87abe9f76462bfdd96b36af2a25d42f"
+}

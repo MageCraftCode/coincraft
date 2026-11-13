@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry_tag (entry_id, tag_id) SELECT $1, t FROM unnest($2::uuid[]) t",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c86a22932944c9b2287042781fc4f9a681b870cd1b8f07cb4165778fd649349"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM inbound_message WHERE owner_id = pw_uid() AND outcome = 'error'\n             AND reason = 'format_changed' AND template = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6b18ebf3e9962ac898580c038a4dae6186c1dc189613e1e6f67cd49d39b452d"
+}

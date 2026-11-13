@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) FILTER (WHERE s.local_id IS NOT NULL) AS \"imported!\",\n                      count(*) FILTER (WHERE s.local_id IS NULL) AS \"added!\"\n               FROM entry e JOIN account ac ON ac.id = e.account_id AND ac.owner_id = pw_uid()\n               LEFT JOIN source_ref s ON s.local_id = e.id AND s.kind = 'entry'\n                    AND s.owner_id = pw_uid()\n               WHERE e.account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "imported!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "added!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "64f577190598a689acf8e027f26bbf7368b7ed29c261fd81d2c50b8fe5b1d5d0"
+}

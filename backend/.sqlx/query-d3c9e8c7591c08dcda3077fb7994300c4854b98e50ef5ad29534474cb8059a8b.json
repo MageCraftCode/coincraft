@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO account_share (account_id, user_id, permission) VALUES ($1, $2, $3)\n         ON CONFLICT (account_id, user_id) DO UPDATE SET permission = EXCLUDED.permission",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d3c9e8c7591c08dcda3077fb7994300c4854b98e50ef5ad29534474cb8059a8b"
+}
