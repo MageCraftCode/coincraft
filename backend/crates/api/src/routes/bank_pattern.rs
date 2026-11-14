@@ -22,7 +22,10 @@ use bank_mail::{
     MailError,
     anonymize::{Map, anonymize_report},
     parse::{self, Outcome},
-    pattern::{self, Pattern, claimable, classify_with, domain_matches, is_host, template_id},
+    pattern::{
+        self, Pattern, claimable, claimable_own, classify_layers, classify_with, domain_matches,
+        is_host, template_id,
+    },
 };
 use chrono::{Duration, Utc};
 use secrecy::SecretString;
@@ -47,7 +50,7 @@ fn check_domain(d: &str) -> Result<String, AppError> {
         .rsplit('.')
         .next()
         .is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit()));
-    if d.len() <= 40 && !ip && is_host(&d) && claimable(&d).is_ok() {
+    if d.len() <= 40 && !ip && is_host(&d) && claimable_own(&d).is_ok() {
         Ok(d)
     } else {
         Err(AppError::Validation("invalid_domain"))
@@ -399,7 +402,7 @@ pub async fn generate_with<F: Fetch>(
     let texts: Vec<String> = samples.into_iter().map(|s| s.text).collect();
     let pat = llm::generate_pattern(&provider, &texts, &domain).await?;
     // the client's own addresses and marked words are known only here
-    pattern::validate(&pat, &real_map(st, u, &b.words).await?)
+    pattern::validate_own(&pat, &real_map(st, u, &b.words).await?)
         .map_err(|_| AppError::Validation("pattern_invalid"))?;
     Ok(GenerateOut {
         pattern: serde_json::to_value(&pat).map_err(|_| AppError::Internal)?,
@@ -466,7 +469,7 @@ async fn check<F: Fetch>(
     words: &[String],
 ) -> Result<CheckOut, AppError> {
     let map = real_map(st, u, words).await?;
-    pattern::validate(p, &map).map_err(|_| AppError::Validation("pattern_invalid"))?;
+    pattern::validate_own(p, &map).map_err(|_| AppError::Validation("pattern_invalid"))?;
     let (address, pw) = mailbox(st, u).await?;
     let mails = fetch
         .sender_mails(&address, &pw, &p.domain, since(), None)
@@ -476,6 +479,10 @@ async fn check<F: Fetch>(
     let (mut read, mut failed, mut not_matched) = (0, 0, 0);
     let mut items = Vec::new();
     for m in mails.iter().take(MAX_SENDER_MAILS) {
+        // a mail a built-in template reads (or rejects) never reaches a pattern: not counted
+        if !matches!(classify_layers(&m.raw, &[], &[]), Outcome::Unparsed { .. }) {
+            continue;
+        }
         let subject = parse::decode(&m.raw).map(|d| d.subject).unwrap_or_default();
         let mut item = CheckItem {
             msgid: m.msgid.to_string(),
@@ -683,7 +690,8 @@ pub async fn save_with<F: Fetch>(
                 "INSERT INTO bank_pattern (domain, pattern, created_by, shared) VALUES ($1, $2, pw_uid(), $3) RETURNING id",
                 p.domain,
                 json,
-                u.is_admin
+                // a bank-domain pattern stays private: it reads mail only for its creator
+                u.is_admin && claimable(&p.domain).is_ok()
             )
             .fetch_one(&mut *tx)
             .await?
@@ -757,6 +765,17 @@ pub async fn patch(
         return Err(AppError::Forbidden);
     }
     let mut tx = as_user(&st.pool, u.id).await?;
+    if b.shared == Some(true) {
+        let json = sqlx::query_scalar!("SELECT pattern FROM bank_pattern WHERE id = $1", id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        let private = json
+            .and_then(|v| serde_json::from_value::<Pattern>(v).ok())
+            .is_some_and(|p| claimable(&p.domain).is_err());
+        if private {
+            return Err(AppError::Validation("bank_pattern_private"));
+        }
+    }
     let n = sqlx::query!(
         "UPDATE bank_pattern SET shared = coalesce($2, shared), disabled = coalesce($3, disabled), updated_at = now()
          WHERE id = $1",
@@ -942,8 +961,11 @@ mod tests {
     }
 
     fn mail(subject: &str, body: &str) -> Vec<u8> {
+        mail_from(DOMAIN, subject, body)
+    }
+    fn mail_from(domain: &str, subject: &str, body: &str) -> Vec<u8> {
         // the address is assembled at run time so none sits in the source
-        format!("From: Banco <avisos{}{DOMAIN}>\r\nSubject: {subject}\r\nDate: Mon, 10 Nov 2025 12:00:00 +0000\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n", '@').into_bytes()
+        format!("From: Banco <avisos{}{domain}>\r\nSubject: {subject}\r\nDate: Mon, 10 Nov 2025 12:00:00 +0000\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n", '@').into_bytes()
     }
     fn good(n: u64) -> (u64, Vec<u8>) {
         (
@@ -1530,6 +1552,133 @@ mod tests {
         assert_eq!(again.id, shared.id);
     }
 
+    const BANK: &str = "baccredomatic.com";
+
+    fn bank_pattern() -> Value {
+        let mut p = pattern();
+        p["domain"] = BANK.into();
+        p
+    }
+    /// A mail no built-in template reads (unknown subject) from a listed bank domain.
+    fn bank_good(n: u64) -> (u64, Vec<u8>) {
+        (
+            n,
+            mail_from(
+                BANK,
+                "Compra aprobada",
+                &format!("Monto: CRC {n}.50\r\nFecha: 10/11/2026\r\nComercio: Tienda Uno\r\n"),
+            ),
+        )
+    }
+    async fn save_bank(e: &Env, u: &AuthUser, mails: Vec<(u64, Vec<u8>)>) -> PatternOut {
+        save_with(
+            &e.st,
+            u,
+            &Fake::with(mails),
+            PatternIn {
+                pattern: bank_pattern(),
+                replaces: None,
+                words: vec![],
+            },
+        )
+        .await
+        .unwrap()
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn admin_bank_pattern_saved_private(pool: PgPool) {
+        let e = setup(pool).await;
+        let p = save_bank(&e, &e.adm, (1..=3).map(bank_good).collect()).await;
+        assert!(p.mine && !p.shared && p.domain == BANK);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn share_bank_pattern_refused(pool: PgPool) {
+        let e = setup(pool).await;
+        let p = save_bank(&e, &e.adm, (1..=3).map(bank_good).collect()).await;
+        let (s, v) = e
+            .req(
+                &e.cadm,
+                Method::PATCH,
+                &format!("/api/bank-import/patterns/{}", p.id),
+                Some(json!({"shared": true})),
+            )
+            .await;
+        assert_eq!(
+            (s, v["code"].clone()),
+            (StatusCode::BAD_REQUEST, json!("bank_pattern_private"))
+        );
+        // unsharing and disabling stay possible
+        let (s, _) = e
+            .req(
+                &e.cadm,
+                Method::PATCH,
+                &format!("/api/bank-import/patterns/{}", p.id),
+                Some(json!({"shared": false})),
+            )
+            .await;
+        assert_eq!(s, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn non_bank_admin_pattern_still_shared(pool: PgPool) {
+        let e = setup(pool).await;
+        assert!(
+            e.save(&e.adm, (1..=3).map(good).collect())
+                .await
+                .unwrap()
+                .shared
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn bank_pattern_coverage_counts_only_unparsed(pool: PgPool) {
+        let e = setup(pool).await;
+        let purchase = std::fs::read(format!(
+            "{}/../bank_mail/tests/fixtures/bac/purchase-1.fixture.txt",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        let mut mails = vec![(1, purchase)];
+        mails.extend((2..=3).map(bank_good));
+        let out = check(
+            &e.st,
+            &e.a,
+            &Fake::with(mails),
+            &parse_pattern(bank_pattern()).unwrap(),
+            &[],
+        )
+        .await
+        .unwrap();
+        assert_eq!((out.read, out.failed, out.items.len()), (2, 0, 2));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn other_users_bank_pattern_not_applied(pool: PgPool) {
+        let e = setup(pool).await;
+        save_bank(&e, &e.a, (1..=3).map(bank_good).collect()).await;
+        e.run(&e.a, &Fake::with(vec![bank_good(11)])).await;
+        e.run(&e.b, &Fake::with(vec![bank_good(12)])).await;
+        assert_eq!(e.stored(&e.a).await[0].1, "txn");
+        assert_eq!(e.stored(&e.b).await[0].1, "unparsed");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_shared_row_on_a_bank_domain_is_skipped(pool: PgPool) {
+        let e = setup(pool).await;
+        let p = save_bank(&e, &e.a, (1..=3).map(bank_good).collect()).await;
+        // forged past the API: even shared, it never applies to another user
+        sqlx::query!("UPDATE bank_pattern SET shared = true WHERE id = $1", p.id)
+            .execute(&e.su)
+            .await
+            .unwrap();
+        let mut tx = as_user(&e.st.pool, e.b.id).await.unwrap();
+        let act = store::active_patterns(&mut tx, &Map::default())
+            .await
+            .unwrap();
+        assert_eq!(act.all().count(), 0);
+    }
+
     #[sqlx::test(migrations = "../../migrations")]
     async fn sender_list_is_subject_and_date_only(pool: PgPool) {
         let e = setup(pool).await;
@@ -1538,13 +1687,14 @@ mod tests {
         assert_eq!(l.len(), 2);
         assert_eq!(l[1].subject, "Otra cosa");
         assert!(!serde_json::to_string(&l[1].date).unwrap().is_empty());
-        // listed banks and shared providers are not sender domains
-        for d in [
-            "baccredomatic.com",
-            "gmail.com",
-            "co.cr",
-            "no es un dominio",
-        ] {
+        // shared providers and bad names are not sender domains
+        // a listed bank is a sender here: an own pattern may read the mails no template reads
+        assert!(
+            sender_mails_with(&e.st, &e.a, "baccredomatic.com", &f)
+                .await
+                .is_ok()
+        );
+        for d in ["gmail.com", "co.cr", "no es un dominio"] {
             assert_eq!(
                 err(sender_mails_with(&e.st, &e.a, d, &f).await),
                 AppError::Validation("invalid_domain"),

@@ -192,13 +192,9 @@ pub async fn active_patterns(
     let mut out = Active::default();
     for r in rows {
         match serde_json::from_value::<bank_mail::pattern::Pattern>(r.pattern) {
-            Ok(p) if bank_mail::pattern::validate(&p, map).is_ok() => {
-                if r.mine {
-                    out.own.push(p)
-                } else {
-                    out.shared.push(p)
-                }
-            }
+            // a shared row on a bank domain never applies; only its owner's own pattern may claim bank mail
+            Ok(p) if r.mine && bank_mail::pattern::validate_own(&p, map).is_ok() => out.own.push(p),
+            Ok(p) if !r.mine && bank_mail::pattern::validate(&p, map).is_ok() => out.shared.push(p),
             _ => tracing::warn!(pattern = %r.id, "stored bank pattern no longer valid, skipped"),
         }
     }

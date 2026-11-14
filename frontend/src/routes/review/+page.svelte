@@ -104,7 +104,7 @@
 	const hintName = (i: Item) => `${i.hint === 'account' ? t('bank.acc.account') : t('bank.acc.card')} ····${i.digits}`;
 	const amountOf = (i: Item) => (i.amount && i.currency ? formatMoney(i.amount, i.currency, i18n.lang) : '');
 	const day = (d?: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : '');
-	const directionOf = (i: Item) => (i.direction ? `${t(`rq.dir.${i.direction}` as Key)}${i.sinpe ? ` · ${t(`rq.dir.sinpe_${i.sinpe}` as Key)}` : ''}` : '');
+	const directionOf = (i: Item) => (i.direction ? t(`rq.dir.${i.direction}` as Key) : '');
 	// Mails of one group share a currency; the sum is exact, in BigInt units.
 	const totalOf = (g: Item[]) => (g[0].currency ? formatMoney(fromUnits(g.reduce((n, i) => n + units(i.amount ?? '0'), 0n)), g[0].currency, i18n.lang) : '');
 	// Newest first, as the queue is ordered.

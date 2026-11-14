@@ -10978,13 +10978,6 @@
             },
             "description": "Other mails of the same cluster (ambiguous ones)."
           },
-          "sinpe": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "`in` | `out` for a SINPE transfer, when the template tells."
-          },
           "suggestions": {
             "type": "array",
             "items": {

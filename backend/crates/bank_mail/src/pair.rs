@@ -11,12 +11,6 @@ pub struct Msg {
     pub txn: ParsedTxn,
 }
 
-// shortcut: no alert or card-payment mirror is left to pair, api caller unchanged; delete with the api mirror check when that check is removed
-pub fn may_mirror(a: &Msg, b: &Msg) -> bool {
-    let _ = (a, b);
-    false
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountRef {
     Mapped(Uuid),

@@ -961,11 +961,6 @@ async fn pair_pending(
         [id] => crate::notify::entry::announce(st, owner, id, None).await,
         _ => crate::notify::entry::announce_batch(st, owner, &backlog).await,
     }
-    if !dry_run {
-        let mut tx = as_user(&st.pool, owner).await?;
-        flag_ambiguous(&mut tx, &new, &old, &grouped).await?;
-        tx.commit().await?;
-    }
     Ok(())
 }
 
@@ -1070,54 +1065,6 @@ fn movement_msgids(m: &Movement) -> &[u64] {
         Movement::Single { msgids, .. } | Movement::Transfer { msgids, .. } => msgids,
         _ => &[],
     }
-}
-
-/// Mails that `pair` could not link because several partners fit stay as they are, but Review must see them:
-/// a booked alert whose ambiguity appeared later, and a BAC out with two same-day Promerica card payments (or the
-/// reverse). A new alert with several candidates already waits as "ambiguous_mirror".
-async fn flag_ambiguous(
-    tx: &mut PgConnection,
-    new: &[Msg],
-    old: &[Msg],
-    grouped: &HashSet<u64>,
-) -> Result<(), AppError> {
-    let all: Vec<&Msg> = new.iter().chain(old).collect();
-    for m in &all {
-        let partners: Vec<u64> = all
-            .iter()
-            .filter(|o| o.msgid != m.msgid && pair::may_mirror(m, o))
-            .map(|o| o.msgid)
-            .collect();
-        let crowded = partners.len() >= 2
-            || all.iter().filter(|o| partners.contains(&o.msgid)).any(|o| {
-                all.iter()
-                    .filter(|p| p.msgid != o.msgid && pair::may_mirror(o, p))
-                    .count()
-                    >= 2
-            });
-        if partners.is_empty() || !crowded || grouped.contains(&m.msgid) {
-            continue;
-        }
-        let template = &*m.txn.template;
-        let flag = if template.starts_with("davibank.account.") {
-            // a new alert waits as ambiguous_mirror instead
-            old.iter()
-                .any(|o| o.msgid == m.msgid)
-                .then_some("alerta_ambigua_tardia")
-        } else if matches!(
-            template,
-            "bac.sinpe.out" | "bac.transfer.out" | "promerica.card_payment"
-        ) {
-            Some("pago_tarjeta_doble")
-        } else {
-            None
-        };
-        if let Some(flag) = flag {
-            let related: Vec<u64> = std::iter::once(m.msgid).chain(partners).collect();
-            store::set_flag(tx, m.msgid, flag, &related).await?;
-        }
-    }
-    Ok(())
 }
 
 /// Returns (entries created, mails left waiting, the new entry and its date, for the caller to announce).
@@ -2076,25 +2023,53 @@ mod tests {
         assert_eq!(state(&e).await, ("active".to_string(), 1));
     }
 
-    async fn davibank_in_then_out(e: &Env) -> (Fake, Uuid, Uuid) {
-        let a = account(e, "DAVI out", "USD").await;
-        let b = account(e, "DAVI in", "USD").await;
-        map(e, "DAVIbank", "account", "8877", "USD", a).await;
-        map(e, "DAVIbank", "account", "5555", "USD", b).await;
+    /// A BAC purchase booked as one expense (mail 11) on `a`; `upgrade` then turns it into a transfer a -> b as `pair`
+    /// would when a user's internal-transfer pattern read a second mail (22) of the same movement.
+    async fn purchase_then_transfer(e: &Env) -> (Fake, Uuid, Uuid) {
+        let a = account(e, "BAC out", "CRC").await;
+        let b = account(e, "BAC in", "CRC").await;
+        map(e, "BAC", "card", "1111", "CRC", a).await;
         let f = Fake::new();
-        f.add("davibank", "sinpe_in-2", 21);
+        f.add("bac", "purchase-1", 11);
         assert_eq!(run(e, &f).await.entries_created, 1);
-        assert_eq!(owned(e, "income").await, 1);
-        f.add("davibank", "sinpe_out-2", 22);
         (f, a, b)
+    }
+
+    async fn upgrade(e: &Env, a: Uuid, b: Uuid) {
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        sqlx::query!(
+            "INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, outcome)
+             VALUES ($1, $2, 22, now(), 'ignored')",
+            e.owner,
+            e.source
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let up = Movement::Upgrade {
+            entry_msgids: vec![11],
+            into: Box::new(Movement::Transfer {
+                msgids: vec![22],
+                from: a,
+                to: b,
+                amount: "32339.51".parse().unwrap(),
+                currency: "CRC".into(),
+                occurred_at: Utc::now(),
+                merchant: "Traslado".into(),
+            }),
+        };
+        apply(&e.st, e.owner, Utc::now(), false, &up, &|_| false)
+            .await
+            .unwrap();
     }
 
     #[sqlx::test(migrations = "../../migrations")]
     async fn late_mirror_pairs(pool: PgPool) {
         let e = setup(pool, "active").await;
-        let (f, a, b) = davibank_in_then_out(&e).await;
-        run(&e, &f).await;
-        // one movement: the income became a transfer a -> b, nothing else
+        let (f, a, b) = purchase_then_transfer(&e).await;
+        upgrade(&e, a, b).await;
+        // one movement: the expense became a transfer a -> b, nothing else
         assert_eq!(
             (owned(&e, "entry").await, owned(&e, "transfer").await),
             (2, 2)
@@ -2110,7 +2085,7 @@ mod tests {
                 legs[1].account_id,
                 legs[1].amount.to_string()
             ),
-            (a, b, "287.3900".to_string())
+            (a, b, "32339.5100".to_string())
         );
         let booked = sqlx::query_scalar!(
             r#"SELECT count(*) AS "n!" FROM inbound_message WHERE entry_id IS NOT NULL AND booked_at IS NOT NULL"#
@@ -2127,17 +2102,17 @@ mod tests {
     #[sqlx::test(migrations = "../../migrations")]
     async fn edited_entry_is_not_replaced(pool: PgPool) {
         let e = setup(pool, "active").await;
-        let (f, _, _) = davibank_in_then_out(&e).await;
+        let (f, a, b) = purchase_then_transfer(&e).await;
         let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
         sqlx::query!("UPDATE entry SET description = 'mi cambio'")
             .execute(&mut *tx)
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        run(&e, &f).await;
+        upgrade(&e, a, b).await;
         assert_eq!(
-            (owned(&e, "entry").await, owned(&e, "income").await),
-            (1, 1)
+            (owned(&e, "entry").await, owned(&e, "transfer").await),
+            (1, 0)
         );
         let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
         let flagged = sqlx::query_scalar!(
@@ -2156,7 +2131,7 @@ mod tests {
     #[sqlx::test(migrations = "../../migrations")]
     async fn installment_entry_is_never_replaced_by_a_late_mirror(pool: PgPool) {
         let e = setup(pool, "active").await;
-        let (f, ..) = davibank_in_then_out(&e).await;
+        let (_, a, b) = purchase_then_transfer(&e).await;
         // the bank-booked entry (still unreviewed, signature intact) becomes cuota 1 of a plan
         let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
         let plan = sqlx::query_scalar!(
@@ -2174,11 +2149,11 @@ mod tests {
         .await
         .unwrap();
         tx.commit().await.unwrap();
-        run(&e, &f).await;
-        // the mirror mail did not delete it: same single income, flagged for Review
+        upgrade(&e, a, b).await;
+        // the second mail did not delete it: same single entry, flagged for Review
         assert_eq!(
-            (owned(&e, "entry").await, owned(&e, "income").await),
-            (1, 1)
+            (owned(&e, "entry").await, owned(&e, "transfer").await),
+            (1, 0)
         );
         let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
         let left = sqlx::query_scalar!(
@@ -2957,31 +2932,21 @@ mod tests {
     #[sqlx::test(migrations = "../../migrations")]
     async fn a_late_mirror_never_replaces_a_fulfilled_occurrence(pool: PgPool) {
         let e = setup(pool, "active").await;
-        let a = account(&e, "DAVI out", "USD").await;
-        let b = account(&e, "DAVI in", "USD").await;
-        map(&e, "DAVIbank", "account", "8877", "USD", a).await;
-        map(&e, "DAVIbank", "account", "5555", "USD", b).await;
-        let rule = recurring_rule(
-            &e,
-            b,
-            "income",
-            "287.39",
-            "2023-10-17",
-            false,
-            "Pago de tarjeta por DTR",
-        )
-        .await;
+        let a = account(&e, "BAC out", "CRC").await;
+        let b = account(&e, "BAC in", "CRC").await;
+        map(&e, "BAC", "card", "1111", "CRC", a).await;
+        let rule =
+            recurring_rule(&e, a, "expense", "32339.51", "2023-11-09", false, RULE_TEXT).await;
         let f = Fake::new();
-        f.add("davibank", "sinpe_in-2", 21);
+        f.add("bac", "purchase-1", 11);
         run(&e, &f).await;
         assert_eq!(booked(&e).await[0].rule, Some(rule));
-        f.add("davibank", "sinpe_out-2", 22);
-        run(&e, &f).await;
+        upgrade(&e, a, b).await;
         let rows = booked(&e).await;
         assert_eq!((rows.len(), rows[0].rule), (1, Some(rule)));
         assert_eq!(
             flags(&e).await,
-            [(21, None), (22, Some("posible_duplicado".into()))]
+            [(11, None), (22, Some("posible_duplicado".into()))]
         );
     }
 
