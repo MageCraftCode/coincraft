@@ -42,7 +42,7 @@ pub fn templates() -> Vec<Template> {
         "^Notificación de Transferencia$",
         ignore!(
             "bac.transfer.copy",
-            "recipient copy of a transfer the user sent; the outgoing notice carries the movement"
+            "recipient copy of a transfer the user sent; the sender's notice is the one to review"
         ),
     );
     add(

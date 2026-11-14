@@ -40,6 +40,11 @@ pub fn templates() -> Vec<Template> {
         ),
     );
     add(
+        "promerica.rejected",
+        "^(?:Notificación Pago Tarjeta|Pago de tarjeta de crédito exitoso)",
+        card_payment_rejected,
+    );
+    add(
         "promerica.purchase",
         "^Tu (?:transacción|anulación|reversión) fue procesada",
         purchase,
@@ -96,6 +101,18 @@ pub fn templates() -> Vec<Template> {
         ),
     );
     v
+}
+
+/// Same subject as a successful card payment: only a failure sentence is ignored; anything else stays unparsed.
+fn card_payment_rejected(m: &Mail) -> Outcome {
+    let t = ws(&m.text);
+    if t.contains("no se realizó") || t.contains("Ha ocurrido un error") {
+        return Outcome::Ignored {
+            template: "promerica.rejected".into(),
+            reason: "failed card payment; no money moved".into(),
+        };
+    }
+    super::unparsed(m)
 }
 
 fn currency(s: &str) -> Option<&'static str> {

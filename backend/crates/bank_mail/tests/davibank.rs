@@ -77,6 +77,20 @@ fn rejected_and_failed_with_amount_are_ignored() {
             .text
             .contains("1,000.00 USD")
     );
+    // a success subject whose body says it was not processed
+    let r = resend("sinpe_out-1", "davibank.cr", |t| {
+        t.replace(
+            "le comunica que usted realizó una transacción SINPE",
+            "le informa que su transacción SINPE",
+        )
+        .replace("por concepto de", "no fue procesada, por concepto de")
+    });
+    assert!(is_ignored(classify(&r), "davibank.rejected"));
+    // the same subject with a success body is no longer read by a built-in
+    assert!(matches!(
+        classify(&raw("sinpe_out-1")),
+        Outcome::Unparsed { .. }
+    ));
 }
 
 #[test]

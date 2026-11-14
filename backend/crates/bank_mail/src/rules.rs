@@ -239,7 +239,7 @@ mod tests {
     }
 
     /// Every id a parser can put on an outcome (string literals `"bank.x.y"` in the parse sources) and every
-    /// registered template resolves to a catalogue row; the sinpe/account templates are parents of their rows.
+    /// registered template resolves to a catalogue row.
     #[test]
     fn every_template_the_parsers_emit_has_a_row() {
         let sources = [

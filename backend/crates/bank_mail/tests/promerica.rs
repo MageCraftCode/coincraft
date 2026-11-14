@@ -124,6 +124,21 @@ fn rejected_shapes_ignored() {
             "{s}"
         );
     }
+    // a card-payment subject whose body says it failed
+    let r = rebuild(
+        "card_payment-3",
+        |s| s.to_owned(),
+        |b| b.replace("se realizó con éxito", "no se realizó"),
+    );
+    assert!(matches!(
+        classify(&r),
+        Outcome::Ignored { template, .. } if template == "promerica.rejected"
+    ));
+    // the same subject with a success body is no longer read by a built-in
+    assert!(matches!(
+        classify(&raw("card_payment-3")),
+        Outcome::Unparsed { .. }
+    ));
 }
 
 #[test]

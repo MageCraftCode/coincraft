@@ -33,12 +33,19 @@ pub fn templates() -> Vec<Template> {
         "^(?:Rechazo de débito en tiempo real|Transferencia fallida|Devolución de débito directo)",
         rejected,
     );
+    // same subject as a successful SINPE notice: only a failure sentence in the bank's own words is ignored,
+    // so an own pattern on that subject never books a movement that did not happen
+    add(
+        "davibank.rejected",
+        "^Envío exitoso de (?:débito en tiempo real|pago inmediato)",
+        sinpe_rejected,
+    );
     add(
         "davibank.mirror",
         "^(?:Recepción de débito en tiempo real|Notificación de transferencia SINPE) *$",
         ignore!(
             "davibank.mirror",
-            "debit or transfer notice with no account or time; the account alert and the SINPE notice carry the movement"
+            "debit or transfer notice with no account or time; copy of a transfer; the sender's notice is the one to review"
         ),
     );
     add(
@@ -84,6 +91,26 @@ fn rejected(_: &Mail) -> Outcome {
         template: "davibank.rejected".into(),
         reason: "failed, rejected or returned operation; no money moved".into(),
     }
+}
+
+fn sinpe_rejected(m: &Mail) -> Outcome {
+    let t = ws(&m.text);
+    // only before "por concepto de": the payer's free-text concept can't trigger it
+    let head = t
+        .split_once("por concepto de")
+        .map_or(t.as_str(), |(h, _)| h);
+    if [
+        "no fue procesada",
+        "fue denegada",
+        "fue rechazada",
+        "NO FUE PROCES",
+    ]
+    .iter()
+    .any(|w| head.contains(w))
+    {
+        return rejected(m);
+    }
+    super::unparsed(m)
 }
 
 fn currency(s: &str) -> Option<&'static str> {
