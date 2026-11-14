@@ -1,0 +1,44 @@
+# CoinCraft
+
+Self-hosted personal finance app: expenses, incomes, transfers, budgets, planning,
+graphs, CSV/XLSX export, import from a previous finance app, per-item family sharing, and per-user
+bank-email import. Rust (axum + sqlx) backend, SvelteKit SPA frontend, Postgres 17.
+
+Guidance for coding agents and contributors (`AGENTS.md` links here). Each subdirectory's CLAUDE.md adds
+rules for that layer. Lessons learned: `LESSONS.md`. Decisions: `docs/adr/`. User and admin docs:
+`docs/book/`.
+
+## Commands
+- `just setup` — one-time: generate `.env` (dev DB password), install frontend deps.
+- `just check` — **the gate**: fmt, clippy -D warnings, svelte-check, cargo test,
+  cargo deny + cargo audit + pnpm audit, Playwright e2e (390 px + 1440 px). Green before every merge.
+- `just leak-check [staged|range <log-opts>]` — gitleaks + PII/forbidden-path scan; runs from the
+  tracked `.githooks/` (pre-commit staged, pre-push commits being pushed; bypass only `--no-verify`).
+  Allowlist: `.leak-allow`. Self-test: `just leak-check-selftest`.
+- `just dev-api` (axum on :8088) + `just dev-ui` (vite on :5173, proxies `/api`).
+- Dev DB: `compose.dev.yml`, Postgres 17 on `127.0.0.1:5433`.
+
+## Working style
+- Smallest change that fully solves the task; no speculative abstraction; comments only for the why;
+  a test for any non-trivial logic.
+- Add a crate, dependency or directory only when the task needs it.
+- Security-critical areas (`backend/crates/vault`, `backend/crates/auth`, RLS, migrations) get a
+  dedicated review.
+
+## Global rules
+- **Money**: `rust_decimal::Decimal` in Rust, `NUMERIC(19,4)` in SQL, string in JSON.
+  Never `f64`/`number` for amounts. The sign (expense negative) is applied in ONE place.
+- **Dates**: store `TIMESTAMPTZ` (UTC). Display/export `dd/MM/yy HH:mm` (24 h) in the
+  user's timezone (default `America/Costa_Rica`); group reports by local date, never UTC date.
+  Backend formats dates; frontend never guesses the browser timezone.
+- **Owner/share scoping**: every row has an owner user; access = owner or an
+  `account_share`/`budget_share` grant, enforced in queries AND Postgres RLS.
+  Cross-user access is a security bug.
+- **Idempotent writes**: anything that can be retried (imports, bank mail, API clients)
+  carries an idempotency key; running it twice must not duplicate data.
+- **Secrets**: never in the repo, never in logs, never returned by the API.
+  Third-party credentials are per user, entered on that user's Configuration page and
+  stored encrypted (see `backend/CLAUDE.md`). Never ask a user to paste a password into chat.
+- **Personal data**: real exports and raw mail captures never enter the repo; anything committed as
+  a fixture is anonymized first, with fictitious merchants, places and people.
+- **No third-party assets**: replicate flows, never another app's artwork, icons or branding.

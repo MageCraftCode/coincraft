@@ -65,10 +65,10 @@ hit card-number evil.txt
 # allowlist: bare globs are rejected is covered by the file format; clean text passes
 newrepo; printf 'plain\n' > p.txt; git add .; git commit -qm t; nohit clean
 
-# staged-only allowlist: a plan doc naming the source app passes staged, fails on push range
-newrepo; mkdir -p docs; printf 'from %s\n' "$src" > docs/PLAN.md; git add -f docs/PLAN.md
-"$chk" staged >/dev/null 2>&1 || fail "docs/PLAN.md blocked in staged mode"
-git commit -qm plan; hit source-name docs/PLAN.md
+# staged-only allowlist: an agent-rules file naming the source app passes staged, fails on push range
+newrepo; printf 'from %s\n' "$src" > CLAUDE.md; git add -f CLAUDE.md
+"$chk" staged >/dev/null 2>&1 || fail "CLAUDE.md blocked in staged mode"
+git commit -qm plan; hit source-name CLAUDE.md
 
 newrepo; echo "x $mail" > s.txt; git add s.txt
 "$chk" staged >/dev/null 2>&1 && fail "staged leak passed"
