@@ -2774,6 +2774,13 @@ export interface components {
             when: string;
         };
         EntryPatch: {
+            /**
+             * Format: uuid
+             * @description Moves the entry to another account of the same owner and currency. Not for transfers, installment
+             *     entries, split parents/parts and (400 `not_movable`), occurrences the rule still owes (400 `rule_occurrence`); a past occurrence's rule link is dropped (the rule lives in
+             *     the old account).
+             */
+            account_id?: string | null;
             amount?: string | null;
             /**
              * @description "Aplicar siempre": also teach the bank-import rule merchant -> this entry's category and tags. Only an entry
