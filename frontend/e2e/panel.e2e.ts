@@ -4,7 +4,7 @@ import { ADMIN, makeUser, PW, crToday, crAt } from './helpers';
 const money = (amount: string, currency: string) =>
 	new Intl.NumberFormat('en-US', { style: 'currency', currencyDisplay: 'narrowSymbol', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount as unknown as number);
 
-async function post(page: Page, path: string, data: object, method: 'post' | 'put' = 'post') {
+async function post(page: Page, path: string, data: object, method: 'post' | 'put' | 'patch' = 'post') {
 	const response = await page.request[method](path, { data, headers: { origin: new URL(page.url() === 'about:blank' ? 'http://localhost:8088' : page.url()).origin } });
 	expect(response.ok(), await response.text()).toBe(true);
 	return response.json();
@@ -74,6 +74,11 @@ test('exclude_account_updates_totals', async ({ page }, info) => {
 	await page.reload();
 	await expect(expensesTotal(page)).toContainText(money('1000', 'CRC'));
 	await expect(toggleBtn(page)).toContainText('Custom');
+	// the set lives on the server: a browser with no local storage still has it
+	await page.evaluate(() => localStorage.clear());
+	await page.reload();
+	await expect(toggleBtn(page)).toContainText('Custom');
+	await expect(expensesTotal(page)).toContainText(money('1000', 'CRC'));
 });
 
 test('prev_next_month', async ({ page }, info) => {
@@ -221,7 +226,7 @@ test('failed_summary_never_shows_old_totals', async ({ page }, info) => {
 
 test('stale_excluded_ids_are_pruned', async ({ page }, info) => {
 	await seed(page, info, 'prune');
-	await page.addInitScript(() => localStorage.setItem('pw.period', JSON.stringify({ month: null, from: null, to: null, excluded: ['123e4567-e89b-42d3-a456-426614174000'] })));
+	await post(page, '/api/me', { hidden_accounts: ['123e4567-e89b-42d3-a456-426614174000'] }, 'patch');
 	await page.goto('/expenses');
 	await expect(toggleBtn(page)).toContainText('All accounts');
 });

@@ -3,7 +3,7 @@
 	import { Info } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, t } from '#lib/i18n.svelte.ts';
-	import { period } from '#lib/period.svelte.ts';
+	import { excludeQuery, period } from '#lib/period.svelte.ts';
 	import Shell from '#lib/ui/Shell.svelte';
 	import LocationRow from './LocationRow.svelte';
 	import LocationMap from './Map.svelte';
@@ -12,7 +12,7 @@
 	let latest = 0;
 	const shown = $derived(entries.filter((entry) => visibleIds.includes(entry.id)));
 	const catById = $derived(new Map(categories.map((category) => [category.id, category])));
-	const excluded = $derived(period.excluded.join(','));
+	const excluded = $derived(`${period.synced}${period.excluded.join(',')}`);
 	function select(id: string) {
 		selectedId = id;
 		selectionVersion += 1;
@@ -21,7 +21,7 @@
 		const mine = ++latest;
 		loading = true;
 		try {
-			const data = await ok(client.GET('/locations', { params: { query: period.excluded.length ? { exclude: period.excluded.join(',') } : {} } }));
+			const data = await ok(client.GET('/locations', { params: { query: excludeQuery() } }));
 			if (mine !== latest) return;
 			entries = data;
 			error = '';

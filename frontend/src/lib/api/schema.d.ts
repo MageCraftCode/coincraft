@@ -2220,6 +2220,8 @@ export interface components {
             balance_main?: string | null;
             below_limit: boolean;
             currency: string;
+            /** @description Switched off by the viewer: left out of totals and graphs unless `exclude` says otherwise. */
+            hidden: boolean;
             /** Format: uuid */
             id: string;
             initial_balance: string;
@@ -3185,6 +3187,8 @@ export interface components {
             /** @description Shown to people you share accounts with; empty = the part of the email before `@`. */
             display_name: string;
             email: string;
+            /** @description Accounts switched off: left out of totals, graphs and planning unless a request passes `exclude`. */
+            hidden_accounts: string[];
             /** Format: uuid */
             id: string;
             is_admin: boolean;
@@ -3211,6 +3215,8 @@ export interface components {
         };
         MePatch: {
             display_name?: string | null;
+            /** @description Replaces the whole set. */
+            hidden_accounts?: string[] | null;
             language?: string | null;
             main_currency?: string | null;
             /** Format: int32 */
