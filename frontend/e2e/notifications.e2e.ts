@@ -36,7 +36,7 @@ test('email_save_and_probe_blocked', async ({ page }) => {
 	await mail.getByLabel('Servidor').fill('127.0.0.1');
 	await mail.getByLabel('Puerto').fill('587');
 	await mail.getByLabel('Usuario', { exact: true }).fill('mailuser');
-	await mail.getByLabel('Remitente').fill('p-wallet@example.test');
+	await mail.getByLabel('Remitente').fill('coincraft@example.test');
 	await mail.getByLabel('Destinatario').fill('user@example.test');
 	await mail.getByLabel('Contraseña').fill('app-password');
 	await mail.getByRole('button', { name: 'Guardar', exact: true }).click();
@@ -55,7 +55,7 @@ test('guardar_cambios_saves_typed_secret', async ({ page }) => {
 	await mail.getByLabel('Servidor').fill('127.0.0.1');
 	await mail.getByLabel('Puerto').fill('587');
 	await mail.getByLabel('Usuario', { exact: true }).fill('mailuser');
-	await mail.getByLabel('Remitente').fill('p-wallet@example.test');
+	await mail.getByLabel('Remitente').fill('coincraft@example.test');
 	await mail.getByLabel('Destinatario').fill('user@example.test');
 	await mail.getByLabel('Contraseña').fill('app-password');
 	await mail.getByRole('button', { name: 'Guardar cambios' }).click();
@@ -89,7 +89,7 @@ test('guardar_cambios_double_click_saves_once_and_never_leaks_secret', async ({ 
 	await mail.getByLabel('Servidor').fill('127.0.0.1');
 	await mail.getByLabel('Puerto').fill('587');
 	await mail.getByLabel('Usuario', { exact: true }).fill('mailuser');
-	await mail.getByLabel('Remitente').fill('p-wallet@example.test');
+	await mail.getByLabel('Remitente').fill('coincraft@example.test');
 	await mail.getByLabel('Destinatario').fill('user@example.test');
 	await mail.getByLabel('Contraseña').fill(SECRET);
 	await mail.getByRole('button', { name: 'Guardar cambios' }).dblclick();
