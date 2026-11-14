@@ -93,11 +93,11 @@
 		return done;
 	}
 	const groups = $derived(Object.values(Object.groupBy(queues.unmapped.filter((i) => !fxItems.includes(i)), (i) => `${i.bank}|${i.hint}|${i.digits}|${i.currency}`)) as Item[][]);
-	const IGNORED = new Set(['advisory', 'otp', 'receipt', 'security', 'statement', 'wallet', 'rejected', 'sinpe_rejected', 'mirror', 'servicing', 'service', 'upsell', 'card_payment']);
+	const IGNORED = new Set(['advisory', 'otp', 'receipt', 'security', 'statement', 'wallet', 'rejected', 'sinpe_rejected', 'mirror', 'servicing', 'service', 'upsell']);
 	// The API returns the template id ("bac.sinpe.rejected"); the words live here so they are translated.
 	const ign = (item: Item) => {
 		const k = (item.template ?? '').split('.').slice(1).join('_');
-		return IGNORED.has(k) ? k : 'other';
+		return IGNORED.has(k) ? k : 'retired';
 	};
 	const ignTitle = (item: Item) => `${item.bank ?? ''} · ${t(`rq.ign.${ign(item)}.t` as Key)}`.replace(/^ · /, '');
 	const ignReason = (item: Item) => t('rq.reason', { reason: t(`rq.ign.${ign(item)}.r` as Key) });

@@ -16,6 +16,10 @@ Onboarding (Settings, Bank import) is a six-step wizard:
 5. **Preview**: a dry run over the last 4 weeks that shows what would be booked. It writes nothing.
 6. **Activate**. The server then checks the mailbox every 5 minutes; you can pause and resume at any time. Items it cannot book unambiguously appear in [Review](review.md). Rules can send recurring merchants to a category automatically.
 
+SINPE, transfer, account-movement and card-payment emails are no longer read automatically. They appear in Review under **Not understood** (*Sin entender* in Spanish), where you can create the movement by hand.
+
+To read another kind of email automatically, build your own pattern from the bank's domain. For example, choose two or three salary-deposit emails from that domain, start **Add support for this bank** in the AI assistant, and review the proposed pattern. A salary email can identify **Empresa Ficticia S.A.** as the employer and **JOHN DOE** as the account holder. Save the pattern after checking its fields. A pattern on a bank domain is private: only you use it, and it reads only your emails. It does not enable any built-in template.
+
 ## Linking planned charges
 
 A merchant rule (Settings, Bank import, *My rules*; *New rule* creates one from the merchant text exactly as the
