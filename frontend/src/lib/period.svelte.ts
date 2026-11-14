@@ -114,7 +114,9 @@ export function setRange(from: string, to: string): void {
 export function loadExcluded(ids: string[]): void {
 	if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
 	synced = true;
-	if (earlyListed) pruneExcluded(earlyListed);
+	const l = earlyListed;
+	earlyListed = null; // once: a later /me refresh must not prune with a stale account list
+	if (l) pruneExcluded(l);
 }
 
 /** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
