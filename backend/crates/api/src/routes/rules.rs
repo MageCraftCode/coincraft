@@ -197,7 +197,9 @@ pub(crate) async fn insert_rule(
 
 async fn fetch(tx: &mut sqlx::PgConnection, id: Option<Uuid>) -> Result<Vec<RuleOut>, AppError> {
     let rows = sqlx::query!(
-        r#"SELECT r.id, r.account_id, r.kind, r.to_account_id, r.amount, r.currency, r.category_id, r.tag_ids, r.description,
+        r#"SELECT r.id, r.account_id, r.kind,
+                  CASE WHEN pw_account_access(r.to_account_id) IS NOT NULL THEN r.to_account_id END AS "to_account_id?",
+                  r.amount, r.currency, r.category_id, r.tag_ids, r.description,
                   r.variable, r.freq, r.interval, r.anchor, r.end_date, r.match_days, r.amount_tolerance,
                   b.id AS "bank_rule_id?", b.merchant_norm AS "bank_merchant?"
            FROM recurrence_rule r LEFT JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid()

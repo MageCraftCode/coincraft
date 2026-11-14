@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Busy from '#lib/ui/Busy.svelte';
 	import Loader from '#lib/ui/Loader.svelte';
-	import { Ban, Check, CircleAlert, CircleCheck, CreditCard, Eye, Link, Mail, Pencil, Plus, Sparkles, TriangleAlert, Wallet, WandSparkles, X } from '@lucide/svelte';
+	import { ArrowLeftRight, Ban, Check, CircleAlert, CircleCheck, CreditCard, Eye, Link, Mail, Pencil, Plus, Sparkles, TriangleAlert, Wallet, WandSparkles, X } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, t, type Key } from '#lib/i18n.svelte.ts';
 	import { formatMoney, fromUnits, parseKeypad, rate, units, unsigned } from '#lib/money.ts';
@@ -128,7 +128,14 @@
 	const total = $derived(summary.data?.to_review ?? 0);
 	const dateOrTime = (entry: Schemas['EntryOut']) => entry.time_known ? entry.when : entry.when.split(' ')[0];
 	const money = (entry: Schemas['EntryOut']) => formatMoney(unsigned(entry.amount), entry.currency, i18n.lang);
-	const kindLabel = (entry: Schemas['EntryOut']) => t(entry.kind === 'expense' ? 'review.kind_expense' : 'review.kind_income');
+	const kindLabel = (entry: Schemas['EntryOut']) => entry.kind === 'transfer' ? t('lists.transfer') : t(entry.kind === 'expense' ? 'review.kind_expense' : 'review.kind_income');
+	// A recurring transfer's occurrence waits here too (same count as in Planificación): shown as "From › To", accepted through its own endpoint.
+	function transferRoute(entry: Schemas['EntryOut']) {
+		const pair = entries.find((x) => x.id === entry.transfer_pair_id);
+		const [from, to] = entry.amount.startsWith('-') ? [entry, pair] : [pair, entry];
+		const name = (e?: Schemas['EntryOut']) => accounts.find((a) => a.id === e?.account_id)?.name ?? '?';
+		return `${name(from)} › ${name(to)}`;
+	}
 	const writable = (entry: Schemas['EntryOut']) => accounts.some((a) => a.id === entry.account_id && a.access !== 'view');
 	const categoriesFor = (entry: Schemas['EntryOut']) => categories.filter((category) => category.kind === entry.kind && !category.archived && !category.system);
 	const categoryFor = (entry: Schemas['EntryOut']) => categories.find((category) => category.id === (categoryIds[entry.id] || entry.category?.id));
@@ -208,7 +215,8 @@
 		actionError = '';
 		const categoryId = categoryIds[entry.id] ?? '';
 		try {
-			await ok(client.PATCH('/entries/{id}', {
+			if (entry.kind === 'transfer') await ok(client.PATCH('/transfers/{id}', { params: { path: { id: entry.id } }, body: {} }));
+			else await ok(client.PATCH('/entries/{id}', {
 				params: { path: { id: entry.id } },
 				body: { review_state: 'none', ...(categoryId !== (entry.category?.id ?? '') ? { category_id: categoryId || null } : {}), ...(teaches(entry) && always[entry.id] !== false ? { apply_always: true } : {}) }
 			}));
@@ -431,17 +439,17 @@
 				<ul class="mx-2 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">
 					{#each reviewed as entry (entry.id)}
 						{@const category = categoryFor(entry)}
-						{@const Icon = iconFor(category?.icon)}
+						{@const Icon = entry.kind === 'transfer' ? ArrowLeftRight : iconFor(category?.icon)}
 						<li class="py-1">
 							<button type="button" aria-current={selected?.id === entry.id ? 'true' : undefined} class="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface2 {selected?.id === entry.id ? 'lg:bg-surface2' : ''} focus-visible:ring-2 focus-visible:ring-acc" onclick={() => (selected = entry)}>
-								<span class="grid size-10 shrink-0 place-items-center rounded-full text-white" style="background:{category?.color ?? '#64748b'}"><Icon class="size-5" aria-hidden="true" /></span>
-								<span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">{entry.category?.name ?? t('entries.no_category')}</span>{#if entry.description}<span class="block truncate text-sm text-muted">{entry.description}</span>{/if}<span class="num block text-xs text-muted">{dateOrTime(entry)} · {accountFor(entry)?.name}</span>{#if bankEntry.get(entry.id)}{@const m = bankEntry.get(entry.id)!}<span class="num mt-0.5 flex items-center gap-1 text-xs text-muted"><Mail class="size-3.5" aria-hidden="true" />{t('rq.source', { bank: m.bank ?? '', digits: m.digits ?? '', date: m.received })}</span>{/if}</span>
-								<span class="num shrink-0 font-semibold {entry.kind === 'expense' ? 'text-exp' : 'text-inc'}"><span class="sr-only">{kindLabel(entry)}: </span>{money(entry)}</span>
+								<span class="grid size-10 shrink-0 place-items-center rounded-full text-white" style="background:{entry.kind === 'transfer' ? '#475569' : (category?.color ?? '#64748b')}"><Icon class="size-5" aria-hidden="true" /></span>
+								<span class="min-w-0 flex-1"><span class="block truncate text-[15px] font-semibold">{entry.kind === 'transfer' ? t('lists.transfer') : (entry.category?.name ?? t('entries.no_category'))}</span>{#if entry.kind === 'transfer'}<span class="block truncate text-sm text-muted">{transferRoute(entry)}</span>{/if}{#if entry.description}<span class="block truncate text-sm text-muted">{entry.description}</span>{/if}<span class="num block text-xs text-muted">{dateOrTime(entry)} · {accountFor(entry)?.name}</span>{#if bankEntry.get(entry.id)}{@const m = bankEntry.get(entry.id)!}<span class="num mt-0.5 flex items-center gap-1 text-xs text-muted"><Mail class="size-3.5" aria-hidden="true" />{t('rq.source', { bank: m.bank ?? '', digits: m.digits ?? '', date: m.received })}</span>{/if}</span>
+								<span class="num shrink-0 font-semibold {entry.kind === 'expense' ? 'text-exp' : entry.kind === 'transfer' ? 'text-ink' : 'text-inc'}"><span class="sr-only">{kindLabel(entry)}: </span>{money(entry)}</span>
 							</button>
 							<div class="px-4 pb-3 lg:hidden">
 								{#if writable(entry)}
 									<button type="button" class="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-acc px-3 text-sm font-semibold text-white disabled:opacity-50" disabled={accepting.has(entry.id)} onclick={() => accept(entry)} aria-busy={accepting.has(entry.id)}><Busy busy={accepting.has(entry.id)} label={t('common.working')}><Check class="size-4" aria-hidden="true" />{t('review.accept')}</Busy></button>
-									{#if changing.has(entry.id)}
+									{#if entry.kind === 'transfer'}{:else if changing.has(entry.id)}
 										<div class="mt-3"><CategoryGrid categories={categoriesFor(entry)} bind:value={categoryIds[entry.id]} /></div>
 										{@render rule(entry)}
 									{:else}
@@ -635,13 +643,15 @@
 		{:else if selected}
 			<div class="p-6">
 				<p class="text-xs font-semibold uppercase tracking-wide text-muted">{t('review.detail', { description: selected.description || t('entries.no_category') })}</p>
-				<div class="flex items-center gap-2"><span class="size-3 rounded-full" style="background:{categoryFor(selected)?.color ?? '#64748b'}"></span><span class="font-semibold">{categoryFor(selected)?.name ?? t('entries.no_category')}</span></div>
-				<p class="num mt-4 text-2xl font-semibold {selected.kind === 'expense' ? 'text-exp' : 'text-inc'}"><span class="sr-only">{kindLabel(selected)}: </span>{money(selected)}</p>
+				<div class="flex items-center gap-2"><span class="size-3 rounded-full" style="background:{categoryFor(selected)?.color ?? '#64748b'}"></span><span class="font-semibold">{selected.kind === 'transfer' ? `${t('lists.transfer')} · ${transferRoute(selected)}` : (categoryFor(selected)?.name ?? t('entries.no_category'))}</span></div>
+				<p class="num mt-4 text-2xl font-semibold {selected.kind === 'expense' ? 'text-exp' : selected.kind === 'transfer' ? 'text-ink' : 'text-inc'}"><span class="sr-only">{kindLabel(selected)}: </span>{money(selected)}</p>
 				<p class="mt-2 text-sm text-muted">{dateOrTime(selected)}</p>
 				<p class="mt-1 text-sm text-muted">{accountFor(selected)?.name}</p>
 				{#if writable(selected)}
-					<div class="mt-6"><CategoryGrid categories={categoriesFor(selected)} bind:value={categoryIds[selected.id]} /></div>
-					{@render rule(selected)}
+					{#if selected.kind !== 'transfer'}
+						<div class="mt-6"><CategoryGrid categories={categoriesFor(selected)} bind:value={categoryIds[selected.id]} /></div>
+						{@render rule(selected)}
+					{/if}
 					<div class="mt-4 flex gap-2"><button type="button" class="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-acc px-3 text-sm font-semibold text-white disabled:opacity-50" disabled={accepting.has(selected.id)} onclick={() => selected && accept(selected)} aria-busy={accepting.has(selected.id)}><Busy busy={accepting.has(selected.id)} label={t('common.working')}><Check class="size-4" aria-hidden="true" />{t('review.accept')}</Busy></button><button type="button" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-line px-3 text-sm font-semibold" onclick={next}>{t('review.next')}</button></div>
 				{:else}
 					<p class="mt-6 text-sm text-muted">{t('entries.view_only')}</p>

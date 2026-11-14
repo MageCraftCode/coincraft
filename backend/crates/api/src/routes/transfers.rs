@@ -99,6 +99,8 @@ pub(crate) async fn insert_pair(
     tx: &mut sqlx::PgConnection,
     p: &NewPair<'_>,
 ) -> Result<Option<(Uuid, Uuid)>, AppError> {
+    // Bare ON CONFLICT: the outgoing leg can only hit entry_idempotency (a retried POST) or entry_occurrence (a rule
+    // date already made); both mean "already written". Any other unique index added to entry must be named here.
     let out = sqlx::query_scalar!(
         "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known,
                             description, idempotency_key, created_by, source, rule_id, occurrence_date, review_state)

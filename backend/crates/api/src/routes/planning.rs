@@ -80,6 +80,8 @@ pub struct UpcomingOut {
     pub amount_to: Option<String>,
     pub currency_to: Option<String>,
     pub name: String,
+    /// The category of an expense or income (the caller's own), for its icon and colour.
+    pub category_id: Option<Uuid>,
     /// The entry's or the rule's description; null when empty.
     pub description: Option<String>,
     /// Set on an occurrence projected from a rule.
@@ -292,6 +294,7 @@ pub async fn planning(
                 amount_to: cross.map(|p| money::fmt2(p.amount.abs())),
                 currency_to: cross.map(|p| p.currency.clone()),
                 name: String::new(),
+                category_id: None,
                 description: Some(e.description.clone()).filter(|d| !d.is_empty()),
                 freq: None,
                 variable: false,
@@ -345,6 +348,7 @@ pub async fn planning(
             to_account: None,
             amount_to: None,
             currency_to: None,
+            category_id: e.category.as_ref().map(|c| c.id),
             name: name(e.category.as_ref().map(|c| c.name.as_str()), &e.description),
             description: Some(e.description.clone()).filter(|d| !d.is_empty()),
             freq: None,
@@ -441,6 +445,7 @@ pub async fn planning(
                     .map(|n| n.0.clone()),
                 amount_to: amount_to.map(money::fmt2),
                 currency_to,
+                category_id: o.category_id,
                 name: name(o.category.as_deref(), &o.description),
                 description: Some(o.description.clone()).filter(|d| !d.is_empty()),
                 freq: Some(o.freq),

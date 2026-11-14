@@ -1583,6 +1583,213 @@ async fn notification_tables_rls(pool: PgPool) {
 const RULE_INS: &str = "INSERT INTO recurrence_rule (account_id, kind, amount, currency, category_id, freq, anchor, created_by)
     VALUES ($1, 'expense', -5.0000, 'CRC', $2, 'monthly', '2026-11-01', $3) RETURNING id";
 
+const TRANSFER_RULE_INS: &str = "INSERT INTO recurrence_rule (account_id, to_account_id, kind, amount, currency, freq, anchor, created_by)
+    VALUES ($1, $2, 'transfer', 5.0000, 'CRC', 'monthly', '2026-11-01', $3) RETURNING id";
+
+/// Transfer rules at the SQL level (no handler checks in front): both accounts must be writable, and both
+/// must have the same owner.
+#[sqlx::test(migrations = "../../migrations")]
+async fn recurrence_rule_transfer_rls(pool: PgPool) {
+    let st = testutil::state(pool);
+    let fx = testutil::shared_fixture(&st).await;
+    // owner: Casa (fx.acc, editor edit), Ahorros (editor view only), Libre (editor edit)
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let mut mk = async |name: &str, perm: &str| {
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO account (owner_id, name, currency) VALUES ($1, $2, 'CRC') RETURNING id",
+        )
+        .bind(fx.owner)
+        .bind(name)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO account_share (account_id, user_id, permission) VALUES ($1, $2, $3)",
+        )
+        .bind(id)
+        .bind(fx.editor)
+        .bind(perm)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        id
+    };
+    let ahorros = mk("Ahorros", "view").await;
+    let libre = mk("Libre", "edit").await;
+    let rule: Uuid = sqlx::query_scalar(TRANSFER_RULE_INS)
+        .bind(fx.acc)
+        .bind(ahorros)
+        .bind(fx.owner)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    // the stranger's own account, shared to the owner with edit: writable by the owner, owned by someone else
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    let ajena: Uuid = sqlx::query_scalar(
+        "INSERT INTO account (owner_id, name, currency) VALUES ($1, 'Ajena', 'CRC') RETURNING id",
+    )
+    .bind(fx.stranger)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO account_share (account_id, user_id, permission) VALUES ($1, $2, 'edit')",
+    )
+    .bind(ajena)
+    .bind(fx.owner)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    // insert: an editor who can write the source but only view the target is refused
+    let mut tx = as_user(&st.pool, fx.editor).await.unwrap();
+    let e = sqlx::query_scalar::<_, Uuid>(TRANSFER_RULE_INS)
+        .bind(fx.acc)
+        .bind(ahorros)
+        .bind(fx.editor)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(code(&e).as_deref(), Some("42501"), "view-only target");
+    drop(tx);
+    // ... and cannot reach a target it cannot see at all
+    for (w, from, to) in [
+        (fx.editor, fx.acc, ajena),
+        (fx.viewer, fx.acc, libre),
+        (fx.stranger, fx.acc, ajena),
+    ] {
+        let mut tx = as_user(&st.pool, w).await.unwrap();
+        let e = sqlx::query_scalar::<_, Uuid>(TRANSFER_RULE_INS)
+            .bind(from)
+            .bind(to)
+            .bind(w)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(code(&e).as_deref(), Some("42501" | "23514")),
+            "insert {w}: {e}"
+        );
+    }
+    // an editor who writes both accounts of one owner may
+    let mut tx = as_user(&st.pool, fx.editor).await.unwrap();
+    let ok_rule: Uuid = sqlx::query_scalar(TRANSFER_RULE_INS)
+        .bind(fx.acc)
+        .bind(libre)
+        .bind(fx.editor)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    // ... but cannot repoint it to the account it only views, nor change the source to one it only views
+    let e = sqlx::query("UPDATE recurrence_rule SET to_account_id = $2 WHERE id = $1")
+        .bind(ok_rule)
+        .bind(ahorros)
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        code(&e).as_deref(),
+        Some("42501"),
+        "update to a view-only target"
+    );
+    drop(tx);
+    let mut tx = as_user(&st.pool, fx.editor).await.unwrap();
+    let ok_rule: Uuid = sqlx::query_scalar(TRANSFER_RULE_INS)
+        .bind(fx.acc)
+        .bind(libre)
+        .bind(fx.editor)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    let e = sqlx::query("UPDATE recurrence_rule SET account_id = $2 WHERE id = $1")
+        .bind(ok_rule)
+        .bind(ahorros)
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        code(&e).as_deref(),
+        Some("42501"),
+        "update to a view-only source"
+    );
+    drop(tx);
+
+    // update / delete of the owner's rule (target view-only for the editor): no row is visible to write
+    for (w, want) in [(fx.editor, 0u64), (fx.viewer, 0), (fx.stranger, 0)] {
+        let mut tx = as_user(&st.pool, w).await.unwrap();
+        let r = sqlx::query("UPDATE recurrence_rule SET description = 'x' WHERE id = $1")
+            .bind(rule)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(r.rows_affected(), want, "update {w}");
+        let r = sqlx::query("DELETE FROM recurrence_rule WHERE id = $1")
+            .bind(rule)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(r.rows_affected(), 0, "delete {w}");
+    }
+    // the same-owner trigger: the owner may write both accounts yet they belong to two people
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let e = sqlx::query_scalar::<_, Uuid>(TRANSFER_RULE_INS)
+        .bind(fx.acc)
+        .bind(ajena)
+        .bind(fx.owner)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(code(&e).as_deref(), Some("23514"), "insert across owners");
+    drop(tx);
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let e = sqlx::query("UPDATE recurrence_rule SET to_account_id = $2 WHERE id = $1")
+        .bind(rule)
+        .bind(ajena)
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(code(&e).as_deref(), Some("23514"), "update across owners");
+    drop(tx);
+    // shape: no self-transfer, no transfer without a target, no target on an expense
+    for (sql, who) in [
+        (
+            "INSERT INTO recurrence_rule (account_id, to_account_id, kind, amount, currency, freq, anchor, created_by)
+             VALUES ($1, $1, 'transfer', 5, 'CRC', 'monthly', '2026-11-01', $2)",
+            "self",
+        ),
+        (
+            "INSERT INTO recurrence_rule (account_id, kind, amount, currency, freq, anchor, created_by)
+             VALUES ($1, 'transfer', 5, 'CRC', 'monthly', '2026-11-01', $2)",
+            "no target",
+        ),
+    ] {
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        let e = sqlx::query(sql)
+            .bind(fx.acc)
+            .bind(fx.owner)
+            .execute(&mut *tx)
+            .await
+            .unwrap_err();
+        assert_eq!(code(&e).as_deref(), Some("23514"), "{who}");
+    }
+    // the owner updates and deletes their own transfer rule
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let r = sqlx::query("UPDATE recurrence_rule SET description = 'y' WHERE id = $1")
+        .bind(rule)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(r.rows_affected(), 1);
+    let r = sqlx::query("DELETE FROM recurrence_rule WHERE id = $1")
+        .bind(rule)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(r.rows_affected(), 1);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn recurrence_rule_rls(pool: PgPool) {
     let st = testutil::state(pool);

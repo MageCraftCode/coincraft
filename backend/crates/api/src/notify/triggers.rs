@@ -278,6 +278,18 @@ async fn transfer_occurrence(
     to: Uuid,
     description: &str,
 ) -> Result<Option<Uuid>, AppError> {
+    // An admin account transfer can leave the two accounts with different owners: the rule can no longer run.
+    let same_owner = sqlx::query_scalar!(
+        r#"SELECT (SELECT owner_id FROM account WHERE id = $1) = (SELECT owner_id FROM account WHERE id = $2) AS "same!""#,
+        from.0,
+        to
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if !same_owner {
+        tracing::warn!(rule = %rule, "transfer rule spans two owners, occurrence skipped");
+        return Ok(None);
+    }
     let to_currency = sqlx::query_scalar!("SELECT currency FROM account WHERE id = $1", to)
         .fetch_one(&mut *tx)
         .await?;

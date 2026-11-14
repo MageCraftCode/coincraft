@@ -87,3 +87,27 @@ test('recurring_transfer_cross_currency_edits_received_amount', async ({ page },
 	expect(pair.map((l) => l.amount).sort()).toEqual(['-50000.0000', '98.5000']);
 	expect(pair.every((l) => l.review_state === 'none')).toBe(true);
 });
+
+test('review_lists_a_transfer_occurrence_and_accepts_it', async ({ page }, info: TestInfo) => {
+	await makeUser(page, uniq(`e2e-rt-review-${info.project.name}@example.test`));
+	const a = await send(page, 'post', '/api/accounts', { name: 'E2E Corriente', currency: 'CRC', type: 'bank', initial_balance: '100000' });
+	const b = await send(page, 'post', '/api/accounts', { name: 'E2E Ahorros', currency: 'CRC', type: 'savings', initial_balance: '0' });
+	await send(page, 'post', '/api/rules', { account_id: a.id, to_account_id: b.id, kind: 'transfer', amount: '7000', freq: 'monthly', anchor: crToday() });
+	await page.goto('/review');
+	const row = page.getByRole('listitem').filter({ hasText: 'E2E Corriente › E2E Ahorros' });
+	await expect(async () => {
+		await page.reload();
+		await expect(row).toBeVisible({ timeout: 1_500 });
+	}).toPass({ timeout: 30_000 });
+	// labelled as a transfer, no category to pick
+	await expect(row).toContainText('Transfer');
+	await expect(row.getByRole('button', { name: 'Change' })).toHaveCount(0);
+	// the phone has the buttons in the row, the desktop in the detail pane
+	if (info.project.name === 'desktop') {
+		await row.getByRole('button').first().click();
+		await expect(page.getByText('E2E Corriente › E2E Ahorros').nth(1)).toBeVisible();
+		await page.getByRole('button', { name: 'Accept' }).click();
+	} else await row.getByRole('button', { name: 'Accept' }).click();
+	await expect(page.getByRole('heading', { name: 'To review · 0' })).toBeVisible();
+	expect((await legs(page)).every((l) => l.review_state === 'none')).toBe(true);
+});

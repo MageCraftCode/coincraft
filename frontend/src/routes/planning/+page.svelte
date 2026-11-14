@@ -33,6 +33,8 @@
 		} catch (err) { error = errorText(codeOf(err)); }
 	}
 	$effect(() => { void loadRules(); });
+	// A rule past its end date has nothing left to do: the list shows the active ones.
+	const activeRules = $derived(rules.filter((r) => !r.end_date || !data || r.end_date >= data.today));
 	const hasTransfers = $derived(rules.some((r) => r.kind === 'transfer') || (data?.upcoming ?? []).some((i) => i.kind === 'transfer'));
 	const ruleFreq = (r: Schemas['RuleOut']) => [t(r.freq === 'weekly' ? 'entry.repeat_weekly' : r.freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly'), ...(r.interval > 1 ? [t('planning.rule_interval', { n: String(r.interval) })] : []), r.end_date ? t('planning.rule_until', { date: dateLabel(r.end_date, i18n.lang) }) : t('planning.rule_no_end')].join(' · ');
 	const ruleSaved = async () => { rule = null; await Promise.all([loadRules(), load()]); };
@@ -133,7 +135,7 @@
 			<section><h3 class="px-4 pb-1.5 pt-4 text-sm text-muted">{monthName(group.month, true)}</h3>
 				<ul class="mx-2 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">
 					{#each group.items as item (`${item.entry_id ?? item.rule_id}-${item.date}`)}
-						{@const cat = item.kind === 'transfer' ? undefined : categories.find((c) => c.name === item.name)}
+						{@const cat = categories.find((c) => c.id === item.category_id)}
 						{@const Icon = item.kind === 'transfer' ? ArrowLeftRight : iconFor(cat?.icon)}
 						<li class="flex items-start gap-3 px-4 py-3" data-state={item.state} data-kind={item.kind}>
 							<span class="grid size-10 shrink-0 place-items-center rounded-full text-white" style="background:{item.kind === 'transfer' ? '#475569' : (cat?.color ?? '#64748b')}"><Icon class="size-5" aria-hidden="true" /></span>
@@ -141,7 +143,7 @@
 								<span class="flex flex-wrap items-center gap-x-1.5"><span class="text-[15px] font-semibold">{item.kind === 'transfer' ? t('lists.transfer') : item.name}</span>{#if item.variable}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{t('lists.variable')}</span>{/if}</span>
 								{#if item.kind === 'transfer'}<span class="line-clamp-2 text-sm text-muted">{item.from_account ?? '?'} › {item.to_account ?? '?'}</span>{/if}
 								{#if item.description}<span class="block truncate text-sm text-muted">{item.description}</span>{/if}
-								<span class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">{#if item.installment || item.freq}<span class="inline-flex items-center gap-1 whitespace-nowrap text-bud"><CalendarClock class="size-3.5" aria-hidden="true" />{item.installment ? t('inst.chip', { no: String(item.installment.no), n: String(item.installment.n) }) : t(item.freq === 'weekly' ? 'entry.repeat_weekly' : item.freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly')}</span>{/if}<span class="num whitespace-nowrap">{dateLabel(item.date, i18n.lang)}{#if item.state === 'to_confirm'}<span class="whitespace-nowrap">{' · '}{t('planning.to_confirm')}</span>{/if}</span></span>
+								<span class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">{#if item.installment || item.freq}<span class="inline-flex items-center gap-1 whitespace-nowrap text-bud"><CalendarClock class="size-3.5" aria-hidden="true" />{item.installment ? t('inst.chip', { no: String(item.installment.no), n: String(item.installment.n) }) : t(item.freq === 'weekly' ? 'entry.repeat_weekly' : item.freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly')}</span>{/if}<span class="num whitespace-nowrap">{dateLabel(item.date, i18n.lang)}</span>{#if item.state === 'to_confirm'}<span class="whitespace-nowrap">· {t('planning.to_confirm')}</span>{/if}</span>
 							</span>{/snippet}
 							{#if item.entry_id}<button type="button" class="min-h-11 min-w-0 flex-1 text-left" onclick={() => open(item.entry_id!, item.date)}>{@render label()}</button>{:else}<span class="min-w-0 flex-1">{@render label()}</span>{/if}
 							<span class="flex shrink-0 flex-col items-end gap-1.5"><span class="num font-semibold {item.kind === 'income' ? 'text-inc' : item.kind === 'transfer' ? 'text-ink' : 'text-exp'}">{formatMoney(item.amount, item.currency, i18n.lang)}</span>
@@ -158,10 +160,10 @@
 
 {#snippet recurrences()}
 	<section class="mt-6" aria-labelledby="recurrences-title">
-		<div class="flex items-baseline justify-between px-2 pb-2"><h2 id="recurrences-title" class="font-semibold">{t('planning.recurrences')}</h2>{#if rules.length}<span class="text-xs text-muted">{t('planning.recurrences_count', { n: String(rules.length) })}</span>{/if}</div>
-		{#if !rules.length}<p class="px-2 text-sm text-muted">{t('planning.recurrences_empty')}</p>{:else}
+		<div class="flex items-baseline justify-between px-2 pb-2"><h2 id="recurrences-title" class="font-semibold">{t('planning.recurrences')}</h2>{#if activeRules.length}<span class="text-xs text-muted">{t('planning.recurrences_count', { n: String(activeRules.length) })}</span>{/if}</div>
+		{#if !activeRules.length}<p class="px-2 text-sm text-muted">{t('planning.recurrences_empty')}</p>{:else}
 			<ul class="divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">
-				{#each rules as r (r.id)}
+				{#each activeRules as r (r.id)}
 					{@const cat = catOf(r.category_id)}
 					{@const Icon = r.kind === 'transfer' ? ArrowLeftRight : iconFor(cat?.icon)}
 					{@const title = r.kind === 'transfer' ? (r.description || t('lists.transfer')) : (cat?.name || r.description)}

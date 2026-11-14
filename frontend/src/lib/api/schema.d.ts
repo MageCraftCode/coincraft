@@ -3993,6 +3993,11 @@ export interface components {
              *     until the occurrence exists, then the stored amount) and its currency.
              */
             amount_to?: string | null;
+            /**
+             * Format: uuid
+             * @description The category of an expense or income (the caller's own), for its icon and colour.
+             */
+            category_id?: string | null;
             currency: string;
             currency_to?: string | null;
             /** @description Local date `YYYY-MM-DD`. */

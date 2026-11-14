@@ -51,10 +51,11 @@
 			void openMenu();
 		}, 450);
 		// On the window: the finger may lift elsewhere. A click on the button (if any) follows at once, then the flag clears.
-		for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { once: true });
+		for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release);
 	};
 	const release = () => {
 		clearTimeout(timer);
+		for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, release);
 		setTimeout(() => (held = false), 50);
 	};
 	async function pick(next: Kind | 'transfer') {

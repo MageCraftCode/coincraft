@@ -12315,6 +12315,14 @@
             ],
             "description": "Transfer only, when the currencies differ: what the receiving account gets (an estimate at the latest rate\nuntil the occurrence exists, then the stored amount) and its currency."
           },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The category of an expense or income (the caller's own), for its icon and colour."
+          },
           "currency": {
             "type": "string"
           },
