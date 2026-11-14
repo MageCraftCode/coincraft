@@ -1,0 +1,237 @@
+INSERT 0 4
+INSERT 0 3
+INSERT 0 2
+INSERT 0 2
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+SET
+== S1 currency mismatch: EXPECT ERROR
+BEGIN
+ERROR:  entry currency must equal the account currency
+ROLLBACK
+== S2 one-way pair: EXPECT ERROR at COMMIT
+BEGIN
+INSERT 0 1
+INSERT 0 1
+ERROR:  transfer pair must point both ways
+== S2b proper pair (insert,insert,update): EXPECT OK
+BEGIN
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+COMMIT
+== S10 delete one leg: other leg SET NULL, EXPECT OK
+BEGIN
+DELETE 1
+COMMIT
+RESET
+ other_leg_unpaired 
+--------------------
+ t
+(1 row)
+
+SET
+== S3a split -600,-400: EXPECT OK
+BEGIN
+INSERT 0 2
+COMMIT
+== S5a delete one part alone: EXPECT ERROR at COMMIT
+BEGIN
+DELETE 1
+ERROR:  split parts must be at least two and sum to the parent
+== S6 change parent amount alone: EXPECT ERROR at COMMIT
+BEGIN
+UPDATE 1
+ERROR:  split parts must be at least two and sum to the parent
+== S6b change parent + parts together: EXPECT OK
+BEGIN
+UPDATE 1
+UPDATE 1
+COMMIT
+== S4a nested part (part of a part): EXPECT ERROR
+BEGIN
+ERROR:  invalid split part
+ROLLBACK
+== S4b income part under expense: EXPECT ERROR
+BEGIN
+ERROR:  invalid split part
+ROLLBACK
+== S12 move part to another account: EXPECT ERROR
+BEGIN
+ERROR:  invalid split part
+ROLLBACK
+== S5b delete all parts together: EXPECT OK
+BEGIN
+DELETE 2
+UPDATE 1
+COMMIT
+== S3b split -600,-300: EXPECT ERROR at COMMIT
+BEGIN
+INSERT 0 2
+ERROR:  split parts must be at least two and sum to the parent
+== S3c single part -1000: EXPECT ERROR at COMMIT
+BEGIN
+INSERT 0 1
+ERROR:  split parts must be at least two and sum to the parent
+== S7 mapping as editor: EXPECT all t, tags={super}
+BEGIN
+INSERT 0 2
+INSERT 0 2
+ maps_by_name |                  tags                  | owner_cat_passed_by_editor_null | empty_tags 
+--------------+----------------------------------------+---------------------------------+------------
+ t            | {30000000-0000-0000-0000-000000000001} | t                               | {}
+(1 row)
+
+COMMIT
+RESET
+ gym_maps_to_owner_shared 
+--------------------------
+ t
+(1 row)
+
+SET
+== S7b viewer mapping: EXPECT t
+BEGIN
+ viewer_null 
+-------------
+ t
+(1 row)
+
+ROLLBACK
+== S8 visibility: viewer sees Food not Secreta; stranger sees none
+BEGIN
+  who   | name 
+--------+------
+ viewer | Food
+(1 row)
+
+  who   | name  
+--------+-------
+ viewer | super
+(1 row)
+
+ROLLBACK
+BEGIN
+   who    | count 
+----------+-------
+ stranger |     0
+(1 row)
+
+ROLLBACK
+== S13 editor transfer shared -> own account: EXPECT OK
+BEGIN
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+COMMIT
+== S14 setup two split parents: EXPECT OK
+BEGIN
+INSERT 0 2
+INSERT 0 4
+COMMIT
+== S15 swap parts between parents (sums still match): EXPECT ERROR
+BEGIN
+ERROR:  split part cannot change parent
+ERROR:  current transaction is aborted, commands ignored until end of transaction block
+ROLLBACK
+== S16 parent with parts changes account: EXPECT ERROR
+BEGIN
+ERROR:  split parent cannot change account or kind
+ROLLBACK
+== S17 parent with parts changes kind: EXPECT ERROR
+BEGIN
+ERROR:  split parent cannot change account or kind
+ROLLBACK
+== S18 parent becomes a part: EXPECT ERROR
+BEGIN
+ERROR:  split part cannot change parent
+ROLLBACK
+== S19 setup pair A<->B: EXPECT OK
+BEGIN
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+COMMIT
+== S20 re-point B->C with C->B while A->B: EXPECT ERROR at COMMIT
+BEGIN
+INSERT 0 1
+UPDATE 1
+ERROR:  transfer pair must point both ways
+== S21 pair of B set NULL while A->B: EXPECT ERROR at COMMIT
+BEGIN
+UPDATE 1
+ERROR:  transfer pair must point both ways
+== S22 transfer without a pair (one-sided): EXPECT OK
+BEGIN
+INSERT 0 1
+COMMIT
+== S23 owner attaches a file row to their entry, another user as created_by: EXPECT OK, then ERROR
+BEGIN
+INSERT 0 1
+ERROR:  new row violates row-level security policy for table "attachment"
+ROLLBACK
+BEGIN
+INSERT 0 1
+COMMIT
+== S24 viewer sees it but cannot attach; stranger sees nothing: EXPECT 1, ERROR, 0
+BEGIN
+ viewer_sees 
+-------------
+           1
+(1 row)
+
+ERROR:  new row violates row-level security policy for table "attachment"
+ROLLBACK
+BEGIN
+ stranger_sees 
+---------------
+             0
+(1 row)
+
+ROLLBACK
+== S25 viewer delete is a no-op, nobody updates, a bad mime is refused: EXPECT DELETE 0, ERROR, ERROR
+BEGIN
+DELETE 0
+COMMIT
+BEGIN
+ERROR:  permission denied for table attachment
+ROLLBACK
+BEGIN
+ERROR:  new row for relation "attachment" violates check constraint "attachment_mime_check"
+ROLLBACK
+== S26 pw_convert: higher number per direction, override wins, latest earlier day, else NULL: EXPECT -5120.0000 19.7628 5000.0000 20.0000 t t
+INSERT 0 2
+  usd_crc   | crc_usd | ovr_usd_crc | ovr_crc_usd | before_rows | eur 
+------------+---------+-------------+-------------+-------------+-----
+ -5120.0000 | 19.7628 |   5000.0000 |     20.0000 | t           | t
+(1 row)
+
+== S27 override as the first pw_convert call of a fresh session (0011): EXPECT 5000.0000, then 20.0000
+ ovr_usd_crc 
+-------------
+   5000.0000
+(1 row)
+
+ ovr_crc_usd 
+-------------
+     20.0000
+(1 row)
+
+== S11 idempotency dup: EXPECT ERROR 23505
+BEGIN
+ERROR:  duplicate key value violates unique constraint "entry_idempotency"
+ROLLBACK
+== S9 setup split again, then delete editor and owner users: EXPECT OK
+BEGIN
+INSERT 0 1
+INSERT 0 1
+COMMIT
+RESET
+DELETE 1
+DELETE 1
+ entries_left 
+--------------
+            0
+(1 row)
+
