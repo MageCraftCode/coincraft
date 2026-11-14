@@ -309,10 +309,18 @@ pub async fn update(
     )
     .execute(&mut *tx)
     .await?;
-    // Editing an occurrence of a recurring transfer confirms it (as editing a rule's entry does).
+    // Editing an occurrence of a recurring transfer confirms it (as editing a rule's entry does); an empty patch is
+    // Revisar's "Accept" and confirms any pair, such as one a bank mail booked without a rule.
+    let accept = amount.is_none()
+        && amount_to.is_none()
+        && at.is_none()
+        && time_known.is_none()
+        && description.is_none();
     sqlx::query!(
-        "UPDATE entry SET review_state = 'none' WHERE id = ANY($1) AND rule_id IS NOT NULL AND review_state = 'unreviewed'",
-        &ids
+        "UPDATE entry SET review_state = 'none'
+         WHERE id = ANY($1) AND review_state IN ('unreviewed', 'guessed') AND (rule_id IS NOT NULL OR $2)",
+        &ids,
+        accept
     )
     .execute(&mut *tx)
     .await?;
@@ -408,6 +416,61 @@ mod tests {
 
     fn pair(v: &[(String, String)]) -> Vec<(&str, &str)> {
         v.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect()
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn empty_patch_accepts_an_unreviewed_pair_without_a_rule(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorro = account(&st, &fx, fx.owner, "Ahorro", "CRC", false).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let (_, t) = post(&app, &o, transfer(fx.acc, ahorro, "500", "t1")).await;
+        let (out, inn) = (
+            t["out"]["id"].as_str().unwrap(),
+            t["in"]["id"].as_str().unwrap(),
+        );
+        let states = || async {
+            let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+            sqlx::query_scalar::<_, String>(
+                "SELECT review_state FROM entry WHERE kind = 'transfer' ORDER BY id",
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap()
+        };
+        // a bank mail books both legs unreviewed, with no rule
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        sqlx::query("UPDATE entry SET review_state = 'unreviewed' WHERE kind = 'transfer'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        // an edit alone does not accept it
+        let uri = format!("/api/transfers/{out}");
+        let (s, _) = testutil::call_as(
+            app.clone(),
+            Method::PATCH,
+            &uri,
+            &o,
+            Some(json!({"description": "x"})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(states().await, ["unreviewed", "unreviewed"]);
+        // the empty patch (Revisar's Accept), addressed by either leg, accepts both
+        let uri = format!("/api/transfers/{inn}");
+        let (s, _) = testutil::call_as(app.clone(), Method::PATCH, &uri, &o, Some(json!({}))).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(states().await, ["none", "none"]);
+        // a viewer of one side cannot accept it
+        let viewer = cookie(&app, "viewer@x.io").await;
+        let (s, _) =
+            testutil::call_as(app.clone(), Method::PATCH, &uri, &viewer, Some(json!({}))).await;
+        assert!(
+            matches!(s, StatusCode::FORBIDDEN | StatusCode::NOT_FOUND),
+            "{s}"
+        );
     }
 
     #[sqlx::test(migrations = "../../migrations")]

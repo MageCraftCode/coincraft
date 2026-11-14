@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET review_state = 'none'\n         WHERE id = ANY($1) AND review_state IN ('unreviewed', 'guessed') AND (rule_id IS NOT NULL OR $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8042833c3eacb288514a1c075923551d54c66dd0b37eeaf99ba0b8dffa1b724a"
+}
