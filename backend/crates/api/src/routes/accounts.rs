@@ -589,7 +589,7 @@ mod tests {
                 json!([{"id": fx.acc, "name": "Casa", "currency": "CRC", "type": "bank",
                         "initial_balance": "0.0000", "balance": "-1000.0000", "balance_main": null, "balance_limit": null,
                         "below_limit": false, "archived": false, "sort_order": 0,
-                        "access": access, "shared": true}]),
+                        "access": access, "shared": true, "hidden": false}]),
                 "{email}"
             );
         }

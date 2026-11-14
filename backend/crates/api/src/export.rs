@@ -103,7 +103,13 @@ pub fn rows(
     sorted
         .into_iter()
         .filter_map(|e| {
-            let kind = ExportKind::from_str(&e.kind).filter(|k| kinds.contains(k))?;
+            // Like the totals: a transfer into an excluded account is an expense or income.
+            let kind = match (e.pair_excluded, e.amount.is_sign_negative()) {
+                (true, true) => "expense",
+                (true, false) => "income",
+                _ => e.kind.as_str(),
+            };
+            let kind = ExportKind::from_str(kind).filter(|k| kinds.contains(k))?;
             Some(Row {
                 kind,
                 local: tz
