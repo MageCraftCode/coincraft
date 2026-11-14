@@ -872,7 +872,7 @@ pub struct EntryPatch {
     #[serde(default)]
     apply_always: bool,
     /// Moves the entry to another account of the same owner and currency. Not for transfers, installment
-    /// entries, split parents/parts and occurrences the rule still owes (400 `not_movable`); a past occurrence's rule link is dropped (the rule lives in
+    /// entries, split parents/parts and (400 `not_movable`), occurrences the rule still owes (400 `rule_occurrence`); a past occurrence's rule link is dropped (the rule lives in
     /// the old account).
     account_id: Option<Uuid>,
 }
@@ -942,9 +942,11 @@ pub async fn update(
             || t.split_parent.is_some()
             || t.is_parent
             || e.installment_plan_id.is_some()
-            || e.owed
         {
             return Err(AppError::Validation("not_movable"));
+        }
+        if e.owed {
+            return Err(AppError::Validation("rule_occurrence"));
         }
         if writable_account(&mut tx, target).await? != e.currency {
             return Err(AppError::Validation("currency_mismatch"));
@@ -2767,7 +2769,7 @@ mod tests {
         let st = testutil::state(pool.clone());
         let fx = testutil::shared_fixture(&st).await;
         let ahorros = new_account(&st, fx.owner, "Ahorros", "CRC", None).await;
-        let app = crate::app(st, "/nonexistent");
+        let app = crate::app(st.clone(), "/nonexistent");
         let o = cookie(&app, "owner@x.io").await;
         let (s, r) = testutil::call_as(
             app.clone(),
@@ -2791,15 +2793,32 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
+        let now = chrono::Utc::now();
+        let today = crate::state::local_date(now, "America/Costa_Rica");
         sqlx::query!(
-            "UPDATE recurrence_rule SET done_through = '2026-11-01' WHERE id = $1",
-            rule
+            "UPDATE recurrence_rule SET done_through = $2 WHERE id = $1",
+            rule,
+            today
         )
         .execute(&pool)
         .await
         .unwrap();
         let (s, e) = patch(&app, &o, fx.entry, json!({"account_id": ahorros})).await;
         assert_eq!(s, StatusCode::OK, "{e}");
+        // The job has passed that date, so it does not make the occurrence again in the old account.
+        let count = || sqlx::query_scalar!("SELECT count(*) AS \"n!\" FROM entry");
+        let before = count().fetch_one(&pool).await.unwrap();
+        let u = crate::notify::triggers::TickUser {
+            id: fx.owner,
+            timezone: "America/Costa_Rica".into(),
+            language: "en".into(),
+            monthly_report: false,
+            month_start_day: 1,
+        };
+        crate::notify::triggers::recurring(&st, &u, now)
+            .await
+            .unwrap();
+        assert_eq!(count().fetch_one(&pool).await.unwrap(), before);
         let row = sqlx::query!(
             "SELECT account_id, rule_id, occurrence_date FROM entry WHERE id = $1",
             fx.entry
@@ -2876,7 +2895,7 @@ mod tests {
         let (s, e) = patch(&app, &o, fx.entry, json!({"account_id": ahorros})).await;
         assert_eq!(
             (s, e["code"].as_str()),
-            (StatusCode::BAD_REQUEST, Some("not_movable"))
+            (StatusCode::BAD_REQUEST, Some("rule_occurrence"))
         );
         let count = || sqlx::query_scalar!("SELECT count(*) AS \"n!\" FROM entry");
         let before = count().fetch_one(&pool).await.unwrap();
