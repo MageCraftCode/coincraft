@@ -415,9 +415,31 @@ mod tests {
         );
         let (_, b) = get(&st, &cadmin, "?from=2000-01-01&to=2000-01-02").await;
         assert_eq!(b["total"], 0);
-        let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+        // The filter is in the admin's timezone, so "today" must be too.
+        let today: String = sqlx::query_scalar(
+            "SELECT to_char(now() AT TIME ZONE timezone, 'YYYY-MM-DD') FROM app_user WHERE email = 'admin@x.io'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         let (_, b) = get(&st, &cadmin, &format!("?from={today}&to={today}")).await;
         assert!(b["total"].as_i64().unwrap() >= 4);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn date_filter_uses_the_admins_local_day(pool: PgPool) {
+        let st = state(pool.clone());
+        make_user(&st, "admin@x.io", PW, true).await;
+        // 23:30 local is already the next day in UTC.
+        sqlx::query("INSERT INTO audit_event (at, kind) VALUES (timestamp '2026-03-10 23:30' AT TIME ZONE (SELECT timezone FROM app_user WHERE email = 'admin@x.io'), 'sign_out')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let cadmin = login(app(&st), "admin@x.io", PW).await;
+        let (_, b) = get(&st, &cadmin, "?kind=sign_out&from=2026-03-10&to=2026-03-10").await;
+        assert_eq!(b["total"], 1);
+        let (_, b) = get(&st, &cadmin, "?kind=sign_out&from=2026-03-11&to=2026-03-11").await;
+        assert_eq!(b["total"], 0);
     }
 
     #[sqlx::test(migrations = "../../migrations")]
