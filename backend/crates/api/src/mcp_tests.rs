@@ -1636,3 +1636,105 @@ async fn api_accounts_need_accounts_write_for_bearer_tokens(pool: PgPool) {
         StatusCode::FORBIDDEN
     );
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn category_and_tag_tools_need_categories_write(pool: PgPool) {
+    let w = wsetup(pool).await;
+    let cat = owner_token(&w, &["read", "categories:write"]).await;
+    let c = json!({"name": "Mascotas", "kind": "expense", "icon": "paw-print", "color": "#a1b2c3"});
+    // other write scopes do not reach them, on the list or on call
+    assert!(
+        !names(&w.app, &w.all)
+            .await
+            .iter()
+            .any(|n| n == "create_category" || n == "create_tag")
+    );
+    for (n, a) in [
+        ("create_category", c.clone()),
+        ("create_tag", json!({"name": "viaje"})),
+    ] {
+        assert_eq!(
+            call(&w.app, &w.all, n, a).await,
+            (true, json!({"code":"forbidden"})),
+            "{n}"
+        );
+    }
+    let l = names(&w.app, &cat).await;
+    assert!(l.contains(&"create_category".to_owned()) && l.contains(&"create_tag".to_owned()));
+    assert!(!l.contains(&"update_account".to_owned()));
+    // create; a duplicate is name_taken, an invalid kind is refused
+    let (err, x) = call(&w.app, &cat, "create_category", c.clone()).await;
+    assert!(
+        !err && x["name"] == "Mascotas" && x["kind"] == "expense" && x["color"] == "#a1b2c3",
+        "{x}"
+    );
+    assert_eq!(
+        call(&w.app, &cat, "create_category", c.clone()).await,
+        (true, json!({"code":"name_taken"}))
+    );
+    assert_eq!(
+        call(
+            &w.app,
+            &cat,
+            "create_category",
+            json!({"name": "Otra", "kind": "transfer"})
+        )
+        .await,
+        (true, json!({"code":"invalid_kind"}))
+    );
+    let (err, g) = call(&w.app, &cat, "create_tag", json!({"name": "viaje"})).await;
+    assert!(!err && g["name"] == "viaje", "{g}");
+    assert_eq!(
+        call(&w.app, &cat, "create_tag", json!({"name": "VIAJE"})).await,
+        (true, json!({"code":"name_taken"}))
+    );
+    // uniqueness is per owner
+    let sc = login(w.app.clone(), "stranger@x.io", PW).await;
+    let stranger = token(w.app.clone(), &sc, &["read", "categories:write"]).await;
+    let (err, _) = call(&w.app, &stranger, "create_category", c).await;
+    assert!(!err);
+    let (err, _) = call(&w.app, &stranger, "create_tag", json!({"name": "viaje"})).await;
+    assert!(!err);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn api_categories_and_tags_need_categories_write_for_bearer_tokens(pool: PgPool) {
+    let w = wsetup(pool).await;
+    let cat = owner_token(&w, &["read", "categories:write", "delete"]).await;
+    let other = owner_token(&w, &["read", "entries:write", "accounts:write"]).await;
+    let go = |t: &str, method: Method, uri: String, body: Option<Value>| {
+        let (app, t) = (w.app.clone(), t.to_owned());
+        async move { call_as(app, method, &uri, &bearer(&t), body).await }
+    };
+    let c = json!({"name": "Mascotas", "kind": "expense"});
+    let g = json!({"name": "viaje"});
+    for (uri, b) in [("/api/categories", &c), ("/api/tags", &g)] {
+        assert_eq!(
+            go(&other, Method::POST, uri.into(), Some(b.clone()))
+                .await
+                .0,
+            StatusCode::FORBIDDEN,
+            "{uri}"
+        );
+    }
+    let (s, cr) = go(&cat, Method::POST, "/api/categories".into(), Some(c)).await;
+    assert_eq!(s, StatusCode::CREATED, "{cr}");
+    let (s, tr) = go(&cat, Method::POST, "/api/tags".into(), Some(g)).await;
+    assert_eq!(s, StatusCode::CREATED, "{tr}");
+    // edit and delete stay cookie-session only
+    for (base, r) in [("categories", &cr), ("tags", &tr)] {
+        let uri = format!("/api/{base}/{}", r["id"].as_str().unwrap());
+        assert_eq!(
+            go(&cat, Method::PATCH, uri.clone(), Some(json!({"name": "x"})))
+                .await
+                .0,
+            StatusCode::FORBIDDEN,
+            "{base}"
+        );
+        assert_eq!(
+            go(&cat, Method::DELETE, uri, None).await.0,
+            StatusCode::FORBIDDEN,
+            "{base}"
+        );
+    }
+}

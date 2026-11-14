@@ -41,6 +41,8 @@ pub struct WriteUser(pub AuthUser);
 pub struct PlanUser(pub AuthUser);
 /// Create and edit accounts: cookie session, the MCP dispatcher, or a bearer token with `accounts:write`.
 pub struct AccountUser(pub AuthUser);
+/// Create categories and tags: cookie session, the MCP dispatcher, or a bearer token with `categories:write`.
+pub struct CategoryUser(pub AuthUser);
 /// `mcp:<token name>` when the request comes from the MCP dispatcher.
 pub struct Source(pub Option<String>);
 /// Cookie session of an admin; else 403.
@@ -249,6 +251,23 @@ impl FromRequestParts<AppState> for AccountUser {
         }
         let SessionUser(u) = SessionUser::from_request_parts(parts, st).await?;
         Ok(AccountUser(u))
+    }
+}
+impl FromRequestParts<AppState> for CategoryUser {
+    type Rejection = AppError;
+    async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, AppError> {
+        if let Some(c) = parts.extensions.get::<McpCall>() {
+            return Ok(CategoryUser(c.user.clone()));
+        }
+        if let Some(t) = bearer(&parts.headers) {
+            let u = require_scope(
+                crate::tokens::authenticate(st, &t).await?,
+                "categories:write",
+            )?;
+            return Ok(CategoryUser(u));
+        }
+        let SessionUser(u) = SessionUser::from_request_parts(parts, st).await?;
+        Ok(CategoryUser(u))
     }
 }
 impl FromRequestParts<AppState> for Source {

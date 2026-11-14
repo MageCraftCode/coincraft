@@ -140,6 +140,8 @@ fn required_of(tool: &str) -> &'static [&'static str] {
         "adjust_balance" => &["account_id", "target_balance", "idempotency_key"],
         "create_budget" => &["name", "category_id", "limit", "idempotency_key"],
         "create_account" => &["name", "currency", "idempotency_key"],
+        "create_category" => &["name", "kind"],
+        "create_tag" => &["name"],
         "create_recurring" => &[
             "account_id",
             "kind",
@@ -365,6 +367,21 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
             ]),
         ),
         (
+            "create_category",
+            "Create a category. `kind` is expense or income. `icon` is a lowercase icon name (a-z, 0-9, -; at most 40 characters), `color` a #rrggbb hex. A name already in use for that kind returns name_taken: list the categories first.",
+            props(&[
+                ("name", "string"),
+                ("kind", "string"),
+                ("icon", "string"),
+                ("color", "string"),
+            ]),
+        ),
+        (
+            "create_tag",
+            "Create a tag. A name already in use returns name_taken: list the tags first.",
+            props(&[("name", "string")]),
+        ),
+        (
             "update_account",
             "Change an account you own by id: `name`, `type` (cash, bank, card, savings, other), `initial_balance`, `balance_limit` (null clears it), `archived`, `sort_order`. The currency cannot change. Accounts shared with you are refused.",
             props(&[
@@ -489,6 +506,7 @@ fn scopes_of(tool: &str) -> &'static [&'static str] {
         | "create_recurring"
         | "update_recurring" => &["budgets:write"],
         "create_account" | "update_account" => &["accounts:write"],
+        "create_category" | "create_tag" => &["categories:write"],
         "delete_entry" => &["entries:write", "delete"],
         "convert_to_installments" => &["entries:write", "budgets:write"],
         "pay_off_installments" | "delete_installment_plan" => {
@@ -1060,6 +1078,14 @@ async fn call_tool(
                     return Err(bad("not_future"));
                 }
             }
+            send(m, token, u, Method::POST, path, Some(body(args, schema)?)).await
+        }
+        "create_category" | "create_tag" => {
+            let path = if name == "create_tag" {
+                "/tags"
+            } else {
+                "/categories"
+            };
             send(m, token, u, Method::POST, path, Some(body(args, schema)?)).await
         }
         "adjust_balance" => {

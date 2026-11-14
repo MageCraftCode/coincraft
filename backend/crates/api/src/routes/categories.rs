@@ -4,7 +4,7 @@ use crate::{
     AppState,
     db::as_user,
     error::{ApiJson, ApiPath, ApiQuery, AppError},
-    session::{AuthUser, SessionUser},
+    session::{AuthUser, CategoryUser, SessionUser},
 };
 use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
@@ -162,7 +162,7 @@ pub struct CategoryIn {
 #[utoipa::path(post, path = "/categories", request_body = CategoryIn, responses((status = 201, body = CategoryOut)))]
 pub async fn create_category(
     State(st): State<AppState>,
-    SessionUser(u): SessionUser,
+    CategoryUser(u): CategoryUser,
     ApiJson(r): ApiJson<CategoryIn>,
 ) -> Result<(StatusCode, Json<CategoryOut>), AppError> {
     check_name(&r.name)?;
@@ -318,7 +318,7 @@ pub struct TagIn {
 #[utoipa::path(post, path = "/tags", request_body = TagIn, responses((status = 201, body = TagOut)))]
 pub async fn create_tag(
     State(st): State<AppState>,
-    SessionUser(u): SessionUser,
+    CategoryUser(u): CategoryUser,
     ApiJson(r): ApiJson<TagIn>,
 ) -> Result<(StatusCode, Json<TagOut>), AppError> {
     check_name(&r.name)?;

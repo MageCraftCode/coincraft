@@ -11,6 +11,7 @@ Personal API tokens let scripts and [AI agents](agents-mcp.md) call CoinCraft wi
 - **Entries** (`entries:write`): create and edit expenses, incomes and transfers.
 - **Planning** (`budgets:write`): budgets, recurring rules and planned entries.
 - **Accounts** (`accounts:write`): create and edit accounts (name, type, opening balance, balance limit, archive). It never deletes or shares an account, and you can only edit accounts you own.
+- **Categories** (`categories:write`): create categories and tags only; it never edits, merges or deletes them.
 - **Delete** (`delete`, off by default): needed on top of the permission for whatever is deleted. Give it only to an agent that must delete.
 
 Scopes are enforced on the whole API, not only on MCP.
