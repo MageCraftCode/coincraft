@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT display_name, language, theme, timezone, main_currency, monthly_report, notify_entries, month_start_day FROM app_user WHERE id = $1",
+  "query": "SELECT display_name, language, theme, timezone, main_currency, monthly_report, notify_entries, month_start_day, hidden_accounts FROM app_user WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,17 @@
             "name": "month_start_day"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "hidden_accounts",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "hidden_accounts"
+          }
+        }
       }
     ],
     "parameters": {
@@ -105,8 +116,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "84d1de562e4abcb4844f18f04a54ae1ee671962ed3a3b759b2b2719be4b9654e"
+  "hash": "6e2663ea93d9481f218990eca5636ff6c14e615394a511e60eb7e7421f5b5fd9"
 }

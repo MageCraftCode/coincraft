@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT e.id, e.account_id, e.kind, e.amount, e.currency, e.occurred_at, e.time_known,\n               e.description, e.review_state, e.source, e.original_amount, e.original_currency, e.rule_id, e.occurrence_date, e.latitude, e.longitude, e.accuracy_m, e.fx_override,\n               CASE WHEN e.created_by IS NOT DISTINCT FROM pw_uid() THEN e.remind_at END AS \"remind_at?\",\n               e.split_parent_id, p.id AS \"pair_id?\", e.foreign_category,\n               e.created_by IS NOT DISTINCT FROM pw_uid() AS \"by_me!\",\n               a.owner_id = pw_uid() AS \"own!\",\n               (e.kind = 'transfer' AND p.id IS NULL) AS \"one_sided!\",\n               oc.id AS \"oc_id?\", oc.name AS \"oc_name?\", oc.is_system AS \"oc_system?\",\n               mc.id AS \"mc_id?\", mc.name AS \"mc_name?\",\n               sc.id AS \"sc_id?\",\n               COALESCE(NULLIF(u.display_name, ''), split_part(u.email, '@', 1)) AS \"owner_name!\",\n               COALESCE(NULLIF(cu.display_name, ''), split_part(cu.email, '@', 1)) AS \"creator_name?\",\n               me.main_currency AS \"main_currency!\",\n               ip.id AS \"ip_id?\", e.installment_no AS \"ip_no?\", ip.n AS \"ip_n?\", ip.total AS \"ip_total?\",\n               -- the early-payoff entry (no 0) settles the plan; a cuota owes what the cuotas up to it have not paid\n               CASE WHEN e.installment_no = 0 THEN 0 ELSE ip.total - COALESCE((\n                   SELECT sum(-x.amount) FROM entry x\n                   WHERE x.installment_plan_id = ip.id AND x.installment_no BETWEEN 1 AND e.installment_no), 0)\n               END AS \"ip_left?\",\n               CASE WHEN e.installment_no = 0 THEN (SELECT count(*) FROM entry x\n                   WHERE x.installment_plan_id = ip.id AND x.installment_no >= 1)\n                    ELSE e.installment_no END AS \"ip_paid?\"\n        FROM entry e\n        JOIN app_user me ON me.id = pw_uid()\n        JOIN account a ON a.id = e.account_id\n        JOIN app_user u ON u.id = a.owner_id\n        LEFT JOIN app_user cu ON cu.id = e.created_by\n        LEFT JOIN entry p ON p.id = e.transfer_pair_id\n        LEFT JOIN installment_plan ip ON ip.id = e.installment_plan_id\n        LEFT JOIN category oc ON oc.id = e.category_id\n        LEFT JOIN category mc ON a.owner_id <> pw_uid() AND mc.owner_id = pw_uid()\n             AND NOT mc.is_system AND mc.kind = oc.kind\n             AND lower(mc.name) = lower(CASE WHEN oc.is_system THEN e.foreign_category ELSE oc.name END)\n        LEFT JOIN category sc ON sc.owner_id = pw_uid() AND sc.is_system\n             AND sc.kind = CASE WHEN e.kind IN ('expense', 'income') THEN e.kind\n                                WHEN e.amount < 0 THEN 'expense' ELSE 'income' END\n        WHERE ($1::timestamptz IS NULL OR e.occurred_at >= $1)\n          AND ($2::timestamptz IS NULL OR e.occurred_at < $2)\n          AND ($3::uuid IS NULL OR e.account_id = $3)\n          AND ($4::uuid[] IS NULL OR e.id = ANY($4))\n          AND ($5::uuid[] IS NULL OR NOT e.account_id = ANY($5))\n        ORDER BY e.occurred_at, e.id\n        ",
+  "query": "\n        SELECT e.id, e.account_id, e.kind, e.amount, e.currency, e.occurred_at, e.time_known,\n               e.description, e.review_state, e.source, e.original_amount, e.original_currency, e.rule_id, e.occurrence_date, e.latitude, e.longitude, e.accuracy_m, e.fx_override,\n               CASE WHEN e.created_by IS NOT DISTINCT FROM pw_uid() THEN e.remind_at END AS \"remind_at?\",\n               e.split_parent_id, p.id AS \"pair_id?\", e.foreign_category,\n               e.created_by IS NOT DISTINCT FROM pw_uid() AS \"by_me!\",\n               a.owner_id = pw_uid() AS \"own!\",\n               (e.kind = 'transfer' AND p.id IS NULL) AS \"one_sided!\",\n               COALESCE(e.kind = 'transfer' AND p.account_id = ANY($5), false) AS \"pair_excluded!\",\n               oc.id AS \"oc_id?\", oc.name AS \"oc_name?\", oc.is_system AS \"oc_system?\",\n               mc.id AS \"mc_id?\", mc.name AS \"mc_name?\",\n               sc.id AS \"sc_id?\",\n               COALESCE(NULLIF(u.display_name, ''), split_part(u.email, '@', 1)) AS \"owner_name!\",\n               COALESCE(NULLIF(cu.display_name, ''), split_part(cu.email, '@', 1)) AS \"creator_name?\",\n               me.main_currency AS \"main_currency!\",\n               ip.id AS \"ip_id?\", e.installment_no AS \"ip_no?\", ip.n AS \"ip_n?\", ip.total AS \"ip_total?\",\n               -- the early-payoff entry (no 0) settles the plan; a cuota owes what the cuotas up to it have not paid\n               CASE WHEN e.installment_no = 0 THEN 0 ELSE ip.total - COALESCE((\n                   SELECT sum(-x.amount) FROM entry x\n                   WHERE x.installment_plan_id = ip.id AND x.installment_no BETWEEN 1 AND e.installment_no), 0)\n               END AS \"ip_left?\",\n               CASE WHEN e.installment_no = 0 THEN (SELECT count(*) FROM entry x\n                   WHERE x.installment_plan_id = ip.id AND x.installment_no >= 1)\n                    ELSE e.installment_no END AS \"ip_paid?\"\n        FROM entry e\n        JOIN app_user me ON me.id = pw_uid()\n        JOIN account a ON a.id = e.account_id\n        JOIN app_user u ON u.id = a.owner_id\n        LEFT JOIN app_user cu ON cu.id = e.created_by\n        LEFT JOIN entry p ON p.id = e.transfer_pair_id\n        LEFT JOIN installment_plan ip ON ip.id = e.installment_plan_id\n        LEFT JOIN category oc ON oc.id = e.category_id\n        LEFT JOIN category mc ON a.owner_id <> pw_uid() AND mc.owner_id = pw_uid()\n             AND NOT mc.is_system AND mc.kind = oc.kind\n             AND lower(mc.name) = lower(CASE WHEN oc.is_system THEN e.foreign_category ELSE oc.name END)\n        LEFT JOIN category sc ON sc.owner_id = pw_uid() AND sc.is_system\n             AND sc.kind = CASE WHEN e.kind IN ('expense', 'income') THEN e.kind\n                                WHEN e.amount < 0 THEN 'expense' ELSE 'income' END\n        WHERE ($1::timestamptz IS NULL OR e.occurred_at >= $1)\n          AND ($2::timestamptz IS NULL OR e.occurred_at < $2)\n          AND ($3::uuid IS NULL OR e.account_id = $3)\n          AND ($4::uuid[] IS NULL OR e.id = ANY($4))\n          AND ($5::uuid[] IS NULL OR NOT e.account_id = ANY($5))\n        ORDER BY e.occurred_at, e.id\n        ",
   "describe": {
     "columns": [
       {
@@ -260,6 +260,12 @@
       },
       {
         "ordinal": 25,
+        "name": "pair_excluded!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 26,
         "name": "oc_id?",
         "type_info": "Uuid",
         "origin": {
@@ -270,7 +276,7 @@
         }
       },
       {
-        "ordinal": 26,
+        "ordinal": 27,
         "name": "oc_name?",
         "type_info": "Text",
         "origin": {
@@ -281,7 +287,7 @@
         }
       },
       {
-        "ordinal": 27,
+        "ordinal": 28,
         "name": "oc_system?",
         "type_info": "Bool",
         "origin": {
@@ -292,7 +298,7 @@
         }
       },
       {
-        "ordinal": 28,
+        "ordinal": 29,
         "name": "mc_id?",
         "type_info": "Uuid",
         "origin": {
@@ -303,7 +309,7 @@
         }
       },
       {
-        "ordinal": 29,
+        "ordinal": 30,
         "name": "mc_name?",
         "type_info": "Text",
         "origin": {
@@ -314,7 +320,7 @@
         }
       },
       {
-        "ordinal": 30,
+        "ordinal": 31,
         "name": "sc_id?",
         "type_info": "Uuid",
         "origin": {
@@ -325,19 +331,19 @@
         }
       },
       {
-        "ordinal": 31,
+        "ordinal": 32,
         "name": "owner_name!",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 32,
+        "ordinal": 33,
         "name": "creator_name?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 33,
+        "ordinal": 34,
         "name": "main_currency!",
         "type_info": "Text",
         "origin": {
@@ -348,7 +354,7 @@
         }
       },
       {
-        "ordinal": 34,
+        "ordinal": 35,
         "name": "ip_id?",
         "type_info": "Uuid",
         "origin": {
@@ -359,7 +365,7 @@
         }
       },
       {
-        "ordinal": 35,
+        "ordinal": 36,
         "name": "ip_no?",
         "type_info": "Int4",
         "origin": {
@@ -370,7 +376,7 @@
         }
       },
       {
-        "ordinal": 36,
+        "ordinal": 37,
         "name": "ip_n?",
         "type_info": "Int4",
         "origin": {
@@ -381,7 +387,7 @@
         }
       },
       {
-        "ordinal": 37,
+        "ordinal": 38,
         "name": "ip_total?",
         "type_info": "Numeric",
         "origin": {
@@ -392,13 +398,13 @@
         }
       },
       {
-        "ordinal": 38,
+        "ordinal": 39,
         "name": "ip_left?",
         "type_info": "Numeric",
         "origin": "Expression"
       },
       {
-        "ordinal": 39,
+        "ordinal": 40,
         "name": "ip_paid?",
         "type_info": "Int8",
         "origin": "Expression"
@@ -439,6 +445,7 @@
       null,
       null,
       null,
+      null,
       false,
       false,
       false,
@@ -456,5 +463,5 @@
       null
     ]
   },
-  "hash": "6d200ee5e4d3065d8c6da4df5da396846123e330a95109751b80a8a940f58f88"
+  "hash": "97b09e0f6802a8aa506349fed137885113070274bae284c9d2ae9df27738486d"
 }

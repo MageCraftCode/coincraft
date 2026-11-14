@@ -68,7 +68,7 @@ fn period() -> Value {
         "month": {"type": "string", "description": "YYYY-MM: the financial month that starts in that month (the user picks its start day, default the 1st; or use from+to)"},
         "from": {"type": "string", "description": "YYYY-MM-DD in the user's timezone, or RFC 3339"},
         "to": {"type": "string", "description": "exclusive end, same formats; at most 400 days"},
-        "exclude": {"type": "string", "description": "comma-separated account ids to leave out"}
+        "exclude": {"type": "string", "description": "comma-separated account ids to leave out; default: the accounts the user switched off (see `hidden` in accounts); pass empty to include all"}
     })
 }
 fn period_and(extra: Value) -> Value {
@@ -233,7 +233,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
             json!({
                 "from": {"type": "string", "description": "first month YYYY-MM"},
                 "months": {"type": "integer"},
-                "exclude": {"type": "string"},
+                "exclude": {"type": "string", "description": "account ids to leave out; default: the accounts the user switched off; pass empty to include all"},
                 "estimates": {"type": "boolean"}
             }),
         ),

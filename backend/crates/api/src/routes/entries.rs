@@ -505,15 +505,27 @@ pub struct ListQuery {
     exclude: Option<String>,
 }
 
-/// `exclude=<uuid>,<uuid>`; a bad id is a 400.
-pub(crate) fn parse_exclude(s: Option<&str>) -> Result<Option<Vec<Uuid>>, AppError> {
-    s.filter(|s| !s.is_empty())
-        .map(|s| {
-            s.split(',')
-                .map(|i| i.parse().map_err(|_| AppError::Validation("bad_request")))
-                .collect()
-        })
-        .transpose()
+/// `exclude=<uuid>,<uuid>`; a bad id is a 400. Absent = the caller's switched-off accounts
+/// (`app_user.hidden_accounts`); present but empty = none. `tx` must come from `db::as_user`.
+pub(crate) async fn parse_exclude(
+    tx: &mut sqlx::PgConnection,
+    s: Option<&str>,
+) -> Result<Option<Vec<Uuid>>, AppError> {
+    let Some(s) = s else {
+        let h = sqlx::query_scalar!(
+            r#"SELECT hidden_accounts AS "h!" FROM app_user WHERE id = pw_uid()"#
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        return Ok(Some(h).filter(|h| !h.is_empty()));
+    };
+    if s.is_empty() {
+        return Ok(None);
+    }
+    s.split(',')
+        .map(|i| i.parse().map_err(|_| AppError::Validation("bad_request")))
+        .collect::<Result<_, _>>()
+        .map(Some)
 }
 
 /// RFC 3339, or `YYYY-MM-DD` = start of that day in the caller's timezone.
@@ -565,8 +577,8 @@ pub async fn list(
         &u.timezone,
         u.month_start_day,
     )?;
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
     if let Some(acc) = q.account {
         sqlx::query_scalar!("SELECT pw_account_access($1)", acc)
             .fetch_one(&mut *tx)
@@ -623,8 +635,8 @@ pub async fn projected(
         &u.timezone,
         u.month_start_day,
     )?;
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
     if let Some(acc) = q.account {
         sqlx::query_scalar!("SELECT pw_account_access($1)", acc)
             .fetch_one(&mut *tx)

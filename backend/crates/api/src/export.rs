@@ -367,6 +367,7 @@ mod tests {
             created_by_me: true,
             shared: false,
             one_sided_transfer: false,
+            pair_excluded: false,
             source: None,
             original: None,
             installment: None,

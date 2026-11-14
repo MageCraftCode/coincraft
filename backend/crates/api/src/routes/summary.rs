@@ -87,9 +87,9 @@ pub async fn summary(
         tz,
         u.month_start_day,
     )?;
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let (from_day, to_day) = (local_date(from, tz), local_date(to, tz));
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
     let entries = sharing::entries_where(
         &mut tx,
         &Filter {
@@ -277,6 +277,132 @@ mod tests {
         assert_eq!(b["expenses"], "1000.00");
         let (_, b) = get(&app, &o, &format!("month=2026-10&exclude={}", fx.acc)).await;
         assert_eq!(b["expenses"], "300.00");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn hidden_account_is_the_default_exclude_and_its_transfers_count(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let call = |m, p: &'static str, b| testutil::call_as(app.clone(), m, p, &o, b);
+        let (_, acc) = call(
+            Method::POST,
+            "/api/accounts",
+            Some(json!({"name": "Ahorro", "currency": "CRC"})),
+        )
+        .await;
+        let ahorro = acc["id"].as_str().unwrap().to_owned();
+        let tr = |from: &str, to: &str, amount: &str, key: &str| {
+            json!({"from_account": from, "to_account": to, "amount": amount,
+                   "occurred_at": "2026-10-20T15:00:00Z", "idempotency_key": key})
+        };
+        let fxacc = fx.acc.to_string();
+        let (s, _) = call(
+            Method::POST,
+            "/api/transfers",
+            Some(tr(&fxacc, &ahorro, "500", "a")),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED);
+        let (s, _) = call(
+            Method::POST,
+            "/api/transfers",
+            Some(tr(&ahorro, &fxacc, "200", "b")),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED);
+
+        // nothing hidden: both transfers are two-sided and skipped
+        let (_, b) = get(&app, &o, "month=2026-10").await;
+        assert_eq!(
+            (b["expenses"].as_str(), b["incomes"].as_str()),
+            (Some("1000.00"), Some("0.00"))
+        );
+
+        let (s, me) = call(
+            Method::PATCH,
+            "/api/me",
+            Some(json!({"hidden_accounts": [ahorro]})),
+        )
+        .await;
+        assert_eq!(
+            (s, me["hidden_accounts"][0].as_str()),
+            (StatusCode::OK, Some(ahorro.as_str()))
+        );
+        let (_, list) = call(Method::GET, "/api/accounts", None).await;
+        let hidden: Vec<_> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| {
+                (
+                    a["name"].as_str().unwrap().to_owned(),
+                    a["hidden"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert!(hidden.contains(&("Ahorro".into(), true)));
+        assert!(hidden.iter().any(|(_, h)| !h));
+
+        // no `exclude` param: the stored set applies; the legs to/from it count by sign
+        let (_, b) = get(&app, &o, "month=2026-10").await;
+        assert_eq!(
+            (b["expenses"].as_str(), b["incomes"].as_str()),
+            (Some("1500.00"), Some("200.00"))
+        );
+        // an explicit empty `exclude=` overrides it
+        let (_, b) = get(&app, &o, "month=2026-10&exclude=").await;
+        assert_eq!(
+            (b["expenses"].as_str(), b["incomes"].as_str()),
+            (Some("1000.00"), Some("0.00"))
+        );
+
+        let (_, g) = call(Method::GET, "/api/graphs?kind=expense&month=2026-10", None).await;
+        let t = g["categories"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "Transfers")
+            .unwrap();
+        assert_eq!(
+            (t["id"].as_str(), t["sum"].as_str()),
+            (Some("00000000-0000-0000-0000-000000000000"), Some("500.00"))
+        );
+        let (_, g) = call(
+            Method::GET,
+            "/api/graphs/entries?kind=expense&month=2026-10&category=00000000-0000-0000-0000-000000000000",
+            None,
+        )
+        .await;
+        assert_eq!(g["count"], 1);
+
+        // the stored leg flag: only the visible side of a transfer into an excluded account
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        let ex = Some(vec![ahorro.parse().unwrap()]);
+        let f = |exclude| crate::sharing::Filter {
+            exclude,
+            ..Default::default()
+        };
+        let v = crate::sharing::entries_where(&mut tx, &f(ex))
+            .await
+            .unwrap();
+        let t: Vec<_> = v.iter().filter(|e| e.kind == "transfer").collect();
+        assert_eq!((t.len(), t.iter().all(|e| e.pair_excluded)), (2, true));
+        let v = crate::sharing::entries_where(&mut tx, &f(None))
+            .await
+            .unwrap();
+        assert!(v.iter().all(|e| !e.pair_excluded));
+        tx.rollback().await.unwrap();
+
+        // pruned: an empty set clears it
+        let (_, me) = call(
+            Method::PATCH,
+            "/api/me",
+            Some(json!({"hidden_accounts": []})),
+        )
+        .await;
+        assert_eq!(me["hidden_accounts"], json!([]));
     }
 
     #[sqlx::test(migrations = "../../migrations")]

@@ -34,6 +34,8 @@ pub struct AccountOut {
     pub sort_order: i32,
     pub access: String,
     pub shared: bool,
+    /// Switched off by the viewer: left out of totals and graphs unless `exclude` says otherwise.
+    pub hidden: bool,
 }
 
 /// Visible accounts (all, or just `id`). Balance = initial + entries, split parents excluded
@@ -54,9 +56,11 @@ pub(crate) async fn account_out(
     )
     .fetch_all(&mut *tx)
     .await?;
-    let main = sqlx::query_scalar!("SELECT main_currency FROM app_user WHERE id = pw_uid()")
-        .fetch_one(&mut *tx)
-        .await?;
+    let me =
+        sqlx::query!("SELECT main_currency, hidden_accounts FROM app_user WHERE id = pw_uid()")
+            .fetch_one(&mut *tx)
+            .await?;
+    let main = me.main_currency;
     let now = chrono::Utc::now();
     let day = sharing::cr_date(now);
     let rates = if rows.iter().any(|r| r.currency != main) {
@@ -84,6 +88,7 @@ pub(crate) async fn account_out(
                     b.to_string()
                 }),
             below_limit: r.balance_limit.is_some_and(|l| r.balance < l),
+            hidden: me.hidden_accounts.contains(&r.id),
             id: r.id,
             name: r.name,
             currency: r.currency,

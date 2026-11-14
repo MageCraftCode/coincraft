@@ -163,7 +163,6 @@ pub async fn planning(
     if window.len() != n as usize || from < lo || last > hi {
         return Err(bad);
     }
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let horizon = today + Days::new(60);
     // Last day we need: the window's, or the 60-day upcoming list's.
     let end = add_months(last, 1)
@@ -180,6 +179,7 @@ pub async fn planning(
     };
 
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
     let entries = sharing::entries_where(
         &mut tx,
         &Filter {
@@ -1046,6 +1046,37 @@ mod tests {
             .map(|m| dec(&m["balance"]))
             .collect();
         assert_eq!(bal, [Decimal::ZERO, Decimal::from(700), Decimal::from(550)]);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn transfer_to_a_switched_off_account_is_a_month_expense(pool: PgPool) {
+        let (_st, app, fx, o) = setup(pool).await;
+        let other = ok(
+            &app,
+            &o,
+            Method::POST,
+            "/api/accounts",
+            Some(json!({"name": "Otra", "currency": "CRC"})),
+        )
+        .await["id"]
+            .clone();
+        let body = json!({"from_account": fx.acc, "to_account": other, "amount": "300",
+            "occurred_at": noon(first(-1).with_day(12).unwrap()), "idempotency_key": "t1"});
+        ok(&app, &o, Method::POST, "/api/transfers", Some(body)).await;
+        let month = first(-1).format("%Y-%m").to_string();
+        let actual = |ex: String| {
+            let (app, o, month) = (app.clone(), o.clone(), month.clone());
+            async move {
+                let q = format!("/api/planning?from={month}&months=2&estimates=false&exclude={ex}");
+                let r = ok(&app, &o, Method::GET, &q, None).await;
+                dec(&r["months"][0]["expenses"]["actual"])
+            }
+        };
+        assert_eq!(actual(String::new()).await, Decimal::ZERO);
+        assert_eq!(
+            actual(other.as_str().unwrap().into()).await,
+            Decimal::from(300)
+        );
     }
 
     #[sqlx::test(migrations = "../../migrations")]
