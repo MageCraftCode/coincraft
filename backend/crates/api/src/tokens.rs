@@ -14,8 +14,8 @@ use uuid::Uuid;
 
 /// `budgets:write` covers budgets, recurring rules and planned (future-dated or repeating) entries;
 /// `accounts:write` creates and edits accounts (never deletes or shares them); `categories:write` only creates
-/// categories and tags; `delete` is
-/// off by default and needed, besides the write scope, for any DELETE. Enforced by the extractors, so it holds on
+/// categories and tags; `delete`
+/// is off by default and needed, besides the write scope, for any DELETE. Enforced by the extractors, so it holds on
 /// `/api` and `/mcp` alike.
 pub const SCOPES: [&str; 6] = [
     "read",
