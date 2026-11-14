@@ -32,13 +32,14 @@ Do not use Tailscale Funnel for this service: it has no per-path deny rule that 
 2. Pick the least scopes the agent needs (below) and a lifetime of 1 to 365 days (an expiry is required; shorter is safer).
 3. Copy the token (`cc_...`) now; it is shown once. Delete the token to revoke it.
 
-In the token form `entries:write` is called **Entries** and `budgets:write` is called **Planning**. For an always-on agent, pick a lifetime and set a calendar reminder to create a replacement token and revoke the old one before it expires.
+In the token form `entries:write` is called **Entries** `budgets:write` is called **Planning** and `accounts:write` is called **Accounts**. For an always-on agent, pick a lifetime and set a calendar reminder to create a replacement token and revoke the old one before it expires.
 
 | Scope | Allows |
 |---|---|
 | `read` | All read tools (`whoami`, lookups of ids). Without it the agent cannot look up the account, category and tag ids that writes need. |
 | `entries:write` | Create and edit entries (dated now or in the past), transfers, and the Review actions. |
 | `budgets:write` | Budgets, recurring rules, and anything planned: future-dated entries, planned transfers and repeating entries need this scope even through `create_entry` / `create_transfer` (otherwise `budgets_scope_required`). |
+| `accounts:write` | Creating and editing accounts (`create_account`, `update_account`, including archiving). Never deleting or sharing; only accounts you own (an account shared with you is refused). Tokens made before this scope existed do not have it. |
 | `delete` | Deleting. Off by default; a delete needs `delete` **and** the domain scope (`entries:write` for `delete_entry`, `budgets:write` for budgets and recurring rules). |
 
 Scopes apply to bearer tokens on the whole HTTP API, not only `/mcp`. A tool the token cannot use is not listed to the agent. **Limitation: tokens are per user, not per account.** A token with `read` sees everything you can see, and one with `entries:write` can edit every entry you can write to, including accounts shared with you, not only the ones it created. To confine an agent to one account:
@@ -89,13 +90,14 @@ Least-privilege check: with a token that lacks `delete`, a delete is refused and
 ```
 (A tool name that does not exist at all gets a JSON-RPC error `-32602 unknown tool` instead.) Confirm with `entry` that the row is still there.
 
-Suggested scope sets: an expense logger is `read` + `entries:write`; a reporter is `read`; add `budgets:write` only for an agent that plans. A token stops working when it expires (1 to 365 days) and then gets `401`; create a new one before that date.
+Suggested scope sets: an expense logger is `read` + `entries:write`; a reporter is `read`; add `budgets:write` only for an agent that plans and `accounts:write` only for one that manages your accounts. A token stops working when it expires (1 to 365 days) and then gets `401`; create a new one before that date.
 
 ## Tools
 
 - **`read`** (list calls return ids; use them below): `whoami` (user, timezone, currency, scopes), `accounts` (balances), `categories`, `tags`, `entries` (period, filters, paged), `entry`, `summary` (period totals, by category and day), `graphs`, `budgets`, `planning`, `review` (bank-import queue, no raw mail text), `fx_rate`.
 - **`entries:write`**: `create_entry`, `update_entry`, `create_transfer`, `adjust_balance` (sets an account to a target balance with one `adjustment` entry; `entries` lists it with kind `adjustment`), `review_accept`, `review_set_category` (`apply_always` also creates a rule for the merchant).
 - **`budgets:write`**: `create_planned_entry`, `create_budget`, `update_budget`, `create_recurring`, `update_recurring`.
+- **`accounts:write`**: `create_account` (`name`, `currency` CRC, USD or EUR, optional `type` cash, bank, card, savings or other, `initial_balance`, `balance_limit`; `idempotency_key` is required, a retry returns the same account) and `update_account` (an account id; `name`, `type`, `initial_balance`, `balance_limit`, `archived`, `sort_order`; the currency cannot change).
 - **Installments** (0 % monthly plans, see [Installments](installments.md)): `convert_to_installments` (an expense id, 2 to 60 payments, optional `first_date`, `idempotency_key`; needs `entries:write` and `budgets:write` because the later payments are planned entries) and, with `delete` as well, `pay_off_installments` (a **plan id**, shown as `installment.plan_id` on the entries, and a date) and `delete_installment_plan`.
 - **`delete`** (plus the domain scope): `delete_entry`, `delete_budget`, `delete_recurring`.
 

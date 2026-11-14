@@ -12,10 +12,17 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// `budgets:write` covers budgets, recurring rules and planned (future-dated or repeating) entries; `delete` is
+/// `budgets:write` covers budgets, recurring rules and planned (future-dated or repeating) entries;
+/// `accounts:write` creates and edits accounts (never deletes or shares them); `delete` is
 /// off by default and needed, besides the write scope, for any DELETE. Enforced by the extractors, so it holds on
 /// `/api` and `/mcp` alike.
-pub const SCOPES: [&str; 4] = ["read", "entries:write", "budgets:write", "delete"];
+pub const SCOPES: [&str; 5] = [
+    "read",
+    "entries:write",
+    "budgets:write",
+    "accounts:write",
+    "delete",
+];
 
 /// Bearer lookup: unknown, revoked (deleted), expired or disabled-user tokens are 401.
 /// Scope is checked by the caller (`AuthUser` / `WriteUser` extractors), per route.

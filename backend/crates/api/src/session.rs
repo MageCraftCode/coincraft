@@ -39,6 +39,8 @@ pub struct WriteUser(pub AuthUser);
 /// Budgets and recurring rules: cookie session, the MCP dispatcher, or a bearer token with `budgets:write`
 /// (and `delete` on DELETE).
 pub struct PlanUser(pub AuthUser);
+/// Create and edit accounts: cookie session, the MCP dispatcher, or a bearer token with `accounts:write`.
+pub struct AccountUser(pub AuthUser);
 /// `mcp:<token name>` when the request comes from the MCP dispatcher.
 pub struct Source(pub Option<String>);
 /// Cookie session of an admin; else 403.
@@ -233,6 +235,20 @@ impl FromRequestParts<AppState> for PlanUser {
         }
         let SessionUser(u) = SessionUser::from_request_parts(parts, st).await?;
         Ok(PlanUser(u))
+    }
+}
+impl FromRequestParts<AppState> for AccountUser {
+    type Rejection = AppError;
+    async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, AppError> {
+        if let Some(c) = parts.extensions.get::<McpCall>() {
+            return Ok(AccountUser(c.user.clone()));
+        }
+        if let Some(t) = bearer(&parts.headers) {
+            let u = require_scope(crate::tokens::authenticate(st, &t).await?, "accounts:write")?;
+            return Ok(AccountUser(u));
+        }
+        let SessionUser(u) = SessionUser::from_request_parts(parts, st).await?;
+        Ok(AccountUser(u))
     }
 }
 impl FromRequestParts<AppState> for Source {

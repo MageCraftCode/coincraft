@@ -2202,6 +2202,8 @@ export interface components {
         AccountIn: {
             balance_limit?: string | null;
             currency: string;
+            /** @description A retry with the same key returns the account the first call made (200), whatever else changed. */
+            idempotency_key?: string | null;
             initial_balance?: string | null;
             name: string;
             type?: string | null;
@@ -4052,6 +4054,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Retry of an earlier idempotency_key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountOut"];
+                };
+            };
             201: {
                 headers: {
                     [name: string]: unknown;

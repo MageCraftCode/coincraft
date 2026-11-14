@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeftRight, CalendarClock, CalendarRange, Check, CircleAlert, CircleCheck, Clock, Copy, Eye, KeyRound, Plus, Terminal, Trash2, TriangleAlert } from '@lucide/svelte';
+	import { ArrowLeftRight, CalendarClock, CalendarRange, Check, CircleAlert, CircleCheck, Clock, Copy, Eye, KeyRound, Landmark, Plus, Terminal, Trash2, TriangleAlert } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import Loader from '#lib/ui/Loader.svelte';
@@ -20,8 +20,8 @@
 		error = $state(''),
 		loaded = $state(false),
 		extra = $state<Record<string, boolean>>({});
-	const EXTRA = ['entries:write', 'budgets:write', 'delete'] as const;
-	const SCOPES = { read: Eye, 'entries:write': ArrowLeftRight, 'budgets:write': CalendarRange, delete: Trash2 } as const;
+	const EXTRA = ['entries:write', 'budgets:write', 'accounts:write', 'delete'] as const;
+	const SCOPES = { read: Eye, 'entries:write': ArrowLeftRight, 'budgets:write': CalendarRange, 'accounts:write': Landmark, delete: Trash2 } as const;
 	type Scope = keyof typeof SCOPES;
 	const btn = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold';
 	async function run(f: () => Promise<unknown>) {

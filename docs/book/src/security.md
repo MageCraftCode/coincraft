@@ -14,7 +14,7 @@ It does not defend against a compromised host (root on the server can read proce
 - Every row has an owner. Access is the owner or an explicit share (read or write), enforced in queries **and** by PostgreSQL row-level security (all user data tables; the `secret` table, which holds only encrypted credentials, has no RLS: its queries are scoped by user and each row's encryption is bound to its owner, so a row copied to another user does not decrypt). The app connects as a low-privilege role subject to RLS; migrations run as a separate owner role the app never receives.
 - Sessions: random cookie (`Secure`, `HttpOnly`, `SameSite=Strict`), 7 days idle and 30 days absolute; users can list and revoke sessions. State-changing API calls must be same-origin.
 - Optional TOTP two-factor with 10 single-use recovery codes. Login attempts are throttled per IP and per account, with a cap on concurrent password hashing.
-- Personal API tokens (`cc_...`) are shown once and stored only as a hash; scopes `read`, `entries:write`, `budgets:write` and `delete` (see [Agents (MCP)](user-guide/agents-mcp.md); `/mcp` refuses requests from the public tunnel); they stop working when a user is disabled.
+- Personal API tokens (`cc_...`) are shown once and stored only as a hash; scopes `read`, `entries:write`, `budgets:write`, `accounts:write` and `delete` (see [Agents (MCP)](user-guide/agents-mcp.md); `/mcp` refuses requests from the public tunnel); they stop working when a user is disabled.
 
 ## Mail access is read-only
 Bank-mail import logs in over IMAP with the user's own app password and only reads. The importer does not delete, move, or change flags.

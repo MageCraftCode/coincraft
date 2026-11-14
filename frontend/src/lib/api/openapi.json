@@ -50,6 +50,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "Retry of an earlier idempotency_key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            }
+          },
           "201": {
             "content": {
               "application/json": {
@@ -6348,6 +6358,13 @@
           },
           "currency": {
             "type": "string"
+          },
+          "idempotency_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A retry with the same key returns the account the first call made (200), whatever else changed."
           },
           "initial_balance": {
             "type": [

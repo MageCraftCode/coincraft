@@ -8,7 +8,7 @@ use crate::{
     routes::entries::{
         EntryOut, check_description, check_key, parse_time, view_one, writable_account,
     },
-    session::{AuthUser, SessionUser, Source, WriteUser},
+    session::{AccountUser, AuthUser, SessionUser, Source, WriteUser},
     sharing,
 };
 use axum::{Json, extract::State, http::StatusCode};
@@ -266,12 +266,14 @@ pub struct AccountIn {
     kind: Option<String>,
     initial_balance: Option<String>,
     balance_limit: Option<String>,
+    /// A retry with the same key returns the account the first call made (200), whatever else changed.
+    idempotency_key: Option<String>,
 }
 
-#[utoipa::path(post, path = "/accounts", request_body = AccountIn, responses((status = 201, body = AccountOut)))]
+#[utoipa::path(post, path = "/accounts", request_body = AccountIn, responses((status = 201, body = AccountOut), (status = 200, description = "Retry of an earlier idempotency_key", body = AccountOut)))]
 pub async fn create(
     State(st): State<AppState>,
-    SessionUser(u): SessionUser,
+    AccountUser(u): AccountUser,
     ApiJson(r): ApiJson<AccountIn>,
 ) -> Result<(StatusCode, Json<AccountOut>), AppError> {
     check_name(&r.name)?;
@@ -291,22 +293,39 @@ pub async fn create(
         .as_deref()
         .map(money::parse_signed)
         .transpose()?;
+    r.idempotency_key.as_deref().map(check_key).transpose()?;
     let mut tx = as_user(&st.pool, u.id).await?;
-    let id = sqlx::query_scalar!(
-        "INSERT INTO account (owner_id, name, currency, type, initial_balance, balance_limit)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+    // A racing retry waits for the first insert, then inserts nothing and reads that row.
+    let new = sqlx::query_scalar!(
+        "INSERT INTO account (owner_id, name, currency, type, initial_balance, balance_limit, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (owner_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
+         RETURNING id",
         u.id,
         r.name,
         r.currency,
         kind,
         initial,
-        limit
+        limit,
+        r.idempotency_key
     )
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
+    let (status, id) = match new {
+        Some(id) => (StatusCode::CREATED, id),
+        None => {
+            let id = sqlx::query_scalar!(
+                "SELECT id FROM account WHERE owner_id = pw_uid() AND idempotency_key = $1",
+                r.idempotency_key
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            (StatusCode::OK, id)
+        }
+    };
     let out = one(&mut tx, id).await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(out)))
+    Ok((status, Json(out)))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -335,7 +354,7 @@ pub struct AccountPatch {
 #[utoipa::path(patch, path = "/accounts/{id}", params(("id" = Uuid, Path)), request_body = AccountPatch, responses((status = 200, body = AccountOut)))]
 pub async fn update(
     State(st): State<AppState>,
-    SessionUser(u): SessionUser,
+    AccountUser(u): AccountUser,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(r): ApiJson<AccountPatch>,
 ) -> Result<Json<AccountOut>, AppError> {

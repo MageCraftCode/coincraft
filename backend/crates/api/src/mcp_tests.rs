@@ -1487,3 +1487,152 @@ async fn same_named_categories_resolve_by_filter_entry_kind_and_owner(pool: PgPo
     .await;
     assert_eq!((err, v), (true, json!({"code": "not_found"})));
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn account_tools_need_accounts_write_and_keep_ownership(pool: PgPool) {
+    let w = wsetup(pool).await;
+    let acc = owner_token(&w, &["read", "accounts:write"]).await;
+    let a = json!({"name": "Ahorros", "currency": "USD", "type": "savings", "initial_balance": "10", "idempotency_key": "ac1"});
+    // the other write scopes do not reach accounts, on the list or on call
+    assert!(
+        !names(&w.app, &w.all)
+            .await
+            .iter()
+            .any(|n| n.ends_with("_account"))
+    );
+    assert_eq!(
+        call(&w.app, &w.all, "create_account", a.clone()).await,
+        (true, json!({"code":"forbidden"}))
+    );
+    let l = names(&w.app, &acc).await;
+    assert!(l.contains(&"create_account".to_owned()) && l.contains(&"update_account".to_owned()));
+    assert!(!l.contains(&"create_entry".to_owned()));
+    // create; a retry with the same key returns the same account
+    let (err, x) = call(&w.app, &acc, "create_account", a.clone()).await;
+    assert!(
+        !err && x["currency"] == "USD" && x["type"] == "savings",
+        "{x}"
+    );
+    assert_eq!(call(&w.app, &acc, "create_account", a.clone()).await.1, x);
+    let (_, list) = call(&w.app, &acc, "accounts", json!({})).await;
+    let made = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["name"] == "Ahorros")
+        .count();
+    assert_eq!(made, 1, "one account despite the retry");
+    // the key is required and the REST rules apply
+    let mut nokey = a.clone();
+    nokey.as_object_mut().unwrap().remove("idempotency_key");
+    assert_eq!(
+        call(&w.app, &acc, "create_account", nokey).await,
+        (true, json!({"code":"invalid_idempotency_key"}))
+    );
+    let mut bad = a.clone();
+    bad["currency"] = json!("XXX");
+    bad["idempotency_key"] = json!("ac2");
+    assert_eq!(
+        call(&w.app, &acc, "create_account", bad).await,
+        (true, json!({"code":"invalid_currency"}))
+    );
+    // update: edit, archive, set and clear the limit
+    let id = x["id"].as_str().unwrap();
+    let (err, u) = call(
+        &w.app,
+        &acc,
+        "update_account",
+        json!({"id": id, "name": "Ahorros USD", "archived": true, "balance_limit": "5", "sort_order": 3}),
+    )
+    .await;
+    assert!(
+        !err && u["name"] == "Ahorros USD"
+            && u["archived"] == true
+            && u["balance_limit"] == "5.0000"
+            && u["sort_order"] == 3,
+        "{u}"
+    );
+    let (_, u) = call(
+        &w.app,
+        &acc,
+        "update_account",
+        json!({"id": id, "balance_limit": null}),
+    )
+    .await;
+    assert!(u["balance_limit"].is_null(), "{u}");
+    // the currency is not an argument
+    assert_eq!(
+        call(
+            &w.app,
+            &acc,
+            "update_account",
+            json!({"id": id, "currency": "CRC"})
+        )
+        .await,
+        (true, json!({"code":"bad_request"}))
+    );
+    // an editor of a shared account is refused, a stranger does not see it
+    let ec = login(w.app.clone(), "editor@x.io", PW).await;
+    let editor = token(w.app.clone(), &ec, &["read", "accounts:write"]).await;
+    let shared = json!({"id": w.fx.acc, "name": "Mia"});
+    assert_eq!(
+        call(&w.app, &editor, "update_account", shared.clone()).await,
+        (true, json!({"code":"forbidden"}))
+    );
+    let sc = login(w.app.clone(), "stranger@x.io", PW).await;
+    let stranger = token(w.app.clone(), &sc, &["read", "accounts:write"]).await;
+    assert_eq!(
+        call(&w.app, &stranger, "update_account", shared).await,
+        (true, json!({"code":"not_found"}))
+    );
+    // the same key of another user makes its own account
+    let (_, y) = call(&w.app, &stranger, "create_account", a).await;
+    assert_ne!(y["id"], x["id"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn api_accounts_need_accounts_write_for_bearer_tokens(pool: PgPool) {
+    let w = wsetup(pool).await;
+    let ent = owner_token(&w, &["read", "entries:write", "budgets:write", "delete"]).await;
+    let acc = owner_token(&w, &["read", "accounts:write"]).await;
+    let go = |t: &str, method: Method, uri: String, body: Option<Value>| {
+        let (app, t) = (w.app.clone(), t.to_owned());
+        async move { call_as(app, method, &uri, &bearer(&t), body).await }
+    };
+    let new = json!({"name": "Caja", "currency": "CRC", "idempotency_key": "k"});
+    let post = Method::POST;
+    assert_eq!(
+        go(
+            &ent,
+            post.clone(),
+            "/api/accounts".into(),
+            Some(new.clone())
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let (s, a) = go(
+        &acc,
+        post.clone(),
+        "/api/accounts".into(),
+        Some(new.clone()),
+    )
+    .await;
+    assert_eq!(s, StatusCode::CREATED, "{a}");
+    let (s, b) = go(&acc, post, "/api/accounts".into(), Some(new)).await;
+    assert_eq!((s, &b["id"]), (StatusCode::OK, &a["id"]));
+    let uri = format!("/api/accounts/{}", a["id"].as_str().unwrap());
+    let rename = Some(json!({"name": "Caja chica"}));
+    let patch = Method::PATCH;
+    assert_eq!(
+        go(&ent, patch.clone(), uri.clone(), rename.clone()).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(go(&acc, patch, uri.clone(), rename).await.0, StatusCode::OK);
+    // delete stays a cookie-session matter
+    assert_eq!(
+        go(&acc, Method::DELETE, uri, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+}

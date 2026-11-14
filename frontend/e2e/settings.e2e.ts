@@ -30,6 +30,7 @@ test('tokens_create_copy_revoke', async ({ page, context }, info) => {
 	const panel = page.getByRole('tabpanel', { name: 'API tokens' });
 	await expect(panel.getByText('You have no tokens yet')).toBeVisible();
 	await page.getByLabel('Token name').fill('claude-code');
+	await expect(page.getByRole('checkbox', { name: /^Accounts/ })).not.toBeChecked();
 	await page.getByRole('checkbox', { name: /^Delete/ }).check();
 	await page.getByRole('button', { name: 'Create token' }).click();
 	const dialog = page.getByRole('dialog', { name: 'Token created' });

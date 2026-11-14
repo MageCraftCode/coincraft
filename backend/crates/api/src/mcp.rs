@@ -139,6 +139,7 @@ fn required_of(tool: &str) -> &'static [&'static str] {
         ],
         "adjust_balance" => &["account_id", "target_balance", "idempotency_key"],
         "create_budget" => &["name", "category_id", "limit", "idempotency_key"],
+        "create_account" => &["name", "currency", "idempotency_key"],
         "create_recurring" => &[
             "account_id",
             "kind",
@@ -150,6 +151,7 @@ fn required_of(tool: &str) -> &'static [&'static str] {
         "review_set_category" => &["id", "category_id"],
         "entry"
         | "update_entry"
+        | "update_account"
         | "review_accept"
         | "update_budget"
         | "update_recurring"
@@ -351,6 +353,31 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
             ]),
         ),
         (
+            "create_account",
+            "Create an account. `currency` is CRC, USD or EUR and cannot be changed later. `type` is cash, bank, card, savings or other (default bank). `initial_balance` and `balance_limit` are signed decimal strings (a card in debt is negative). `idempotency_key` is required: a retry returns the same account.",
+            props(&[
+                ("name", "string"),
+                ("currency", "string"),
+                ("type", "string"),
+                ("initial_balance", "string"),
+                ("balance_limit", "string"),
+                ("idempotency_key", "string"),
+            ]),
+        ),
+        (
+            "update_account",
+            "Change an account you own by id: `name`, `type` (cash, bank, card, savings, other), `initial_balance`, `balance_limit` (null clears it), `archived`, `sort_order`. The currency cannot change. Accounts shared with you are refused.",
+            props(&[
+                ("id", "string"),
+                ("name", "string"),
+                ("type", "string"),
+                ("initial_balance", "string"),
+                ("balance_limit", "string"),
+                ("archived", "boolean"),
+                ("sort_order", "integer"),
+            ]),
+        ),
+        (
             "update_budget",
             "Change a budget by id; a new limit applies from the current financial month on.",
             props(&[
@@ -461,6 +488,7 @@ fn scopes_of(tool: &str) -> &'static [&'static str] {
         | "update_budget"
         | "create_recurring"
         | "update_recurring" => &["budgets:write"],
+        "create_account" | "update_account" => &["accounts:write"],
         "delete_entry" => &["entries:write", "delete"],
         "convert_to_installments" => &["entries:write", "budgets:write"],
         "pay_off_installments" | "delete_installment_plan" => {
@@ -1013,8 +1041,10 @@ async fn call_tool(
         | "create_planned_entry"
         | "create_transfer"
         | "create_budget"
+        | "create_account"
         | "create_recurring" => {
             let path = match name {
+                "create_account" => "/accounts",
                 "create_transfer" => "/transfers",
                 "create_budget" => "/budgets",
                 "create_recurring" => "/rules",
@@ -1093,14 +1123,19 @@ async fn call_tool(
             )
             .await
         }
-        "update_budget" => {
+        "update_budget" | "update_account" => {
             let id = uuid_arg(args, "id")?;
+            let base = if name == "update_account" {
+                "accounts"
+            } else {
+                "budgets"
+            };
             send(
                 m,
                 token,
                 u,
                 Method::PATCH,
-                &format!("/budgets/{id}"),
+                &format!("/{base}/{id}"),
                 Some(body(args, schema)?),
             )
             .await

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO account (owner_id, name, currency, type, initial_balance, balance_limit)\n         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+  "query": "SELECT id FROM account WHERE owner_id = pw_uid() AND idempotency_key = $1",
   "describe": {
     "columns": [
       {
@@ -17,17 +17,12 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
-        "Text",
-        "Text",
-        "Numeric",
-        "Numeric"
+        "Text"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "76594ebf7113ecca469e34c693ba12be06c834a68d6e09efbb99d848cc855e25"
+  "hash": "25ed09ae7b1827591cc680557c30169d2eed3bd3217de089dadce5b0aef79349"
 }
