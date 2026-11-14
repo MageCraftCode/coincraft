@@ -8308,6 +8308,14 @@
       "EntryPatch": {
         "type": "object",
         "properties": {
+          "account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Moves the entry to another account of the same owner and currency. Not for transfers, installment\nentries or split parents/parts (400 `not_movable`); a recurring rule's link is dropped (the rule lives in\nthe old account)."
+          },
           "amount": {
             "type": [
               "string",

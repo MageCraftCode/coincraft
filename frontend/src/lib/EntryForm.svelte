@@ -79,8 +79,10 @@
 	// Transfer legs and split entries have their own endpoints; the plain PATCH refuses them.
 	const plain = $derived(!entry || ((entry.kind === 'expense' || entry.kind === 'income') && !entry.is_split_parent && !entry.split_parent_id));
 	const writable = $derived(loaded && plain && (!entry || accounts.some((a) => a.id === entry.account_id && a.access !== 'view')));
-	// New entries only offer accounts the user can write to; an existing one keeps its own.
-	const choices = $derived(entry ? accounts : accounts.filter((a) => !a.archived && a.access !== 'view'));
+	// An existing entry moves only between same-currency accounts of its owner (not archived, not view-only); installment entries stay put.
+	// Only the owner can tell which accounts share an owner, so someone else's shared account offers no move.
+	const movable = $derived(writable && !!entry && !entry.installment && accounts.find((a) => a.id === entry.account_id)?.access === 'owner');
+	const choices = $derived(entry ? (movable ? accounts.filter((a) => a.id === entry.account_id || (a.currency === entry.currency && !a.archived && a.access === 'owner')) : accounts) : accounts.filter((a) => !a.archived && a.access !== 'view'));
 	const currency = $derived(accounts.find((a) => a.id === accountId)?.currency ?? entry?.currency ?? '');
 	const shown = $derived(categories.filter((c) => c.kind === kind && !c.archived && !c.system));
 	const amount = $derived(parseKeypad(amountText));
@@ -158,7 +160,7 @@
 			if (entry && splitting) {
 				result = await ok(client.PUT('/entries/{id}/split', { params: { path: { id: entry.id } }, body: { parts: parts.map((p, i) => ({ amount: partAmounts[i]!, category_id: p.category_id || null, description: p.description })) } }));
 			} else if (entry) {
-				result = await ok(client.PATCH('/entries/{id}', { params: { path: { id: entry.id } }, body: { amount: amountText === startAmount ? undefined : amount, category_id: categoryId || null, tag_ids: tagIds, ...(date === seed.date && time === seed.time ? {} : { occurred_at }), ...(reminderChanged ? { remind_at: reminderLocal || null } : {}), description, location: locationChanged ? locationBody() : undefined } }));
+				result = await ok(client.PATCH('/entries/{id}', { params: { path: { id: entry.id } }, body: { amount: amountText === startAmount ? undefined : amount, ...(accountId === entry.account_id ? {} : { account_id: accountId }), category_id: categoryId || null, tag_ids: tagIds, ...(date === seed.date && time === seed.time ? {} : { occurred_at }), ...(reminderChanged ? { remind_at: reminderLocal || null } : {}), description, location: locationChanged ? locationBody() : undefined } }));
 			} else {
 				result = await ok(client.POST('/entries', { body: { kind, amount: amount!, account_id: accountId, category_id: categoryId || undefined, tag_ids: tagIds, occurred_at, ...(reminderLocal ? { remind_at: reminderLocal } : {}), ...(repeat ? { repeat: { freq: repeatFreq, interval: repeatInterval, end_date: repeatEnd || null, variable: repeatVariable } } : {}), description, location: locationBody(), idempotency_key: key, ...(showPago && plazos ? { installments: instN } : {}) } }));
 			}
@@ -266,7 +268,7 @@
 						<p class={label}>{t('entry.account_date')}</p>
 						{#if entry?.original_amount && entry.original_currency}<p class={row}><span class="flex-1 text-muted">{t('entry.original')}</span><span class="num" data-testid="entry-original">{formatMoney(entry.original_amount, entry.original_currency, i18n.lang)}</span></p>{/if}
 						<label class={row}><Landmark class="size-5 text-muted" aria-hidden="true" />
-							<select aria-label={t('entries.account')} required disabled={!!entry || !writable} class="min-w-0 flex-1 appearance-none bg-transparent outline-none" bind:value={accountId}>{#each choices as a (a.id)}<option value={a.id}>{a.name} · {a.currency}</option>{/each}</select>
+							<select aria-label={t('entries.account')} required disabled={(!!entry && !movable) || !writable} class="min-w-0 flex-1 appearance-none bg-transparent outline-none" bind:value={accountId}>{#each choices as a (a.id)}<option value={a.id}>{a.name} · {a.currency}</option>{/each}</select>
 							<ChevronDown class="size-4 text-muted" aria-hidden="true" />
 						</label>
 						<div class="grid grid-cols-2 gap-2">

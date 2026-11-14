@@ -268,7 +268,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "update_entry",
-            "Change fields of an entry by id; absent fields stay as they are. A category name is looked up among the categories of the entry's kind.",
+            "Change fields of an entry by id; absent fields stay as they are. A category name is looked up among the categories of the entry's kind. `account_id` moves a plain expense or income to another account of the same owner and currency.",
             props(&[
                 ("id", "string"),
                 ("amount", "string"),
@@ -281,6 +281,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
                 ("review_state", "string"),
                 ("remind_at", "string"),
                 ("apply_always", "boolean"),
+                ("account_id", "string"),
             ]),
         ),
         (

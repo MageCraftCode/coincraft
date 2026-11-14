@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 import { crToday, makeUser, uniq, typeAmount as type, crAt } from './helpers';
 
 const origin = (info: TestInfo) => new URL(info.project.use.baseURL!).origin;
-type Entry = { id: string; amount: string; description: string; tags: { name: string }[]; location: { latitude: number } | null };
+type Entry = { id: string; account_id: string; amount: string; description: string; tags: { name: string }[]; location: { latitude: number } | null };
 
 async function post(page: Page, info: TestInfo, path: string, data: object) {
 	const response = await page.request.post(path, { data, headers: { origin: origin(info) } });
@@ -247,4 +247,23 @@ test('split_checks_the_exact_stored_amount', async ({ page }, info) => {
 	await dialog.getByLabel('Part 2 amount').fill('0.1234');
 	await save(dialog).click();
 	await expect(dialog).toHaveCount(0);
+});
+
+test('move_entry_to_another_account', async ({ page }, info) => {
+	const { account } = await setup(page, info, 'move');
+	const other = (await post(page, info, '/api/accounts', { name: 'E2E Savings', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	await post(page, info, '/api/accounts', { name: 'E2E Dollars', currency: 'USD', type: 'bank', initial_balance: '0' });
+	await post(page, info, '/api/entries', { kind: 'expense', amount: '100', account_id: account.id, occurred_at: crAt('00:10'), description: 'E2E mover', idempotency_key: crypto.randomUUID() });
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E mover/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit entry' });
+	const select = dialog.getByLabel('Account', { exact: true });
+	await expect(select).toBeEnabled();
+	await expect(select.locator('option')).toHaveText(['E2E CRC · CRC', 'E2E Savings · CRC']); // same currency only
+	await select.selectOption(other.id);
+	await save(dialog).click();
+	await expect(dialog).toHaveCount(0);
+	expect((await list(page, info)).find((e) => e.description === 'E2E mover')).toMatchObject({ account_id: other.id });
+	const accounts = (await (await page.request.get('/api/accounts')).json()) as { id: string; balance: string }[];
+	expect(Object.fromEntries(accounts.map((a) => [a.id, Number(a.balance)]))).toMatchObject({ [account.id]: 0, [other.id]: -100 });
 });

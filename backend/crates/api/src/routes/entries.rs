@@ -871,6 +871,10 @@ pub struct EntryPatch {
     /// of the caller's own bank import qualifies (else 400 `not_bank_entry`).
     #[serde(default)]
     apply_always: bool,
+    /// Moves the entry to another account of the same owner and currency. Not for transfers, installment
+    /// entries or split parents/parts (400 `not_movable`); a recurring rule's link is dropped (the rule lives in
+    /// the old account).
+    account_id: Option<Uuid>,
 }
 
 pub(crate) fn entry_kind(k: &str) -> Option<Kind> {
@@ -922,6 +926,36 @@ pub async fn update(
 
     let mut tx = as_user(&st.pool, u.id).await?;
     let t = locked_entry(&mut tx, id).await?;
+    let moving = r.account_id.filter(|a| *a != t.account_id);
+    if let Some(target) = moving {
+        let e = sqlx::query!(
+            "SELECT installment_plan_id, currency FROM entry WHERE id = $1",
+            id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if t.kind == "transfer"
+            || t.split_parent.is_some()
+            || t.is_parent
+            || e.installment_plan_id.is_some()
+        {
+            return Err(AppError::Validation("not_movable"));
+        }
+        if writable_account(&mut tx, target).await? != e.currency {
+            return Err(AppError::Validation("currency_mismatch"));
+        }
+        // Categories and tags belong to the account owner (the DB trigger also refuses a cross-owner move).
+        let same_owner = sqlx::query_scalar!(
+            r#"SELECT (SELECT owner_id FROM account WHERE id = $1) = (SELECT owner_id FROM account WHERE id = $2) AS "same!""#,
+            t.account_id,
+            target
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if !same_owner {
+            return Err(AppError::Validation("different_owner"));
+        }
+    }
     if t.kind == "transfer" {
         return Err(AppError::Conflict("use_transfer_endpoint"));
     }
@@ -973,7 +1007,10 @@ pub async fn update(
                 accuracy_m = CASE WHEN $9 THEN $12 ELSE accuracy_m END,
                 review_state = COALESCE($13, CASE WHEN rule_id IS NOT NULL AND review_state = 'unreviewed' THEN 'none' ELSE review_state END),
                 reminded_at = CASE WHEN $14 AND $15 IS DISTINCT FROM remind_at THEN NULL ELSE reminded_at END,
-                remind_at = CASE WHEN $14 THEN $15 ELSE remind_at END
+                remind_at = CASE WHEN $14 THEN $15 ELSE remind_at END,
+                account_id = COALESCE($16, account_id),
+                rule_id = CASE WHEN $16::uuid IS NOT NULL THEN NULL ELSE rule_id END,
+                occurrence_date = CASE WHEN $16::uuid IS NOT NULL THEN NULL ELSE occurrence_date END
          WHERE id = $1",
         id,
         amount.map(|a| money::signed(kind, a)),
@@ -989,7 +1026,8 @@ pub async fn update(
         accuracy,
         review_state,
         set_remind,
-        remind
+        remind,
+        moving
     )
     .execute(&mut *tx)
     .await?;
@@ -2567,5 +2605,219 @@ mod tests {
             (s, b["code"].as_str()),
             (StatusCode::BAD_REQUEST, Some("bad_request"))
         );
+    }
+
+    async fn new_account(
+        st: &crate::AppState,
+        user: Uuid,
+        name: &str,
+        cur: &str,
+        share: Option<(Uuid, &str)>,
+    ) -> Uuid {
+        let mut tx = crate::db::as_user(&st.pool, user).await.unwrap();
+        let id = sqlx::query_scalar!(
+            "INSERT INTO account (owner_id, name, currency) VALUES ($1, $2, $3) RETURNING id",
+            user,
+            name,
+            cur
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        if let Some((u, perm)) = share {
+            sqlx::query!(
+                "INSERT INTO account_share (account_id, user_id, permission) VALUES ($1, $2, $3)",
+                id,
+                u,
+                perm
+            )
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+        id
+    }
+
+    async fn patch(app: &axum::Router, a: &Auth, id: Uuid, body: Value) -> (StatusCode, Value) {
+        testutil::call_as(
+            app.clone(),
+            Method::PATCH,
+            &format!("/api/entries/{id}"),
+            a,
+            Some(body),
+        )
+        .await
+    }
+
+    async fn balance(app: &axum::Router, a: &Auth, acc: Uuid) -> String {
+        let (_, b) = testutil::call_as(app.clone(), Method::GET, "/api/accounts", a, None).await;
+        let id = acc.to_string();
+        let r = b
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|x| x["id"] == id.as_str());
+        r.unwrap()["balance"].as_str().unwrap().to_string()
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn move_entry_to_another_account(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorros = new_account(&st, fx.owner, "Ahorros", "CRC", None).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        assert_eq!(balance(&app, &o, fx.acc).await, "-1000.0000");
+        let (s, e) = patch(&app, &o, fx.entry, json!({"account_id": ahorros})).await;
+        assert_eq!(s, StatusCode::OK, "{e}");
+        assert_eq!(e["account_id"], json!(ahorros));
+        // Category and tags stay (same owner).
+        assert_eq!(e["category"]["id"], json!(fx.own_cat));
+        assert_eq!(e["tags"][0]["id"], json!(fx.tag));
+        assert_eq!(balance(&app, &o, fx.acc).await, "0.0000");
+        assert_eq!(balance(&app, &o, ahorros).await, "-1000.0000");
+        // Moving to the account it is already in is a no-op.
+        let (s, _) = patch(&app, &o, fx.entry, json!({"account_id": ahorros})).await;
+        assert_eq!(s, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn move_entry_refusals(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorros = new_account(&st, fx.owner, "Ahorros", "CRC", None).await;
+        let usd = new_account(&st, fx.owner, "Dolares", "USD", None).await;
+        let theirs = new_account(&st, fx.stranger, "Ajena", "CRC", None).await;
+        // The editor's own account, shared to the owner with edit (other owner) and view.
+        let ed_edit = new_account(&st, fx.editor, "Ed edit", "CRC", Some((fx.owner, "edit"))).await;
+        let ed_view = new_account(&st, fx.editor, "Ed view", "CRC", Some((fx.owner, "view"))).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let ed = cookie(&app, "editor@x.io").await;
+        let vw = cookie(&app, "viewer@x.io").await;
+        let code = |r: (StatusCode, Value)| (r.0, r.1["code"].as_str().map(str::to_string));
+        let want = |s, c: &str| (s, Some(c.to_string()));
+        let move_to = |a: Uuid| json!({"account_id": a});
+
+        let r = patch(&app, &o, fx.entry, move_to(usd)).await;
+        assert_eq!(code(r), want(StatusCode::BAD_REQUEST, "currency_mismatch"));
+        let r = patch(&app, &o, fx.entry, move_to(ed_edit)).await;
+        assert_eq!(code(r), want(StatusCode::BAD_REQUEST, "different_owner"));
+        let r = patch(&app, &o, fx.entry, move_to(ed_view)).await;
+        assert_eq!(r.0, StatusCode::FORBIDDEN);
+        let r = patch(&app, &o, fx.entry, move_to(theirs)).await;
+        assert_eq!(r.0, StatusCode::NOT_FOUND);
+        // A view-only member cannot move; an editor can.
+        let r = patch(&app, &vw, fx.entry, move_to(ahorros)).await;
+        assert_eq!(r.0, StatusCode::FORBIDDEN);
+        let (s, _) = patch(&app, &ed, fx.entry, move_to(fx.acc)).await;
+        assert_eq!(s, StatusCode::OK);
+        // The editor cannot move into an account that is not shared with them.
+        let r = patch(&app, &ed, fx.entry, move_to(ahorros)).await;
+        assert_eq!(r.0, StatusCode::NOT_FOUND);
+
+        // Not movable: transfer legs, split parent and part, installment entries.
+        let (s, t) = testutil::call_as(
+            app.clone(),
+            Method::POST,
+            "/api/transfers",
+            &o,
+            Some(
+                json!({"from_account": fx.acc, "to_account": ahorros, "amount": "5",
+                        "occurred_at": "2026-10-20T15:00:00Z", "idempotency_key": "tr"}),
+            ),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{t}");
+        let leg: Uuid = t["out"]["id"].as_str().unwrap().parse().unwrap();
+        let r = patch(&app, &o, leg, move_to(ahorros)).await;
+        assert_eq!(code(r), want(StatusCode::BAD_REQUEST, "not_movable"));
+
+        let (s, sp) = split(
+            &app,
+            &o,
+            fx.entry,
+            json!([{"amount": "600"}, {"amount": "400"}]),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{sp}");
+        let r = patch(&app, &o, fx.entry, move_to(ahorros)).await;
+        assert_eq!(code(r), want(StatusCode::BAD_REQUEST, "not_movable"));
+        let part: Uuid = sp["parts"][0]["id"].as_str().unwrap().parse().unwrap();
+        let r = patch(&app, &o, part, move_to(ahorros)).await;
+        assert_eq!(code(r), want(StatusCode::BAD_REQUEST, "not_movable"));
+
+        let mut b = expense(fx.acc, "inst");
+        b["installments"] = json!(3);
+        let (s, e) = post(&app, &o, b).await;
+        assert_eq!(s, StatusCode::CREATED, "{e}");
+        let id: Uuid = e["id"].as_str().unwrap().parse().unwrap();
+        let r = patch(&app, &o, id, move_to(ahorros)).await;
+        assert_eq!(code(r), want(StatusCode::BAD_REQUEST, "not_movable"));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn move_entry_drops_rule_link_and_keeps_bank_import(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorros = new_account(&st, fx.owner, "Ahorros", "CRC", None).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let (s, r) = testutil::call_as(
+            app.clone(),
+            Method::POST,
+            "/api/rules",
+            &o,
+            Some(
+                json!({"account_id": fx.acc, "kind": "expense", "amount": "500",
+                        "freq": "monthly", "anchor": "2026-10-20"}),
+            ),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{r}");
+        let rule: Uuid = r["id"].as_str().unwrap().parse().unwrap();
+        // A bank-imported (fingerprinted) occurrence of the rule.
+        sqlx::query!(
+            "UPDATE entry SET rule_id = $2, occurrence_date = '2026-10-20', import_sig = 'x' WHERE id = $1",
+            fx.entry,
+            rule
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (s, e) = patch(&app, &o, fx.entry, json!({"account_id": ahorros})).await;
+        assert_eq!(s, StatusCode::OK, "{e}");
+        let row = sqlx::query!(
+            "SELECT account_id, rule_id, occurrence_date FROM entry WHERE id = $1",
+            fx.entry
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            (row.account_id, row.rule_id, row.occurrence_date),
+            (ahorros, None, None)
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn move_entry_idempotency_collision_is_a_conflict(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorros = new_account(&st, fx.owner, "Ahorros", "CRC", None).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let (_, a) = post(&app, &o, expense(fx.acc, "same")).await;
+        let (s, b) = post(&app, &o, expense(ahorros, "same")).await;
+        assert_eq!(s, StatusCode::CREATED, "{b}");
+        let id: Uuid = a["id"].as_str().unwrap().parse().unwrap();
+        let (s, e) = patch(&app, &o, id, json!({"account_id": ahorros})).await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("conflict"))
+        );
+        // Nothing moved.
+        assert_eq!(balance(&app, &o, ahorros).await, "-1500.0000");
     }
 }
