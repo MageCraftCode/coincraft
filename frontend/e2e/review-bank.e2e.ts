@@ -136,6 +136,23 @@ test('retired_template_uses_fallback_label', async ({ page }) => {
 	await expect(page.getByRole('listitem')).toContainText('Retired template');
 });
 
+test('retired_template_uses_fallback_label_in_spanish', async ({ page }) => {
+	await makeUser(page, uniq(`e2e-retired-template-es-${test.info().project.name}@example.test`), 'es');
+	await page.route('**/api/review/bank?tab=ignored', (route) => route.fulfill({ json: [{
+		id: '00000000-0000-0000-0000-000000000001',
+		received: '14/11/26 10:00',
+		bank: 'BAC',
+		template: 'bac.sinpe.out',
+		outcome: 'ignored',
+		excerpt: 'Correo de transferencia',
+		related: [],
+		suggestions: []
+	}] }));
+	await page.goto('/review');
+	await page.getByRole('tab', { name: /^Ignorados/ }).click();
+	await expect(page.getByRole('listitem')).toContainText('Plantilla retirada');
+});
+
 test('ignored_and_unparsed_labels_in_spanish', async ({ page }) => {
 	await start(page, 'es', { address: 'titular+extra@example.com', lang: 'es' });
 	await page.goto('/review');
