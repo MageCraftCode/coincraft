@@ -94,7 +94,7 @@ test('accounts_row_is_the_shared_exclude', async ({ page }, info) => {
 	await scope.getByRole('checkbox', { name: 'E2E export account' }).uncheck();
 	await scope.getByRole('button', { name: 'Back' }).click();
 	await expect(scope.getByRole('button', { name: /Accounts/ })).toContainText('0 selected');
-	expect((await (await page.request.get('/api/me')).json()).hidden_accounts).toHaveLength(1);
+	await expect.poll(async () => (await (await page.request.get('/api/me')).json()).hidden_accounts.length).toBe(1); // the PATCH is fire-and-forget
 	await closeSheet(page, info);
 	const [download] = await Promise.all([page.waitForEvent('download'), generate(page).click()]);
 	expect(readFileSync((await download.path())!).toString('utf8')).not.toContain('e2e export seed');
@@ -108,7 +108,9 @@ test('reset_clears_saved_excludes', async ({ page }, info) => {
 	await expect(scope.getByRole('checkbox', { name: 'E2E export account' })).not.toBeChecked();
 	await scope.getByRole('button', { name: 'Back' }).click();
 	await expect(scope.getByRole('button', { name: /Accounts/ })).toBeFocused();
+	const saved = page.waitForResponse((r) => r.url().endsWith('/api/me') && r.request().method() === 'PATCH');
 	await scope.getByRole('button', { name: 'Reset filters' }).click();
+	await saved;
 	await page.reload();
 	expect((await (await page.request.get('/api/me')).json()).hidden_accounts).toHaveLength(0);
 });

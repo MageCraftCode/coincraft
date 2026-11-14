@@ -166,7 +166,6 @@ test('transfer_retry_reuses_idempotency_key', async ({ page }, info) => {
 test('corrupt_stored_period_falls_back', async ({ page }, info) => {
 	await seed(page, info, 'corrupt');
 	const now = crToday().slice(0, 7);
-	const uuid = '123e4567-e89b-42d3-a456-426614174000';
 	const cases: [string, string][] = [
 		[JSON.stringify({ month: '2026-13', from: null, to: null, excluded: [] }), now],
 		[JSON.stringify({ month: 'abc', from: null, to: null, excluded: [] }), now],
@@ -174,8 +173,8 @@ test('corrupt_stored_period_falls_back', async ({ page }, info) => {
 		[JSON.stringify({ month: null, from: 'junk', to: '2026-10-01', excluded: [] }), now],
 		[JSON.stringify({ month: null, from: '2026-10-10', to: '2026-10-01', excluded: [] }), now],
 		[JSON.stringify({ month: null, from: '2024-01-01', to: '2026-01-01', excluded: [] }), now],
-		[JSON.stringify({ month: '2026-10', from: null, to: null, excluded: 'x' }), '2026-10'],
-		[JSON.stringify({ month: '2026-10', from: null, to: null, excluded: ['nope', 5, uuid] }), '2026-10'],
+		// excluded accounts used to be stored here: the leftover is dropped
+		[JSON.stringify({ month: '2026-10', from: null, to: null, excluded: ['nope', 5] }), '2026-10'],
 		['"junk"', now],
 		['not json', now]
 	];
@@ -188,7 +187,7 @@ test('corrupt_stored_period_falls_back', async ({ page }, info) => {
 		await expect(page.getByText('Internal Error')).toHaveCount(0);
 		const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('pw.period')!));
 		expect(stored.month, raw).toBe(month);
-		expect(stored.excluded.every((x: string) => x === uuid)).toBe(true);
+		expect(stored.excluded).toBeUndefined();
 	}
 });
 
