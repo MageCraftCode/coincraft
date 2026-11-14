@@ -872,7 +872,7 @@ pub struct EntryPatch {
     #[serde(default)]
     apply_always: bool,
     /// Moves the entry to another account of the same owner and currency. Not for transfers, installment
-    /// entries or split parents/parts (400 `not_movable`); a recurring rule's link is dropped (the rule lives in
+    /// entries, split parents/parts and occurrences the rule still owes (400 `not_movable`); a past occurrence's rule link is dropped (the rule lives in
     /// the old account).
     account_id: Option<Uuid>,
 }
@@ -928,8 +928,12 @@ pub async fn update(
     let t = locked_entry(&mut tx, id).await?;
     let moving = r.account_id.filter(|a| *a != t.account_id);
     if let Some(target) = moving {
+        // An occurrence the job has not passed yet is still owed by the rule: unlinked, it would be made again in the
+        // old account (a duplicate), so it changes account on the recurrence instead.
         let e = sqlx::query!(
-            "SELECT installment_plan_id, currency FROM entry WHERE id = $1",
+            r#"SELECT e.installment_plan_id, e.currency,
+                      e.rule_id IS NOT NULL AND (r.done_through IS NULL OR e.occurrence_date > r.done_through) AS "owed!"
+               FROM entry e LEFT JOIN recurrence_rule r ON r.id = e.rule_id WHERE e.id = $1"#,
             id
         )
         .fetch_one(&mut *tx)
@@ -938,6 +942,7 @@ pub async fn update(
             || t.split_parent.is_some()
             || t.is_parent
             || e.installment_plan_id.is_some()
+            || e.owed
         {
             return Err(AppError::Validation("not_movable"));
         }
@@ -2777,10 +2782,17 @@ mod tests {
         .await;
         assert_eq!(s, StatusCode::CREATED, "{r}");
         let rule: Uuid = r["id"].as_str().unwrap().parse().unwrap();
-        // A bank-imported (fingerprinted) occurrence of the rule.
+        // A bank-imported (fingerprinted) occurrence of the rule, whose date the job already passed.
         sqlx::query!(
             "UPDATE entry SET rule_id = $2, occurrence_date = '2026-10-20', import_sig = 'x' WHERE id = $1",
             fx.entry,
+            rule
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "UPDATE recurrence_rule SET done_through = '2026-11-01' WHERE id = $1",
             rule
         )
         .execute(&pool)
@@ -2819,5 +2831,73 @@ mod tests {
         );
         // Nothing moved.
         assert_eq!(balance(&app, &o, ahorros).await, "-1500.0000");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn owed_occurrence_is_not_movable_and_never_duplicates(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorros = new_account(&st, fx.owner, "Ahorros", "CRC", None).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let now = chrono::Utc::now();
+        let today = crate::state::local_date(now, "America/Costa_Rica");
+        let (s, r) = testutil::call_as(
+            app.clone(),
+            Method::POST,
+            "/api/rules",
+            &o,
+            Some(
+                json!({"account_id": fx.acc, "kind": "expense", "amount": "500",
+                        "freq": "monthly", "anchor": today.to_string()}),
+            ),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{r}");
+        let rule: Uuid = r["id"].as_str().unwrap().parse().unwrap();
+        // Today's occurrence is fulfilled by an existing entry; the job has not passed today yet.
+        sqlx::query!(
+            "UPDATE entry SET rule_id = $2, occurrence_date = $3 WHERE id = $1",
+            fx.entry,
+            rule,
+            today
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "UPDATE recurrence_rule SET done_through = $2 WHERE id = $1",
+            rule,
+            today - chrono::Days::new(1)
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (s, e) = patch(&app, &o, fx.entry, json!({"account_id": ahorros})).await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("not_movable"))
+        );
+        let count = || sqlx::query_scalar!("SELECT count(*) AS \"n!\" FROM entry");
+        let before = count().fetch_one(&pool).await.unwrap();
+        let u = crate::notify::triggers::TickUser {
+            id: fx.owner,
+            timezone: "America/Costa_Rica".into(),
+            language: "en".into(),
+            monthly_report: false,
+            month_start_day: 1,
+        };
+        crate::notify::triggers::recurring(&st, &u, now)
+            .await
+            .unwrap();
+        assert_eq!(count().fetch_one(&pool).await.unwrap(), before);
+        let row = sqlx::query!(
+            "SELECT account_id, rule_id FROM entry WHERE id = $1",
+            fx.entry
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((row.account_id, row.rule_id), (fx.acc, Some(rule)));
     }
 }

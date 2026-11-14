@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT installment_plan_id, currency FROM entry WHERE id = $1",
+  "query": "SELECT e.installment_plan_id, e.currency,\n                      e.rule_id IS NOT NULL AND (r.done_through IS NULL OR e.occurrence_date > r.done_through) AS \"owed!\"\n               FROM entry e LEFT JOIN recurrence_rule r ON r.id = e.rule_id WHERE e.id = $1",
   "describe": {
     "columns": [
       {
@@ -24,6 +24,12 @@
             "name": "currency"
           }
         }
+      },
+      {
+        "ordinal": 2,
+        "name": "owed!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -33,8 +39,9 @@
     },
     "nullable": [
       true,
-      false
+      false,
+      null
     ]
   },
-  "hash": "f6be11508ad5201722b1f41aad79c8fe2d525106c6ec0b82ca9b309b61bbe698"
+  "hash": "b5b677ac038f4382a967444c9069035ffc975d9483e882361f5285b8a339c942"
 }

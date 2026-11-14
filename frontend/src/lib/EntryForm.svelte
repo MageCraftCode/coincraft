@@ -81,7 +81,9 @@
 	const writable = $derived(loaded && plain && (!entry || accounts.some((a) => a.id === entry.account_id && a.access !== 'view')));
 	// An existing entry moves only between same-currency accounts of its owner (not archived, not view-only); installment entries stay put.
 	// Only the owner can tell which accounts share an owner, so someone else's shared account offers no move.
-	const movable = $derived(writable && !!entry && !entry.installment && accounts.find((a) => a.id === entry.account_id)?.access === 'owner');
+	// A planned occurrence of a recurring rule is still owed by the rule: its account is changed on the recurrence.
+	const ruleOwed = $derived(!!entry?.rule_id && entry.planned);
+	const movable = $derived(writable && !!entry && !entry.installment && !ruleOwed && accounts.find((a) => a.id === entry.account_id)?.access === 'owner');
 	const choices = $derived(entry ? (movable ? accounts.filter((a) => a.id === entry.account_id || (a.currency === entry.currency && !a.archived && a.access === 'owner')) : accounts) : accounts.filter((a) => !a.archived && a.access !== 'view'));
 	const currency = $derived(accounts.find((a) => a.id === accountId)?.currency ?? entry?.currency ?? '');
 	const shown = $derived(categories.filter((c) => c.kind === kind && !c.archived && !c.system));
@@ -271,6 +273,7 @@
 							<select aria-label={t('entries.account')} required disabled={(!!entry && !movable) || !writable} class="min-w-0 flex-1 appearance-none bg-transparent outline-none" bind:value={accountId}>{#each choices as a (a.id)}<option value={a.id}>{a.name} · {a.currency}</option>{/each}</select>
 							<ChevronDown class="size-4 text-muted" aria-hidden="true" />
 						</label>
+						{#if ruleOwed}<p class="text-xs text-muted">{t('entry.account_on_rule')}</p>{/if}
 						<div class="grid grid-cols-2 gap-2">
 							<label class="{row} relative focus-within:outline focus-within:outline-2 focus-within:outline-acct"><Calendar class="size-5 text-muted" aria-hidden="true" /><span class="num flex-1" aria-hidden="true">{dateLabel(date, i18n.lang)}</span><input type="date" required aria-label={t('entry.date')} class="absolute inset-0 size-full cursor-pointer opacity-0" onclick={pick} bind:value={date} /></label>
 							<label class="{row} relative focus-within:outline focus-within:outline-2 focus-within:outline-acct"><Clock class="size-5 text-muted" aria-hidden="true" /><span class="num flex-1" aria-hidden="true">{time}</span><input type="time" required aria-label={t('entry.time')} class="absolute inset-0 size-full cursor-pointer opacity-0" onclick={pick} bind:value={time} /></label>

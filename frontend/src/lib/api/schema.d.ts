@@ -2775,7 +2775,7 @@ export interface components {
             /**
              * Format: uuid
              * @description Moves the entry to another account of the same owner and currency. Not for transfers, installment
-             *     entries or split parents/parts (400 `not_movable`); a recurring rule's link is dropped (the rule lives in
+             *     entries, split parents/parts and occurrences the rule still owes (400 `not_movable`); a past occurrence's rule link is dropped (the rule lives in
              *     the old account).
              */
             account_id?: string | null;
