@@ -18,7 +18,7 @@ Onboarding (Settings, Bank import) is a six-step wizard:
 
 SINPE, transfer, account-movement and card-payment emails are no longer read automatically. They appear in Review under **Not understood** (*Sin entender* in Spanish), where you can create the movement by hand.
 
-To read another kind of email automatically, build your own pattern from the bank's domain. For example, choose two or three salary-deposit emails from that domain, start **Add support for this bank** in the AI assistant, and review the proposed pattern. A salary email can identify **Empresa Ficticia S.A.** as the employer and **JOHN DOE** as the account holder. Save the pattern after checking its fields. A pattern on a bank domain is private: only you use it, and it reads only your emails. It does not enable any built-in template.
+To read another kind of email automatically, build your own pattern from the bank's domain. For example, choose two or three salary-deposit emails from that domain, start **Add support for this bank** in the AI assistant, and review the proposed pattern. A salary email can identify **Empresa Ficticia S.A.** as the employer and **JOHN DOE** as the account holder. Save the pattern after checking its fields. An own pattern on a bank domain is **PRIVATE**: never shared, whether you are an administrator or not. It reads **ONLY** mails that no built-in template reads.
 
 ## Linking planned charges
 

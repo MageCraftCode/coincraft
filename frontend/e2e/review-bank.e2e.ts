@@ -120,8 +120,7 @@ test('ignored_tab_shows_reasons_and_can_create', async ({ page }) => {
 });
 
 test('retired_template_uses_fallback_label', async ({ page }) => {
-
-	await makeUser(page, uniq(`e2e-retired-template-${test.info().project.name}@example.test`), 'es');
+	await makeUser(page, uniq(`e2e-retired-template-${test.info().project.name}@example.test`), 'en');
 	await page.route('**/api/review/bank?tab=ignored', (route) => route.fulfill({ json: [{
 		id: '00000000-0000-0000-0000-000000000001',
 		received: '14/11/26 10:00',
@@ -133,8 +132,8 @@ test('retired_template_uses_fallback_label', async ({ page }) => {
 		suggestions: []
 	}] }));
 	await page.goto('/review');
-	await page.getByRole('tab', { name: /^Ignorados/ }).click();
-	await expect(page.getByRole('listitem')).toContainText('Plantilla retirada');
+	await page.getByRole('tab', { name: /^Ignored/ }).click();
+	await expect(page.getByRole('listitem')).toContainText('Retired template');
 });
 
 test('ignored_and_unparsed_labels_in_spanish', async ({ page }) => {
