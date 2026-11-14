@@ -60,6 +60,75 @@ test('right_click_and_keyboard_open_menu', async ({ page }, info) => {
 	await expect(page.getByRole('menu')).toBeVisible();
 });
 
+test('press_released_off_the_button_does_not_swallow_the_next_activation', async ({ page }, info) => {
+	await setup(page, info, 2);
+	const box = (await fab(page).boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.waitForTimeout(600);
+	await expect(page.getByRole('menu')).toBeVisible();
+	await page.mouse.move(box.x + box.width / 2, box.y - 400);
+	await page.mouse.up();
+	await page.waitForTimeout(150);
+	await page.keyboard.press('Escape');
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await fab(page).focus();
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('dialog', { name: 'New expense' })).toBeVisible();
+});
+
+test('press_that_moves_off_before_the_delay_opens_nothing', async ({ page }, info) => {
+	await setup(page, info, 2);
+	const box = (await fab(page).boundingBox())!;
+	await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(box.x + box.width / 2, box.y - 300);
+	await page.waitForTimeout(600);
+	await page.mouse.up();
+	await expect(page.getByRole('menu')).toHaveCount(0);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('touch_long_press_opens_menu_and_tapping_an_item_works', async ({ page }, info) => {
+	test.skip(info.project.name !== 'mobile', 'needs a touch device (CDP touch events)');
+	await setup(page, info, 2);
+	const box = (await fab(page).boundingBox())!;
+	const point = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point });
+	await page.waitForTimeout(700);
+	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+	await expect(page.getByRole('menu')).toBeVisible();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	// a real tap on an item: the menu must not close under the finger before the click lands
+	await page.getByRole('menuitem', { name: /^Income/ }).tap();
+	await expect(page.getByRole('dialog', { name: 'New income' })).toBeVisible();
+});
+
+test('transfer_item_works_before_the_accounts_arrive', async ({ page }, info) => {
+	await setup(page, info, 2);
+	await page.route('**/api/accounts', async (route) => {
+		await new Promise((r) => setTimeout(r, 800));
+		await route.continue();
+	});
+	await fab(page).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: /^Transfer/ }).click();
+	await expect(page.getByRole('dialog', { name: 'New transfer' })).toBeVisible();
+});
+
+test('failed_accounts_load_is_retried_on_the_next_open', async ({ page }, info) => {
+	await setup(page, info, 2);
+	let fail = true;
+	await page.route('**/api/accounts', (route) => (fail ? route.abort() : route.continue()));
+	await fab(page).click({ button: 'right' });
+	await expect(page.getByRole('menu')).toBeVisible();
+	await page.keyboard.press('Escape');
+	fail = false;
+	await fab(page).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: /^Transfer/ }).click();
+	await expect(page.getByRole('dialog', { name: 'New transfer' })).toBeVisible();
+});
+
 test('transfer_needs_two_writable_accounts', async ({ page }, info) => {
 	await setup(page, info, 1);
 	await longPress(page);

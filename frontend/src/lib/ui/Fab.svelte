@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { ArrowLeftRight, ChevronUp, Plus, TrendingDown, TrendingUp, X } from '@lucide/svelte';
 	import { client, ok, type Schemas } from '#lib/api.ts';
 	import { t } from '#lib/i18n.svelte.ts';
@@ -23,10 +24,18 @@
 	const other = $derived<Kind>(kind === 'income' ? 'expense' : 'income');
 	const colour = (k: Kind) => (k === 'income' ? 'bg-incf' : 'bg-expf');
 
+	// Fresh on every open; a failed load leaves the last answer (or null) so the next open tries again.
+	let loading: Promise<void> | undefined;
+	const load = () =>
+		(loading ??= ok(client.GET('/accounts'))
+			.then((a) => void (accounts = a))
+			.catch(() => {})
+			.finally(() => (loading = undefined)));
 	async function openMenu() {
 		if (menu) return;
 		menu = true;
-		accounts ??= await ok(client.GET('/accounts')).catch(() => []);
+		void load();
+		await tick();
 		(list?.querySelector('button') as HTMLElement | null)?.focus();
 	}
 	function closeMenu(refocus = true) {
@@ -37,13 +46,22 @@
 		held = false;
 		clearTimeout(timer);
 		timer = setTimeout(() => {
+			if (menu) return;
 			held = true;
 			void openMenu();
 		}, 450);
+		// On the window: the finger may lift elsewhere. A click on the button (if any) follows at once, then the flag clears.
+		for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, { once: true });
 	};
-	const cancel = () => clearTimeout(timer);
-	function pick(next: Kind | 'transfer') {
-		if (next === 'transfer' && !canTransfer) return;
+	const release = () => {
+		clearTimeout(timer);
+		setTimeout(() => (held = false), 50);
+	};
+	async function pick(next: Kind | 'transfer') {
+		if (next === 'transfer') {
+			if (!accounts) await load();
+			if (!canTransfer) return;
+		}
 		closeMenu(false);
 		form = next;
 	}
@@ -69,14 +87,16 @@
 		}
 	}
 	function leave(e: FocusEvent) {
-		if (menu && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) closeMenu(false);
+		// A null relatedTarget is also what Safari and Firefox on Mac report when a button is tapped: not a leave.
+		const to = e.relatedTarget as Node | null;
+		if (menu && to && !(e.currentTarget as HTMLElement).contains(to)) closeMenu(false);
 	}
 	const item = 'flex items-center gap-3 text-left lg:flex-row-reverse';
 	const dot = 'grid size-12 shrink-0 place-items-center rounded-full text-white shadow-lg shadow-black/30';
 	const pill = 'flex min-h-11 flex-col justify-center rounded-full border border-line bg-surface px-4 text-ink shadow-lg shadow-black/20';
 </script>
 
-{#if menu}<div class="absolute inset-0 z-10 bg-scrim" aria-hidden="true" onpointerdown={() => closeMenu()}></div>{/if}
+{#if menu}<div class="absolute inset-0 z-10 bg-scrim" aria-hidden="true" onclick={() => closeMenu()}></div>{/if}
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
 	class="group absolute bottom-5 left-4 z-20 flex flex-col-reverse items-start gap-4 lg:left-auto lg:items-end {shifted ? 'lg:right-[444px]' : 'lg:right-6'}"
@@ -92,9 +112,7 @@
 			aria-expanded={menu}
 			onclick={() => (held ? (held = false) : menu ? closeMenu() : (form = kind))}
 			onpointerdown={start}
-			onpointerup={cancel}
-			onpointercancel={cancel}
-			onpointerleave={cancel}
+			onpointerleave={() => clearTimeout(timer)}
 			oncontextmenu={(e) => {
 				e.preventDefault();
 				void openMenu();
