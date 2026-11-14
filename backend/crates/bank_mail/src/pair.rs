@@ -239,8 +239,8 @@ fn links(pool: &[Member]) -> Vec<(usize, usize)> {
 fn resolve(pool: &[Member], cluster: &[usize]) -> Option<Movement> {
     let (mut outs, mut ins) = (Vec::new(), Vec::new());
     for &i in cluster {
-        // shortcut: every non-Expense kind is inflow; no linkable Refund/InternalTransfer template exists yet, give
-        // one an explicit side when it does
+        // shortcut: every non-Expense kind is inflow, so a user InternalTransfer/CardPayment pattern is the
+        // destination side; give a pattern an explicit side if one ever needs to be the source
         let side = if pool[i].msg.txn.kind == Kind::Expense {
             &mut outs
         } else {
