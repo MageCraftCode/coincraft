@@ -1,9 +1,1 @@
-template = "promerica.card_payment"
-kind = "CardPayment"
-bank = "Promerica"
-hint = "account:5551"
-amount = "2662.27"
-currency = "CRC"
-occurred_at = "2024-02-15T17:48:37Z"
-merchant = "Pago de tarjeta de crédito"
-txn_key = "8169856948031685443653280"
+unparsed = true

@@ -1,9 +1,1 @@
-template = "davibank.sinpe.out"
-kind = "Expense"
-bank = "DAVIbank"
-hint = "account:8877"
-amount = "287.39"
-currency = "USD"
-occurred_at = "2023-11-17T17:35:00Z"
-merchant = "Pago de tarjeta por DTR"
-txn_key = "6108746793606433415655636"
+unparsed = true

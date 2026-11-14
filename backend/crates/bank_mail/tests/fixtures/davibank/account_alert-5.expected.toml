@@ -1,8 +1,1 @@
-template = "davibank.account.debit"
-kind = "Expense"
-bank = "DAVIbank"
-hint = "account:5553"
-amount = "124.26"
-currency = "USD"
-occurred_at = "2023-11-27T15:57:16Z"
-merchant = "Débito en cuenta"
+unparsed = true

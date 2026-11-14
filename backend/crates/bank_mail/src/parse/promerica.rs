@@ -51,11 +51,6 @@ pub fn templates() -> Vec<Template> {
         apply_service,
     );
     add(
-        "promerica.card_payment",
-        "^(?:Notificación Pago Tarjeta|Pago de tarjeta de crédito exitoso)",
-        card_payment,
-    );
-    add(
         "promerica.service",
         "^Notificación pago de servicios exitoso",
         service,
@@ -307,62 +302,6 @@ fn apply_service(m: &Mail) -> Outcome {
         m.sent,
         &c[4],
         Some(format!("ref:{}", &c[5])),
-    )
-}
-
-/// Card paid by funds request from another account: the hint is that source account's tail.
-fn card_payment(m: &Mail) -> Outcome {
-    const T: &str = "promerica.card_payment";
-    static RE: LazyLock<[Regex; 5]> = LazyLock::new(|| {
-        [
-            Regex::new(r"(?:Debitado de la cuenta|Cuenta origen) ?: ?CR\d*?(\d{4})\b")
-                .expect("static regex"),
-            Regex::new(r"(?:Monto ?: |un monto de )([\d.,]+) ([A-Z]{3})\b").expect("static regex"),
-            Regex::new(r"Fecha/Hora ?: ?(\d{2}/\d{2}/\d{4}) (\d{1,2}:\d{2}:\d{2}) ?([AP]M)")
-                .expect("static regex"),
-            Regex::new(r"Referencia SINPE ?: ?(\d+)").expect("static regex"),
-            Regex::new(r"Referencia ?: ?(\d+)").expect("static regex"),
-        ]
-    });
-    let t = ws(&m.text);
-    if t.contains("no se realizó") || t.contains("Ha ocurrido un error") {
-        return Outcome::Ignored {
-            template: "promerica.rejected".into(),
-            reason: "failed card payment; no money moved".into(),
-        };
-    }
-    if !(t.contains("ha sido realizado con éxito") || t.contains("se realizó con éxito")) {
-        return err(T, "success sentence not found");
-    }
-    let (Some(a), Some(mo), Some(d)) = (RE[0].captures(&t), RE[1].captures(&t), RE[2].captures(&t))
-    else {
-        return err(T, "missing account, amount or date");
-    };
-    // a 24 h clock sometimes carries a stray AM/PM ("22:20 PM", "00:59 AM"); the hour alone is then unambiguous
-    let clock = if d[2]
-        .split(':')
-        .next()
-        .and_then(|h| h.parse::<u32>().ok())
-        .is_none_or(|h| h > 12 || h == 0)
-    {
-        d[2].to_owned()
-    } else {
-        format!("{} {}", &d[2], &d[3])
-    };
-    let key = RE[3]
-        .captures(&t)
-        .map(|c| c[1].to_owned())
-        .or_else(|| RE[4].captures(&t).map(|c| format!("ref:{}", &c[1])));
-    txn(
-        T,
-        Kind::CardPayment,
-        Hint::Account(a[1].to_owned()),
-        &mo[1],
-        Format::Us,
-        &mo[2],
-        local_dt(&d[1], &clock),
-        "Pago de tarjeta de crédito",
-        key,
     )
 }
 

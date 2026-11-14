@@ -34,11 +34,6 @@ pub fn templates() -> Vec<Template> {
         rejected,
     );
     add(
-        "davibank.sinpe",
-        "^Envío exitoso de (?:débito en tiempo real|pago inmediato)",
-        sinpe,
-    );
-    add(
         "davibank.mirror",
         "^(?:Recepción de débito en tiempo real|Notificación de transferencia SINPE) *$",
         ignore!(
@@ -50,16 +45,6 @@ pub fn templates() -> Vec<Template> {
         "davibank.purchase",
         "^Alerta Transacción Tarjeta de Crédito (?:Titular|Adicional)",
         purchase,
-    );
-    add(
-        "davibank.card_payment",
-        "^Alerta Confirmación Pago Tarjeta de Crédito",
-        card_payment,
-    );
-    add(
-        "davibank.account",
-        "^Alertas (?:DAVIbank|Scotiabank) Costa Rica",
-        account,
     );
     add("davibank.service", "^Pago de [Ss]ervicios$", service);
     add(
@@ -153,92 +138,6 @@ fn txn(
     })
 }
 
-/// SINPE sent or received; the direction is the body's wording, and both legs of an own-account transfer print the
-/// same reference.
-fn sinpe(m: &Mail) -> Outcome {
-    static PAYER: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"le comunica que (.+?) envió una transacción SINPE a su cuenta")
-            .expect("static regex")
-    });
-    static RE: LazyLock<[Regex; 5]> = LazyLock::new(|| {
-        [
-            Regex::new(&format!(r"monto de ({AMOUNT}) ([A-Z]{{3}})")).expect("static regex"),
-            Regex::new(r"(\d{4})/(\d{2})/(\d{2}) (\d{1,2}:\d{2}:\d{2} [AP]M)")
-                .expect("static regex"),
-            Regex::new(r"referencia(?: es:)? #?(\d+)").expect("static regex"),
-            Regex::new(r"cuenta (?:cliente N° )?CR[\dXx]*?(\d{4})\b").expect("static regex"),
-            Regex::new(r"por concepto de (.+?)(?: \.)?(?: Para (?:más|mayor) información|$)")
-                .expect("static regex"),
-        ]
-    });
-    let t = ws(&m.text);
-    // the bank's own sentence ends where the payer's free-text concept starts: only it decides direction and
-    // rejection
-    let head = t
-        .split_once("por concepto de")
-        .map_or(t.as_str(), |(h, _)| h);
-    let incoming = head.contains("envió una transacción SINPE a su cuenta");
-    if incoming && head.contains("usted realizó una transacción SINPE") {
-        return err("davibank.sinpe", "both SINPE direction sentences");
-    }
-    let (id, kind, fallback) = if incoming {
-        (
-            "davibank.sinpe.in",
-            Kind::Income,
-            "Transferencia SINPE recibida",
-        )
-    } else {
-        ("davibank.sinpe.out", Kind::Expense, "Transferencia SINPE")
-    };
-    if [
-        "no fue procesada",
-        "fue denegada",
-        "fue rechazada",
-        "NO FUE PROCES",
-    ]
-    .iter()
-    .any(|w| head.contains(w))
-    {
-        return rejected(m);
-    }
-    if !incoming && !head.contains("usted realizó una transacción SINPE") {
-        return err(id, "unknown SINPE shape");
-    }
-    let (Some(a), Some(d), Some(r), Some(acc)) = (
-        RE[0].captures(&t),
-        RE[1].captures(&t),
-        RE[2].captures(&t),
-        RE[3].captures(&t),
-    ) else {
-        return err(id, "missing amount, date, reference or account");
-    };
-    let payer = incoming
-        .then(|| {
-            PAYER
-                .captures(&t)
-                .and_then(|c| c.get(1).map(|c| c.as_str().trim().to_owned()))
-        })
-        .flatten();
-    match txn(
-        id,
-        kind,
-        Hint::Account(acc[1].to_owned()),
-        &a[1],
-        &a[2],
-        local_dt(&format!("{}/{}/{}", &d[3], &d[2], &d[1]), &d[4]),
-        RE[4]
-            .captures(&t)
-            .map_or(fallback, |c| c.get(1).map_or(fallback, |c| c.as_str())),
-        Some(r[1].to_owned()),
-    ) {
-        Outcome::Txn(mut parsed) => {
-            parsed.payer = payer;
-            Outcome::Txn(parsed)
-        }
-        outcome => outcome,
-    }
-}
-
 fn purchase(m: &Mail) -> Outcome {
     const T: &str = "davibank.purchase";
     static RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -277,58 +176,6 @@ fn purchase(m: &Mail) -> Outcome {
         }),
         o => o,
     }
-}
-
-/// Names the card that was paid and no source account; the body date has no time, so the Date header stands in.
-fn card_payment(m: &Mail) -> Outcome {
-    const T: &str = "davibank.card_payment";
-    static RE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(&format!(r"se recibió el pago a su tarjeta de crédito ?, terminada en (\d{{4}}), por ([A-Z]{{3}}) ({AMOUNT}), el día"))
-            .expect("static regex")
-    });
-    let t = ws(&m.text);
-    let Some(c) = RE.captures(&t) else {
-        return err(T, "payment sentence not found");
-    };
-    txn(
-        T,
-        Kind::CardPayment,
-        Hint::Card(c[1].to_owned()),
-        &c[3],
-        &c[2],
-        m.sent,
-        "Pago de tarjeta de crédito",
-        None,
-    )
-}
-
-/// Any credit or debit on a bank account, whatever caused it; it names no counterpart and no reference, and the
-/// same movement can also be notified by a SINPE or card-payment mail.
-fn account(m: &Mail) -> Outcome {
-    const T: &str = "davibank.account";
-    static RE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(&format!(r"realizó un (crédito|débito) a la cuenta bancaria en [A-Z]{{3}} terminada en \*+(\d{{4}}) ?, por un monto de ([A-Z]{{3}}) ({AMOUNT}) ?\. ?La transacción se realizó el día (\d{{2}})-(\d{{2}})-(\d{{4}}) (\d{{2}}:\d{{2}}:\d{{2}})"))
-            .expect("static regex")
-    });
-    let t = ws(&m.text);
-    let Some(c) = RE.captures(&t) else {
-        return err(T, "account alert sentence not found");
-    };
-    let (id, kind, merchant) = if &c[1] == "crédito" {
-        ("davibank.account.credit", Kind::Income, "Crédito en cuenta")
-    } else {
-        ("davibank.account.debit", Kind::Expense, "Débito en cuenta")
-    };
-    txn(
-        id,
-        kind,
-        Hint::Account(c[2].to_owned()),
-        &c[4],
-        &c[3],
-        local_dt(&format!("{}/{}/{}", &c[5], &c[6], &c[7]), &c[8]),
-        merchant,
-        None,
-    )
 }
 
 /// Utility payment (labels sometimes arrive glued to their values); the mail names the payee but no account, and no time.

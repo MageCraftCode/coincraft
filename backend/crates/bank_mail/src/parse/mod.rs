@@ -213,10 +213,14 @@ pub(crate) fn classify_mail(mail: &Mail) -> Outcome {
         .find(|t| t.domain == dom && t.subject.is_match(&mail.subject))
     {
         Some(t) => (t.parse)(mail),
-        None => Outcome::Unparsed {
-            domain: dom.into(),
-            family: family(&mail.subject),
-        },
+        None => unparsed(mail),
+    }
+}
+
+pub(crate) fn unparsed(mail: &Mail) -> Outcome {
+    Outcome::Unparsed {
+        domain: mail.domain.unwrap_or("").into(),
+        family: family(&mail.subject),
     }
 }
 

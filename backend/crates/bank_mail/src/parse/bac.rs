@@ -30,20 +30,12 @@ pub fn templates() -> Vec<Template> {
         "^Notificación de transacción ",
         purchase,
     );
-    // The SINPE subject is "Notificación de Transferencia" with a reference glued on, or "... SINPE Tiempo Real ...".
     add(
-        "bac.sinpe",
+        "bac.sinpe.rejected",
         &NOTIFY,
         r"^Notificación (?:de )?Transferencia(?: SINPE|\d|$)",
-        sinpe,
+        sinpe_rejected,
     );
-    add(
-        "bac.transfer.in",
-        &COM,
-        "^Notificación de transferencia de:",
-        transfer_in,
-    );
-    add("bac.transfer.out", &COM, "^Transferencia$", transfer_out);
     add(
         "bac.transfer.copy",
         &COM,
@@ -129,14 +121,6 @@ fn currency(s: &str) -> Option<&'static str> {
         "USD" | "Dolares" | "Dólares" => Some("USD"),
         _ => None,
     }
-}
-
-/// Some BAC times print one-digit minutes/seconds (`15:2:39`).
-fn pad_time(t: &str) -> String {
-    t.split(':')
-        .map(|p| format!("{p:0>2}"))
-        .collect::<Vec<_>>()
-        .join(":")
 }
 
 fn purchase(m: &Mail) -> Outcome {
@@ -258,153 +242,22 @@ fn purchase(m: &Mail) -> Outcome {
     })
 }
 
-fn sinpe(m: &Mail) -> Outcome {
-    static RE: LazyLock<[Regex; 6]> = LazyLock::new(|| {
-        [
-            // anchored on the debit-order sentence: a payer's free-text concept can say anything
-            Regex::new(r"con orden de débito a la cuenta IBAN .{0,200}?fue rechazada por el siguiente motivo").expect("static regex"),
-            Regex::new(r"recibió una transferencia SINPE|se acreditó en la cuenta IBAN").expect("static regex"),
-            Regex::new(r"(?i)un monto de ([\d.,]*\d) (Colones|Dolares|Dólares)").expect("static regex"),
-            Regex::new(r"cuenta IBAN CR[\dX]*?(\d{4})\b").expect("static regex"),
-            // outgoing "Día y hora: 10/11/2025 03:51:05 p.m." / incoming "el día 17/11/2025 a las 11:24 AM"
-            Regex::new(r"(?i)(?:Día y hora:?|el día|el) (\d{1,2}/\d{1,2}/\d{4}) (?:a las )?(\d{1,2}:\d{2}(?::\d{2})? ?[ap]\.?m\.?)")
-                .expect("static regex"),
-            Regex::new(r"número de referencia (\d+)").expect("static regex"),
-        ]
-    });
-    static CONCEPT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"por concepto (?:de )?(.+?)(?:,? la cual|\. Muchas|\.Día y hora)")
-            .expect("static regex")
+fn sinpe_rejected(m: &Mail) -> Outcome {
+    static RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"con orden de débito a la cuenta IBAN .{0,200}?fue rechazada por el siguiente motivo",
+        )
+        .expect("static regex")
     });
     let t = ws(&m.text);
     // Same sender and subject as a successful one, with an amount: checked first.
     // only before "por concepto": the payer's concept can't trigger it
     let head = t.split("por concepto").next().unwrap_or(&t);
-    if RE[0].is_match(head) {
+    if RE.is_match(head) {
         return Outcome::Ignored {
             template: "bac.sinpe.rejected".into(),
             reason: "SINPE transfer rejected; no money moved".into(),
         };
     }
-    let incoming = RE[1].is_match(&t);
-    let id = if incoming {
-        "bac.sinpe.in"
-    } else {
-        "bac.sinpe.out"
-    };
-    if !incoming && !t.contains("debitando su cuenta") {
-        return err(id, "unknown SINPE shape");
-    }
-    let (Some(a), Some(i), Some(d)) = (RE[2].captures(&t), RE[3].captures(&t), RE[4].captures(&t))
-    else {
-        return err(id, "missing amount, account or date");
-    };
-    let (Some(amount), Some(cur)) = (parse_money(&a[1], Format::Us), currency(&a[2])) else {
-        return err(id, "amount not in US format");
-    };
-    let Some(occurred_at) = local_dt(&d[1], &d[2]) else {
-        return err(id, "invalid date");
-    };
-    let concept = CONCEPT.captures(&t).map(|c| c[1].to_owned());
-    Outcome::Txn(ParsedTxn {
-        template: id.into(),
-        kind: if incoming {
-            Kind::Income
-        } else {
-            Kind::Expense
-        },
-        bank: "BAC".into(),
-        hint: Hint::Account(i[1].to_owned()),
-        amount,
-        currency: cur,
-        occurred_at,
-        merchant: concept.unwrap_or_else(|| {
-            if incoming {
-                "Transferencia SINPE recibida"
-            } else {
-                "Transferencia SINPE"
-            }
-            .into()
-        }),
-        payer: None,
-        txn_key: RE[5].captures(&t).map(|c| c[1].to_owned()),
-        instrument: None,
-    })
-}
-
-/// Local transfer, currency printed as a suffix (`83,189.44 CRC`).
-fn transfer_in(m: &Mail) -> Outcome {
-    const T: &str = "bac.transfer.in";
-    static RE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r#"comunica que (.+?) realizó una transferencia(?: electrónica)? a su cuenta N° \**(\d{4})\. La transferencia se realizó el día (\d{2}-\d{2}-\d{4}) a las ([\d:]+) horas; por un monto de ([\d.,]+) ([A-Z]{3}) ?, por concepto de: "?(.*?)"? El número de referencia es (\d+)"#,
-        )
-        .expect("static regex")
-    });
-    let t = ws(&m.text);
-    let Some(c) = RE.captures(&t) else {
-        return err(T, "transfer sentence not found");
-    };
-    let (Some(amount), Some(occurred_at)) = (
-        parse_money(&c[5], Format::Us),
-        local_dt(&c[3], &pad_time(&c[4])),
-    ) else {
-        return err(T, "amount or date unreadable");
-    };
-    let Some(cur) = currency(&c[6]) else {
-        return err(T, "unknown currency");
-    };
-    Outcome::Txn(ParsedTxn {
-        template: T.into(),
-        kind: Kind::Income,
-        bank: "BAC".into(),
-        hint: Hint::Account(c[2].to_owned()),
-        amount,
-        currency: cur,
-        occurred_at,
-        // concept when given, else the payer: 11c needs a name to learn rules and spot own-account moves
-        merchant: Some(c[7].trim())
-            .filter(|s| !s.is_empty())
-            .unwrap_or(c[1].trim())
-            .to_owned(),
-        payer: Some(c[1].trim().to_owned()),
-        txn_key: Some(c[8].to_owned()),
-        instrument: None,
-    })
-}
-
-fn transfer_out(m: &Mail) -> Outcome {
-    const T: &str = "bac.transfer.out";
-    static RE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"transferencia de su cuenta en [A-Z]{3}, número CR\**(\d{4}), por un monto de ([\d.,]+) ([A-Z]{3})\..*? Fecha (\d{1,2}/\d{1,2}/\d{4}) a las ([\d:]+) Número de referencia (\d+)",
-        )
-        .expect("static regex")
-    });
-    let t = ws(&m.text);
-    let Some(c) = RE.captures(&t) else {
-        return err(T, "transfer sentence not found");
-    };
-    let (Some(amount), Some(occurred_at)) = (
-        parse_money(&c[2], Format::Us),
-        local_dt(&c[4], &pad_time(&c[5])),
-    ) else {
-        return err(T, "amount or date unreadable");
-    };
-    let Some(cur) = currency(&c[3]) else {
-        return err(T, "unknown currency");
-    };
-    Outcome::Txn(ParsedTxn {
-        template: T.into(),
-        kind: Kind::Expense,
-        bank: "BAC".into(),
-        hint: Hint::Account(c[1].to_owned()),
-        amount,
-        currency: cur,
-        occurred_at,
-        merchant: "Transferencia enviada".into(),
-        payer: None,
-        txn_key: Some(c[6].to_owned()),
-        instrument: None,
-    })
+    super::unparsed(m)
 }

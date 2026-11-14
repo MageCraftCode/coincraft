@@ -1,6 +1,5 @@
 //! Promerica templates against anonymized real mails (`tests/fixtures/promerica`); expected values are in the `.expected.toml` beside each.
-use bank_mail::parse::{Hint, Kind, Outcome, classify, decode};
-use chrono::{DateTime, Utc};
+use bank_mail::parse::{Kind, Outcome, classify, decode};
 use rust_decimal::Decimal;
 
 mod common;
@@ -125,62 +124,6 @@ fn rejected_shapes_ignored() {
             "{s}"
         );
     }
-    // a card-payment subject whose body says it failed
-    let r = rebuild(
-        "card_payment-3",
-        |s| s.to_owned(),
-        |b| b.replace("se realizó con éxito", "no se realizó"),
-    );
-    assert!(matches!(
-        classify(&r),
-        Outcome::Ignored { template, .. } if template == "promerica.rejected"
-    ));
-}
-
-#[test]
-fn mojibake_subject_routes() {
-    let bad = decode(&raw("card_payment-1")).unwrap().subject;
-    assert!(
-        bad.contains('\u{fffd}'),
-        "fixture keeps the mis-decoded subject: {bad}"
-    );
-    let fixed = rebuild(
-        "card_payment-1",
-        |_| "Notificación Pago Tarjeta crédito propia".into(),
-        |b| b.to_owned(),
-    );
-    let same = rebuild("card_payment-1", |s| s.to_owned(), |b| b.to_owned());
-    assert_eq!(txn(&fixed).template, "promerica.card_payment");
-    assert_eq!(classify(&fixed), classify(&same));
-}
-
-#[test]
-fn card_payment_source_account() {
-    // the hint is the account the money left, not the card that was paid (card tail is in the body)
-    let p = txn(&raw("card_payment-3"));
-    assert_eq!(p.kind, Kind::CardPayment);
-    assert!(
-        decode(&raw("card_payment-3"))
-            .unwrap()
-            .text
-            .contains("Cuenta origen")
-    );
-    assert_eq!(p.hint, Hint::Account("5551".into()));
-    assert_eq!(txn(&raw("apply_card-1")).hint, Hint::Card("2222".into()));
-    assert_eq!(txn(&raw("service-1")).hint, Hint::None);
-}
-
-#[test]
-fn card_payment_clock_is_24h_even_with_pm() {
-    // "22:20:44 PM" is 22:20 local, "11:48:37 AM" is 11:48
-    assert_eq!(
-        txn(&raw("card_payment-3")).occurred_at,
-        "2024-01-30T04:20:44Z".parse::<DateTime<Utc>>().unwrap()
-    );
-    assert_eq!(
-        txn(&raw("card_payment-4")).occurred_at,
-        "2024-02-15T17:48:37Z".parse::<DateTime<Utc>>().unwrap()
-    );
 }
 
 #[test]
@@ -375,10 +318,4 @@ fn latin1_as_utf8_subject_routes_like_the_correct_one() {
         |b| b.to_owned(),
     );
     assert_eq!(classify(&good), classify(&bad));
-    let bad = rebuild(
-        "card_payment-1",
-        |_| "NotificaciÃ³n Pago Tarjeta crÃ©dito propia".into(),
-        |b| b.to_owned(),
-    );
-    assert_eq!(txn(&bad).template, "promerica.card_payment");
 }

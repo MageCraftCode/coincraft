@@ -1,8 +1,1 @@
-template = "davibank.card_payment"
-kind = "CardPayment"
-bank = "DAVIbank"
-hint = "card:3333"
-amount = "57835.09"
-currency = "CRC"
-occurred_at = "2023-11-17T17:34:25Z"
-merchant = "Pago de tarjeta de crédito"
+unparsed = true

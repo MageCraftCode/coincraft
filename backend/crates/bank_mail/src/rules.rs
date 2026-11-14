@@ -51,34 +51,6 @@ pub static CATALOGUE: &[Rule] = &[
         &["bac.purchase"],
     ),
     r(
-        "bac.sinpe.in",
-        "BAC",
-        &["income"],
-        Category,
-        &["bac.sinpe.in"],
-    ),
-    r(
-        "bac.sinpe.out",
-        "BAC",
-        &["expense", "transfer"],
-        Category,
-        &["bac.sinpe.out"],
-    ),
-    r(
-        "bac.transfer.in",
-        "BAC",
-        &["income"],
-        Category,
-        &["bac.transfer.in"],
-    ),
-    r(
-        "bac.transfer.out",
-        "BAC",
-        &["expense", "transfer"],
-        Category,
-        &["bac.transfer.out"],
-    ),
-    r(
         "bac.sinpe.rejected",
         "BAC",
         IGN,
@@ -127,13 +99,6 @@ pub static CATALOGUE: &[Rule] = &[
         &["promerica.service"],
     ),
     r(
-        "promerica.card_payment",
-        "Promerica",
-        &["transfer"],
-        Fixed,
-        &["promerica.card_payment"],
-    ),
-    r(
         "promerica.rejected",
         "Promerica",
         IGN,
@@ -169,39 +134,11 @@ pub static CATALOGUE: &[Rule] = &[
         &["promerica.advisory"],
     ),
     r(
-        "davibank.sinpe.in",
-        "DAVIbank",
-        &["income"],
-        Category,
-        &["davibank.sinpe.in"],
-    ),
-    r(
-        "davibank.sinpe.out",
-        "DAVIbank",
-        &["expense", "transfer"],
-        Category,
-        &["davibank.sinpe.out"],
-    ),
-    r(
         "davibank.purchase",
         "DAVIbank",
         &["expense"],
         Category,
         &["davibank.purchase"],
-    ),
-    r(
-        "davibank.card_payment",
-        "DAVIbank",
-        &["transfer"],
-        Fixed,
-        &["davibank.card_payment"],
-    ),
-    r(
-        "davibank.account",
-        "DAVIbank",
-        &["income", "expense"],
-        Category,
-        &["davibank.account.credit", "davibank.account.debit"],
     ),
     r(
         "davibank.service",
@@ -320,7 +257,7 @@ mod tests {
             }
         }
         seen.retain(|s| !domains.contains(&s.as_str()));
-        assert!(seen.len() > 30, "scan found {seen:?}");
+        assert!(seen.len() > 20, "scan found {seen:?}");
         for id in &seen {
             let parent = CATALOGUE
                 .iter()

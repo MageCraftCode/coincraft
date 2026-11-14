@@ -1,9 +1,1 @@
-template = "bac.transfer.out"
-kind = "Expense"
-bank = "BAC"
-hint = "account:3481"
-amount = "373.62"
-currency = "USD"
-occurred_at = "2024-09-01T16:19:16Z"
-merchant = "Transferencia enviada"
-txn_key = "993092958"
+unparsed = true

@@ -1,9 +1,1 @@
-template = "bac.sinpe.out"
-kind = "Expense"
-bank = "BAC"
-hint = "account:5555"
-amount = "1386.57"
-currency = "USD"
-occurred_at = "2024-04-29T02:07:25Z"
-merchant = "Transferencia SINPE"
-txn_key = "6935280997041721387669960"
+unparsed = true
