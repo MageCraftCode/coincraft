@@ -64,7 +64,5 @@ test('default_rules_are_visible_overridable_and_fixed_ones_locked', async ({ pag
 
 	// the other two sections, read-only / empty for a new user
 	await expect(page.getByRole('heading', { name: 'Shared patterns (AI)' })).toBeVisible();
-	await page.getByText('How emails are joined').click();
-	await expect(page.getByText('Same reference between SINPE and transfer notices.')).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

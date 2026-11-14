@@ -136,6 +136,18 @@ test('retired_template_uses_fallback_label', async ({ page }) => {
 	await expect(page.getByRole('listitem')).toContainText('Retired template');
 });
 
+test('live_ignored_templates_are_not_labelled_retired', async ({ page }) => {
+	await makeUser(page, uniq(`e2e-live-ignored-${test.info().project.name}@example.test`), 'en');
+	const row = (n: number, template: string) => ({ id: `00000000-0000-0000-0000-00000000000${n}`, received: '14/11/26 10:00', bank: 'BAC', template, outcome: 'ignored', excerpt: 'Correo', related: [], suggestions: [] });
+	await page.route('**/api/review/bank?tab=ignored', (route) => route.fulfill({ json: [row(1, 'bac.transfer.copy'), row(2, 'user:bac.example:abc123')] }));
+	await page.goto('/review');
+	await page.getByRole('tab', { name: /^Ignored/ }).click();
+	await expect(page.getByRole('listitem')).toHaveCount(2);
+	await expect(page.getByRole('listitem').first()).toContainText('Bank notice');
+	await expect(page.getByRole('listitem').first()).not.toContainText('Retired template');
+	await expect(page.getByRole('listitem').last()).not.toContainText('Retired template');
+});
+
 test('retired_template_uses_fallback_label_in_spanish', async ({ page }) => {
 	await makeUser(page, uniq(`e2e-retired-template-es-${test.info().project.name}@example.test`), 'es');
 	await page.route('**/api/review/bank?tab=ignored', (route) => route.fulfill({ json: [{
