@@ -1,7 +1,8 @@
 //! Declarative bank patterns: what an LLM may produce for a bank with no built-in template.
 //! A pattern is data, never code: it names the sender domain, a subject regex, the money format, the kind and
-//! where each field sits (a table label or a regex). `validate` gates what is stored, `apply` interprets it with
-//! the same helpers as the built-ins, `classify_with` runs it only for senders no built-in template claims.
+//! where each field sits (a table label or a regex). `validate` and `validate_own` gate stored patterns, `apply`
+//! interprets them with the same helpers as the built-ins, and `classify_with` tries them only after built-ins.
+//! A listed bank sender may use an eligible own pattern, never a shared pattern.
 //!
 //! JSON shape (all keys required unless marked `?`; unknown keys are rejected):
 //! ```json
@@ -410,10 +411,23 @@ fn claimable_inner(d: &str, allow_bank_domain: bool) -> Result<(), PatternError>
 
 /// Schema invariants, regex limits and the privacy gate. Nothing is stored unless this passes.
 pub fn validate(p: &Pattern, map: &Map) -> Result<(), PatternError> {
+    validate_inner(p, map, claimable)
+}
+
+/// As `validate`, but an own pattern may claim mail from a listed bank domain.
+pub fn validate_own(p: &Pattern, map: &Map) -> Result<(), PatternError> {
+    validate_inner(p, map, claimable_own)
+}
+
+fn validate_inner(
+    p: &Pattern,
+    map: &Map,
+    claim: fn(&str) -> Result<(), PatternError>,
+) -> Result<(), PatternError> {
     if !is_host(&p.domain) {
         return bad("domain: not a valid lowercase host name");
     }
-    claimable(&p.domain)?;
+    claim(&p.domain)?;
     check_text("domain", &p.domain, map)?;
     check_regex("subject_regex", &p.subject_regex, map)?;
     // no catch-all: the subject must pin down at least 3 literal characters and never match the empty subject
@@ -633,7 +647,7 @@ pub fn apply(p: &Pattern, m: &Mail) -> Outcome {
     })
 }
 
-/// Built-in templates first; own patterns only if no built-in template reads the mail.
+/// Built-ins first; when none reads the mail, eligible supplied own patterns run. Bank-domain patterns are allowed.
 pub fn classify_with(raw: &[u8], patterns: &[Pattern]) -> Outcome {
     classify_layers(raw, patterns, &[])
 }
@@ -665,6 +679,7 @@ pub fn classify_layers(raw: &[u8], own: &[Pattern], shared: &[Pattern]) -> Outco
             .iter()
             .filter(|p| {
                 domain_matches(&mail.from_domain, &p.domain)
+                    && (mail.domain.is_none() || claimable_own(&p.domain).is_ok())
                     && compile(&p.subject_regex).is_ok_and(|r| r.is_match(&mail.subject))
             })
             .collect();
@@ -1047,7 +1062,7 @@ mod tests {
     #[test]
     fn own_bank_pattern_never_beats_builtin() {
         let own = pat(&BASE
-            .replace("banco.example", "baccredomatic.cr")
+            .replace("banco.example", "notificacionesbaccr.com")
             .replace("(?i)^compra", ".*"));
         assert!(matches!(
             classify_layers(
@@ -1080,6 +1095,29 @@ mod tests {
             assert!(claimable(domain).is_err(), "{domain}");
             assert!(claimable_own(domain).is_err(), "{domain}");
         }
+    }
+
+    #[test]
+    fn parent_domain_own_pattern_never_claims_bank_mail() {
+        let own = pat(&BASE
+            .replace("banco.example", "cr")
+            .replace("(?i)^compra", "(?i)^aviso desconocido"));
+        let raw = eml("baccredomatic.cr", "Aviso desconocido", HTML);
+        assert!(!matches!(
+            classify_layers(&raw, std::slice::from_ref(&own), &[]),
+            Outcome::Txn(_)
+        ));
+    }
+
+    #[test]
+    fn validate_own_allows_bank_domain_only() {
+        let bank = pat(&BASE.replace("banco.example", crate::senders::BANK_DOMAINS[0]));
+        assert!(validate(&bank, &map()).is_err());
+        assert!(validate_own(&bank, &map()).is_ok());
+
+        let parent = pat(&BASE.replace("banco.example", "cr"));
+        assert!(validate(&parent, &map()).is_err());
+        assert!(validate_own(&parent, &map()).is_err());
     }
 
     #[test]
