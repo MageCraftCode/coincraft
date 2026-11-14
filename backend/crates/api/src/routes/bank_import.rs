@@ -3603,7 +3603,7 @@ mod tests {
     async fn stale_override_row_ignored(pool: PgPool) {
         let e = setup(pool).await;
         let mut tx = as_user(&e.st.pool, e.a).await.unwrap();
-        sqlx::query("INSERT INTO bank_template_override (owner_id, template_id, ignore_to_review) VALUES (pw_uid(), 'bac.sinpe.out', true)")
+        sqlx::query!("INSERT INTO bank_template_override (owner_id, template_id, ignore_to_review) VALUES (pw_uid(), 'bac.sinpe.out', true)")
             .execute(&mut *tx)
             .await
             .unwrap();
@@ -3622,7 +3622,7 @@ mod tests {
         let e = setup(pool).await;
         e.active(&Fake::new(vec![])).await;
         let mut tx = as_user(&e.st.pool, e.a).await.unwrap();
-        sqlx::query("INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, bank, template, outcome, excerpt)
+        sqlx::query!("INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, bank, template, outcome, excerpt)
                      SELECT pw_uid(), id, 1, now(), 'BAC', 'bac.sinpe.out', 'unparsed', 'x' FROM mail_source WHERE owner_id = pw_uid()")
             .execute(&mut *tx)
             .await

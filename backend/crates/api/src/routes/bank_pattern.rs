@@ -734,7 +734,11 @@ pub async fn list(
     Ok(Json(
         rows.into_iter()
             .map(|r| out(r, &u.timezone, &f))
-            .collect::<Result<_, _>>()?,
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            // a shared row on a bank domain never applies (see active_patterns), so it is not offered either
+            .filter(|p| p.mine || !p.shared || claimable(&p.domain).is_ok())
+            .collect(),
     ))
 }
 
@@ -766,12 +770,10 @@ pub async fn patch(
     }
     let mut tx = as_user(&st.pool, u.id).await?;
     if b.shared == Some(true) {
-        let json = sqlx::query_scalar!("SELECT pattern FROM bank_pattern WHERE id = $1", id)
+        let domain = sqlx::query_scalar!("SELECT domain FROM bank_pattern WHERE id = $1", id)
             .fetch_optional(&mut *tx)
             .await?;
-        let private = json
-            .and_then(|v| serde_json::from_value::<Pattern>(v).ok())
-            .is_some_and(|p| claimable(&p.domain).is_err());
+        let private = domain.is_some_and(|d| claimable(&d).is_err());
         if private {
             return Err(AppError::Validation("bank_pattern_private"));
         }
@@ -1677,6 +1679,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(act.all().count(), 0);
+        drop(tx);
+        // and it is not offered in the list either
+        let (_, v) = e
+            .req(&e.cb, Method::GET, "/api/bank-import/patterns", None)
+            .await;
+        assert!(v.as_array().unwrap().is_empty());
     }
 
     #[sqlx::test(migrations = "../../migrations")]
