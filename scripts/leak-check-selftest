@@ -53,7 +53,7 @@ newrepo; printf 'm %s # gitleaks'':allow\n' "$mail" > a.txt; git add .; git comm
 newrepo; echo 1 > .ENV; git add -f .; git commit -qm t; hit forbidden-path .ENV
 newrepo; printf 'PK\000\001' > a.xlsx; git add .; git commit -qm t; hit forbidden-path a.xlsx; hit binary-file a.xlsx
 newrepo; printf '\000\001\002' > a.bin; git add .; git commit -qm t; hit binary-file a.bin
-newrepo; git config user.email "$mail"; echo 1 > b.txt; git add .; git commit -qm t; hit author-email commit-metadata
+newrepo; echo 1 > b.txt; git add .; GIT_AUTHOR_EMAIL="$mail" git commit -qm t; hit author-email commit-metadata
 grep -qF -- "$mail" "$d/out" && fail "author email printed"
 newrepo; echo 1 > b.txt; git add .; git commit -qm "mail $mail"; hit email commit-message
 # evil merge: the resolution adds the leak

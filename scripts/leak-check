@@ -195,6 +195,7 @@ def collect(mode, opts):
         scan(None, "", True)
         return hits, items, "staged"
     revs = git("rev-list", *shlex.split(opts)).split()
+    own = subprocess.run(["git", "config", "user.email"], capture_output=True, text=True).stdout.strip().lower()
     for c in revs:
         base = c + "^1" if len(git("rev-list", "--parents", "-n1", c).split()) > 1 else EMPTY_TREE
         scan(base, c, False)
@@ -204,7 +205,8 @@ def collect(mode, opts):
             if cards(l):
                 hits.append(("card-number", "commit-message", c, i + 1))
         for e in git("log", "-1", "--format=%ae%n%ce", c).split():
-            if not OK_MAIL.search(e):
+            # the user's own configured identity is a chosen author, not a leak
+            if not OK_MAIL.search(e) and e.lower() != own:
                 hits.append(("author-email", "commit-metadata", c, 0))
     return hits, items, f"{len(revs)} commits"
 
