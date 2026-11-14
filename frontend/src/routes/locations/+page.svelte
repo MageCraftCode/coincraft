@@ -12,7 +12,7 @@
 	let latest = 0;
 	const shown = $derived(entries.filter((entry) => visibleIds.includes(entry.id)));
 	const catById = $derived(new Map(categories.map((category) => [category.id, category])));
-	const excluded = $derived(`${period.synced}${period.excluded.join(',')}`);
+	const excluded = $derived(period.excluded.join(','));
 	function select(id: string) {
 		selectedId = id;
 		selectionVersion += 1;

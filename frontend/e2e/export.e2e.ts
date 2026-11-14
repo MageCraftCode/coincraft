@@ -108,7 +108,7 @@ test('reset_clears_saved_excludes', async ({ page }, info) => {
 	await expect(scope.getByRole('checkbox', { name: 'E2E export account' })).not.toBeChecked();
 	await scope.getByRole('button', { name: 'Back' }).click();
 	await expect(scope.getByRole('button', { name: /Accounts/ })).toBeFocused();
-	const saved = page.waitForResponse((r) => r.url().endsWith('/api/me') && r.request().method() === 'PATCH');
+	const saved = page.waitForResponse((r) => r.url().endsWith('/api/me') && r.request().method() === 'PATCH' && r.request().postData() === '{"hidden_accounts":[]}');
 	await scope.getByRole('button', { name: 'Reset filters' }).click();
 	await saved;
 	await page.reload();

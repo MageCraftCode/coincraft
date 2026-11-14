@@ -56,10 +56,13 @@ function read(): Stored {
 
 /**
  * The viewed range (kept in localStorage) and the accounts switched off, which live on the server
- * (`me.hidden_accounts`) so every device and the MCP agent see the same set. `synced` is false until
- * /me has answered: queries then omit `exclude` and the server applies the stored set itself.
+ * (`me.hidden_accounts`) so every device and the MCP agent see the same set. Until /me
+ * has answered, queries omit `exclude` and the server applies the stored set itself. `synced` is
+ * deliberately not reactive: flipping it must not refetch what the server already answered.
  */
-export const period: Stored & { excluded: string[]; synced: boolean } = $state({ ...read(), excluded: [], synced: false });
+export const period: Stored & { excluded: string[] } = $state({ ...read(), excluded: [] });
+let synced = false;
+let earlyListed: string[] | null = null;
 const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to }));
 const day = (iso: string, delta = 0) => new Date(Date.parse(`${iso}T00:00:00Z`) + delta * 864e5);
 
@@ -109,8 +112,9 @@ export function setRange(from: string, to: string): void {
 
 /** The server's set, from `GET /me`. */
 export function loadExcluded(ids: string[]): void {
-	period.excluded = ids;
-	period.synced = true;
+	if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
+	synced = true;
+	if (earlyListed) pruneExcluded(earlyListed);
 }
 
 /** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
@@ -124,6 +128,10 @@ export function setExcluded(ids: string[]): void {
 
 /** Forget excluded ids that are no longer listed (archived or unshared accounts). */
 export function pruneExcluded(listed: string[]): void {
+	if (!synced) {
+		earlyListed = listed; // the accounts can arrive before /me: prune once the set is known
+		return;
+	}
 	const kept = period.excluded.filter((id) => listed.includes(id));
 	if (kept.length !== period.excluded.length) setExcluded(kept);
 }
@@ -133,7 +141,7 @@ export function toggleAccount(id: string): void {
 }
 
 /** `exclude` for a query; an explicit empty one overrides the server's stored set. */
-export const excludeQuery = (): { exclude?: string } => (period.synced ? { exclude: period.excluded.join(',') } : {});
+export const excludeQuery = (): { exclude?: string } => (synced ? { exclude: period.excluded.join(',') } : {});
 
 /** Bounds of the viewed range as local dates, `to` exclusive. */
 export function bounds(): { from: string; to: string } {
