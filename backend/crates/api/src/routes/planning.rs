@@ -20,7 +20,7 @@ use axum::{Json, extract::State};
 use chrono::{Datelike, Days, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use uuid::Uuid;
 
 const MAX_MONTHS: u32 = 28;
@@ -67,11 +67,18 @@ pub struct UpcomingOut {
     pub rule_id: Option<Uuid>,
     /// Local date `YYYY-MM-DD`.
     pub date: String,
-    /// `expense` or `income`.
+    /// `expense`, `income` or `transfer`.
     pub kind: String,
-    /// Positive magnitude in `currency`.
+    /// Positive magnitude in `currency` (what leaves the source account for a transfer).
     pub amount: String,
     pub currency: String,
+    /// Transfer only: the account names (null when the caller cannot see that side).
+    pub from_account: Option<String>,
+    pub to_account: Option<String>,
+    /// Transfer only, when the currencies differ: what the receiving account gets (an estimate at the latest rate
+    /// until the occurrence exists, then the stored amount) and its currency.
+    pub amount_to: Option<String>,
+    pub currency_to: Option<String>,
     pub name: String,
     /// The entry's or the rule's description; null when empty.
     pub description: Option<String>,
@@ -184,8 +191,12 @@ pub async fn planning(
     let main = sqlx::query_scalar!("SELECT main_currency FROM app_user WHERE id = $1", u.id)
         .fetch_one(&mut *tx)
         .await?;
-    let accounts: Vec<_> = account_out(&mut tx, None)
-        .await?
+    let visible = account_out(&mut tx, None).await?;
+    let names: HashMap<Uuid, (String, String)> = visible
+        .iter()
+        .map(|a| (a.id, (a.name.clone(), a.currency.clone())))
+        .collect();
+    let accounts: Vec<_> = visible
         .into_iter()
         .filter(|a| !a.archived && !exclude.as_ref().is_some_and(|x| x.contains(&a.id)))
         .collect();
@@ -241,8 +252,54 @@ pub async fn planning(
     let mut upcoming = Vec::new();
     let name =
         |cat: Option<&str>, desc: &str| cat.filter(|c| !c.is_empty()).unwrap_or(desc).to_string();
+    let by_id: HashMap<Uuid, &crate::sharing::ViewEntry> =
+        entries.iter().map(|e| (e.id, e)).collect();
     for e in &entries {
         let planned = e.occurred_at > now;
+        if e.kind == "transfer" && !e.one_sided_transfer {
+            // Legs net to zero in the income/expense totals (count skips them); a planned one still moves the
+            // balance of an included account, so a per-account view sees it.
+            let date = local_date(e.occurred_at, tz);
+            if planned && let Some(v) = e.amount_main {
+                agg.entry(label_of(date, sd)).or_default().transfer += v;
+            }
+            let pair = e.transfer_pair_id.and_then(|p| by_id.get(&p).copied());
+            // One row per transfer: the outgoing leg's (the incoming one's only when the outgoing is not listed).
+            if pair.is_some() && !e.amount.is_sign_negative() {
+                continue;
+            }
+            let state = match (planned, e.review_state.as_str()) {
+                (true, _) if date <= horizon => "planned",
+                (false, "unreviewed") if rule_entries.contains(&e.id) => "to_confirm",
+                _ => continue,
+            };
+            let out = e.amount.is_sign_negative();
+            let (from_id, to_id) = if out {
+                (Some(e.account_id), pair.map(|p| p.account_id))
+            } else {
+                (None, Some(e.account_id))
+            };
+            let cross = pair.filter(|p| p.currency != e.currency);
+            upcoming.push(UpcomingOut {
+                entry_id: Some(e.id),
+                rule_id: None,
+                date: date.to_string(),
+                kind: "transfer".into(),
+                amount: money::fmt2(e.amount.abs()),
+                currency: e.currency.clone(),
+                from_account: from_id.and_then(|i| names.get(&i)).map(|n| n.0.clone()),
+                to_account: to_id.and_then(|i| names.get(&i)).map(|n| n.0.clone()),
+                amount_to: cross.map(|p| money::fmt2(p.amount.abs())),
+                currency_to: cross.map(|p| p.currency.clone()),
+                name: String::new(),
+                description: Some(e.description.clone()).filter(|d| !d.is_empty()),
+                freq: None,
+                variable: false,
+                installment: None,
+                state,
+            });
+            continue;
+        }
         // MAX_UTC: a planned entry counts in its month, converted at the latest rate.
         let at = if planned {
             chrono::DateTime::<Utc>::MAX_UTC
@@ -284,6 +341,10 @@ pub async fn planning(
             .into(),
             amount: money::fmt2(e.amount.abs()),
             currency: e.currency.clone(),
+            from_account: None,
+            to_account: None,
+            amount_to: None,
+            currency_to: None,
             name: name(e.category.as_ref().map(|c| c.name.as_str()), &e.description),
             description: Some(e.description.clone()).filter(|d| !d.is_empty()),
             freq: None,
@@ -311,6 +372,7 @@ pub async fn planning(
         };
         agg.entry(label_of(m.day, sd)).or_default().delta += v;
     }
+    let included = |id: Uuid| !exclude.as_ref().is_some_and(|x| x.contains(&id));
     for o in &occs {
         let expense = o.kind == "expense";
         let Some(main_amount) = money::convert(
@@ -324,7 +386,43 @@ pub async fn planning(
             continue;
         };
         let a = agg.entry(label_of(o.day, sd)).or_default();
-        a.planned[if expense { EXPENSE } else { INCOME }] += main_amount;
+        let mut currency_to = None;
+        let mut amount_to = None;
+        if let Some(to) = o.to_account_id {
+            // Only the side(s) of an included account move the projected balance.
+            if included(o.account_id) {
+                a.transfer -= main_amount;
+            }
+            if let Some((_, to_cur)) = names.get(&to) {
+                let got = money::convert(
+                    o.amount,
+                    &o.currency,
+                    to_cur,
+                    None,
+                    sharing::latest_rate(&rates, &o.currency, to_cur),
+                );
+                if to_cur != &o.currency {
+                    amount_to = got.map(round2);
+                    currency_to = Some(to_cur.clone());
+                }
+                let in_main = got.and_then(|g| {
+                    money::convert(
+                        g,
+                        to_cur,
+                        &main,
+                        None,
+                        sharing::latest_rate(&rates, to_cur, &main),
+                    )
+                });
+                if included(to)
+                    && let Some(v) = in_main
+                {
+                    a.transfer += round2(v);
+                }
+            }
+        } else {
+            a.planned[if expense { EXPENSE } else { INCOME }] += main_amount;
+        }
         if o.day <= horizon {
             upcoming.push(UpcomingOut {
                 entry_id: None,
@@ -333,6 +431,16 @@ pub async fn planning(
                 kind: o.kind.clone(),
                 amount: money::fmt2(o.amount),
                 currency: o.currency.clone(),
+                from_account: o
+                    .to_account_id
+                    .and_then(|_| names.get(&o.account_id))
+                    .map(|n| n.0.clone()),
+                to_account: o
+                    .to_account_id
+                    .and_then(|t| names.get(&t))
+                    .map(|n| n.0.clone()),
+                amount_to: amount_to.map(money::fmt2),
+                currency_to,
                 name: name(o.category.as_deref(), &o.description),
                 description: Some(o.description.clone()).filter(|d| !d.is_empty()),
                 freq: Some(o.freq),
@@ -378,6 +486,8 @@ pub async fn planning(
 pub(crate) struct Occurrence {
     pub rule_id: Uuid,
     pub account_id: Uuid,
+    /// The receiving account of a transfer rule.
+    pub to_account_id: Option<Uuid>,
     pub day: NaiveDate,
     pub kind: String,
     /// Positive; a variable rule uses the amount of its latest occurrence.
@@ -411,14 +521,14 @@ pub(crate) async fn rule_occurrences(
     .map(|m| (m.rule_id, m.day))
     .collect();
     let rules = sqlx::query!(
-        r#"SELECT r.id, r.account_id, r.kind, r.amount, r.currency, r.description, r.variable,
+        r#"SELECT r.id, r.account_id, r.to_account_id, r.kind, r.amount, r.currency, r.description, r.variable,
                   r.freq, r.interval, r.anchor, r.end_date, r.created_at, r.done_through,
                   r.category_id, (SELECT c.name FROM category c WHERE c.id = r.category_id) AS "category?",
                   (SELECT e.amount FROM entry e WHERE e.rule_id = r.id
                    ORDER BY e.occurrence_date DESC LIMIT 1) AS "latest?"
            FROM recurrence_rule r
-           WHERE ($1::uuid[] IS NULL OR NOT r.account_id = ANY($1))
-             AND ($2::uuid IS NULL OR r.account_id = $2)"#,
+           WHERE ($1::uuid[] IS NULL OR NOT (r.account_id = ANY($1) AND COALESCE(r.to_account_id = ANY($1), true)))
+             AND ($2::uuid IS NULL OR r.account_id = $2 OR r.to_account_id = $2)"#,
         exclude,
         account
     )
@@ -442,6 +552,7 @@ pub(crate) async fn rule_occurrences(
             out.push(Occurrence {
                 rule_id: r.id,
                 account_id: r.account_id,
+                to_account_id: r.to_account_id,
                 day,
                 kind: r.kind.clone(),
                 amount,
@@ -1145,5 +1256,353 @@ mod tests {
         )
         .await;
         assert_eq!(s, StatusCode::OK, "{b}");
+    }
+
+    // ---- recurring transfers ----
+
+    fn tick_user(fx: &Fx) -> TickUser {
+        TickUser {
+            id: fx.owner,
+            timezone: "America/Costa_Rica".into(),
+            language: "es".into(),
+            monthly_report: false,
+            month_start_day: 1,
+        }
+    }
+
+    async fn new_account(app: &axum::Router, o: &Auth, name: &str, currency: &str) -> String {
+        let b = ok(
+            app,
+            o,
+            Method::POST,
+            "/api/accounts",
+            Some(json!({"name": name, "currency": currency, "initial_balance": "100000"})),
+        )
+        .await;
+        b["id"].as_str().unwrap().to_string()
+    }
+
+    async fn transfer_rule(
+        app: &axum::Router,
+        o: &Auth,
+        from: &str,
+        to: &str,
+    ) -> (StatusCode, Value) {
+        call(
+            app,
+            o,
+            Method::POST,
+            "/api/rules",
+            Some(
+                json!({"account_id": from, "to_account_id": to, "kind": "transfer", "amount": "500",
+                        "freq": "monthly", "anchor": today().to_string()}),
+            ),
+        )
+        .await
+    }
+
+    async fn legs(app: &axum::Router, o: &Auth) -> Vec<Value> {
+        let l = ok(
+            app,
+            o,
+            Method::GET,
+            &format!("/api/entries?month={}", first(0).format("%Y-%m")),
+            None,
+        )
+        .await;
+        l.as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["kind"] == "transfer")
+            .cloned()
+            .collect()
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn transfer_rule_job_writes_both_legs_once(pool: PgPool) {
+        let (st, app, fx, o) = setup(pool).await;
+        let acc = fx.acc.to_string();
+        let b = new_account(&app, &o, "Ahorros", "CRC").await;
+        let (s, rule) = transfer_rule(&app, &o, &acc, &b).await;
+        assert_eq!(s, StatusCode::CREATED, "{rule}");
+        assert_eq!(rule["kind"], "transfer");
+        assert_eq!(rule["to_account_id"], b.as_str());
+        let u = tick_user(&fx);
+        assert_eq!(recurring(&st, &u, Utc::now()).await.unwrap(), 1);
+        assert_eq!(recurring(&st, &u, Utc::now()).await.unwrap(), 0);
+        // even with the job's progress forgotten, the (rule, date) slot is taken: nothing is written twice
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        sqlx::query!("UPDATE recurrence_rule SET done_through = NULL")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(recurring(&st, &u, Utc::now()).await.unwrap(), 0);
+        let l = legs(&app, &o).await;
+        let mut amounts: Vec<_> = l
+            .iter()
+            .map(|e| e["amount"].as_str().unwrap().to_string())
+            .collect();
+        amounts.sort();
+        assert_eq!(amounts, ["-500.0000", "500.0000"]);
+        // the occurrence waits for confirmation on the outgoing leg
+        assert_eq!(
+            l.iter()
+                .filter(|e| e["review_state"] == "unreviewed")
+                .count(),
+            1
+        );
+        // the rule link sits on the outgoing leg only
+        assert_eq!(l.iter().filter(|e| !e["rule_id"].is_null()).count(), 1);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn transfer_rule_cross_currency_converts_and_confirms(pool: PgPool) {
+        let (st, app, fx, o) = setup(pool).await;
+        sqlx::query!(
+            "INSERT INTO fx_rate (day, base, quote, buy, sell, source) VALUES ($1, 'USD', 'CRC', 500, 510, 'manual')",
+            today()
+        )
+        .execute(&st.pool)
+        .await
+        .unwrap();
+        let usd = new_account(&app, &o, "Dolares", "USD").await;
+        let (s, _) = transfer_rule(&app, &o, &usd, &fx.acc.to_string()).await;
+        assert_eq!(s, StatusCode::CREATED);
+        // sent 500 USD -> received at the highest rate for the direction (510)
+        recurring(&st, &tick_user(&fx), Utc::now()).await.unwrap();
+        let l = legs(&app, &o).await;
+        let inn = l
+            .iter()
+            .find(|e| !e["amount"].as_str().unwrap().starts_with('-'))
+            .unwrap();
+        assert_eq!(inn["amount"], "255000.0000");
+        let out = l.iter().find(|e| e["amount"] == "-500.0000").unwrap();
+        assert_eq!(out["review_state"], "unreviewed");
+        let plan = ok(&app, &o, Method::GET, "/api/planning", None).await;
+        let row = plan["upcoming"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["kind"] == "transfer")
+            .unwrap();
+        assert_eq!(row["state"], "to_confirm");
+        assert_eq!(row["from_account"], "Dolares");
+        assert_eq!(row["to_account"], "Casa");
+        assert_eq!(row["amount_to"], "255000.00");
+        assert_eq!(row["currency_to"], "CRC");
+        // confirming with a corrected received amount edits the pair and clears the flag
+        let id = row["entry_id"].as_str().unwrap();
+        ok(
+            &app,
+            &o,
+            Method::PATCH,
+            &format!("/api/transfers/{id}"),
+            Some(json!({"amount_to": "254000"})),
+        )
+        .await;
+        let l = legs(&app, &o).await;
+        assert!(l.iter().any(|e| e["amount"] == "254000.0000"));
+        assert!(l.iter().all(|e| e["review_state"] == "none"));
+        let plan = ok(&app, &o, Method::GET, "/api/planning", None).await;
+        assert!(
+            plan["upcoming"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|u| u["state"] != "to_confirm")
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn transfer_rule_without_a_rate_retries_instead_of_skipping(pool: PgPool) {
+        let (st, app, fx, o) = setup(pool).await;
+        let usd = new_account(&app, &o, "Dolares", "USD").await;
+        let (s, _) = transfer_rule(&app, &o, &fx.acc.to_string(), &usd).await;
+        assert_eq!(s, StatusCode::CREATED);
+        assert_eq!(
+            recurring(&st, &tick_user(&fx), Utc::now()).await.unwrap(),
+            0
+        );
+        assert!(legs(&app, &o).await.is_empty());
+        sqlx::query!(
+            "INSERT INTO fx_rate (day, base, quote, buy, sell, source) VALUES ($1, 'USD', 'CRC', 500, 510, 'manual')",
+            today()
+        )
+        .execute(&st.pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            recurring(&st, &tick_user(&fx), Utc::now()).await.unwrap(),
+            1
+        );
+        assert_eq!(legs(&app, &o).await.len(), 2);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn transfer_rule_validation_and_authz(pool: PgPool) {
+        let (st, app, fx, o) = setup(pool).await;
+        let acc = fx.acc.to_string();
+        let b = new_account(&app, &o, "Ahorros", "CRC").await;
+        let eur = new_account(&app, &o, "Euros", "EUR").await;
+        let usd = new_account(&app, &o, "Dolares", "USD").await;
+        let code = |v: &Value| v["code"].as_str().map(str::to_string);
+        // shape errors
+        for (body, want) in [
+            (
+                json!({"account_id": acc, "kind": "transfer", "amount": "5", "freq": "monthly", "anchor": "2026-11-20"}),
+                "to_account_required",
+            ),
+            (
+                json!({"account_id": acc, "to_account_id": acc, "kind": "transfer", "amount": "5", "freq": "monthly", "anchor": "2026-11-20"}),
+                "same_account",
+            ),
+            (
+                json!({"account_id": acc, "to_account_id": b, "kind": "expense", "amount": "5", "freq": "monthly", "anchor": "2026-11-20"}),
+                "to_account_unexpected",
+            ),
+            (
+                json!({"account_id": acc, "to_account_id": b, "kind": "transfer", "amount": "5", "freq": "monthly", "anchor": "2026-11-20", "variable": true}),
+                "invalid_transfer_rule",
+            ),
+            (
+                json!({"account_id": eur, "to_account_id": usd, "kind": "transfer", "amount": "5", "freq": "monthly", "anchor": "2026-11-20"}),
+                "transfer_rule_no_rate",
+            ),
+        ] {
+            let (s, e) = call(&app, &o, Method::POST, "/api/rules", Some(body)).await;
+            assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+            assert_eq!(code(&e).as_deref(), Some(want), "{e}");
+        }
+        // the owner shares Ahorros view-only and Casa edit (fixture): the editor writes only one side
+        let editor = Auth::Cookie(testutil::login(app.clone(), "editor@x.io", testutil::PW).await);
+        let viewer = Auth::Cookie(testutil::login(app.clone(), "viewer@x.io", testutil::PW).await);
+        let stranger =
+            Auth::Cookie(testutil::login(app.clone(), "stranger@x.io", testutil::PW).await);
+        ok(
+            &app,
+            &o,
+            Method::PUT,
+            &format!("/api/accounts/{b}/shares"),
+            Some(json!({"email": "editor@x.io", "permission": "view"})),
+        )
+        .await;
+        let (s, _) = transfer_rule(&app, &editor, &acc, &b).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "view-only destination");
+        // an unshared destination does not exist for the editor
+        let (s, _) = transfer_rule(&app, &editor, &acc, &usd).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        let (s, _) = transfer_rule(&app, &viewer, &acc, &b).await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+        let (s, _) = transfer_rule(&app, &stranger, &acc, &b).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        // an editor's own account as destination: the owner's job could not write it, so it is refused
+        let mine = new_account(&app, &editor, "Mio", "CRC").await;
+        let (s, e) = transfer_rule(&app, &editor, &acc, &mine).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{e}");
+        assert_eq!(code(&e).as_deref(), Some("transfer_rule_same_owner"));
+        // a rule the editor sees but cannot write both sides of can be neither changed nor deleted by them
+        let (_, rule) = transfer_rule(&app, &o, &acc, &b).await;
+        let rid = rule["id"].as_str().unwrap();
+        let (s, _) = call(
+            &app,
+            &editor,
+            Method::PATCH,
+            &format!("/api/rules/{rid}"),
+            Some(json!({"amount": "9"})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+        let (s, _) = call(
+            &app,
+            &editor,
+            Method::DELETE,
+            &format!("/api/rules/{rid}"),
+            None,
+        )
+        .await;
+        assert_eq!(s, StatusCode::FORBIDDEN);
+        let _ = st;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn transfer_rule_never_counts_as_income_or_expense(pool: PgPool) {
+        let (st, app, fx, o) = setup(pool).await;
+        let acc = fx.acc.to_string();
+        let b = new_account(&app, &o, "Ahorros", "CRC").await;
+        let q = "/api/planning?estimates=false";
+        let before = ok(&app, &o, Method::GET, q, None).await;
+        let last = |r: &Value| dec(&r["months"].as_array().unwrap().last().unwrap()["balance"]);
+        let ex_b = format!("{q}&exclude={b}");
+        let ex_a = format!("{q}&exclude={acc}");
+        let (base_no_dest, base_no_src) = (
+            last(&ok(&app, &o, Method::GET, &ex_b, None).await),
+            last(&ok(&app, &o, Method::GET, &ex_a, None).await),
+        );
+        // one occurrence, three days from now (end_date = anchor)
+        let day = (today() + Days::new(3)).to_string();
+        ok(
+            &app,
+            &o,
+            Method::POST,
+            "/api/rules",
+            Some(
+                json!({"account_id": acc, "to_account_id": b, "kind": "transfer", "amount": "700",
+                        "freq": "monthly", "anchor": day, "end_date": day}),
+            ),
+        )
+        .await;
+        let after = ok(&app, &o, Method::GET, q, None).await;
+        assert_eq!(
+            before["months"], after["months"],
+            "all accounts: nothing changes"
+        );
+        let rows = |r: &Value| {
+            r["upcoming"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|u| u["kind"] == "transfer")
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        let row = rows(&after).pop().unwrap();
+        assert_eq!(row["from_account"], "Casa");
+        assert_eq!(row["to_account"], "Ahorros");
+        assert!(row["amount_to"].is_null());
+        assert_eq!(rows(&after).len(), 1);
+        // per-account views still see the movement: the last month's projected balance moves by the amount
+        let no_dest = ok(&app, &o, Method::GET, &ex_b, None).await;
+        let no_src = ok(&app, &o, Method::GET, &ex_a, None).await;
+        assert_eq!(base_no_dest - last(&no_dest), Decimal::from(700));
+        assert_eq!(last(&no_src) - base_no_src, Decimal::from(700));
+        assert_eq!(rows(&no_dest).len(), 1);
+        assert_eq!(rows(&no_src).len(), 1);
+        let _ = st;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn deleting_a_transfer_rule_keeps_made_pairs_and_deleting_an_occurrence_takes_both_legs(
+        pool: PgPool,
+    ) {
+        let (st, app, fx, o) = setup(pool).await;
+        let b = new_account(&app, &o, "Ahorros", "CRC").await;
+        let (_, rule) = transfer_rule(&app, &o, &fx.acc.to_string(), &b).await;
+        recurring(&st, &tick_user(&fx), Utc::now()).await.unwrap();
+        let rid = rule["id"].as_str().unwrap();
+        ok(&app, &o, Method::DELETE, &format!("/api/rules/{rid}"), None).await;
+        let l = legs(&app, &o).await;
+        assert_eq!(l.len(), 2, "the pair stays as an ordinary transfer");
+        assert!(l.iter().all(|e| e["rule_id"].is_null()));
+        let id = l[0]["id"].as_str().unwrap();
+        ok(
+            &app,
+            &o,
+            Method::DELETE,
+            &format!("/api/entries/{id}"),
+            None,
+        )
+        .await;
+        assert!(legs(&app, &o).await.is_empty());
     }
 }

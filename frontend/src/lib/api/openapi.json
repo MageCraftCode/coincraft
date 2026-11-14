@@ -11081,7 +11081,7 @@
             "format": "int32"
           },
           "kind": {
-            "$ref": "#/components/schemas/Kind"
+            "$ref": "#/components/schemas/RuleKind"
           },
           "match_days": {
             "type": [
@@ -11098,11 +11098,28 @@
               "format": "uuid"
             }
           },
+          "to_account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Required for (and only for) `transfer`: the receiving account, same owner as `account_id`. A cross-currency\ntransfer sends the fixed `amount`; the received amount is converted at each occurrence's date rate."
+          },
           "variable": {
             "type": "boolean"
           }
         },
         "additionalProperties": false
+      },
+      "RuleKind": {
+        "type": "string",
+        "description": "`transfer` moves `amount` from `account_id` to `to_account_id` (same owner), no category, tags or variable amount.",
+        "enum": [
+          "expense",
+          "income",
+          "transfer"
+        ]
       },
       "RuleOut": {
         "type": "object",
@@ -11187,7 +11204,8 @@
             "format": "int32"
           },
           "kind": {
-            "type": "string"
+            "type": "string",
+            "description": "`expense`, `income` or `transfer`."
           },
           "match_days": {
             "type": "integer",
@@ -11200,6 +11218,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "to_account_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The receiving account of a `transfer`; `amount` is in the source account's currency."
           },
           "variable": {
             "type": "boolean"
@@ -12280,10 +12306,23 @@
         "properties": {
           "amount": {
             "type": "string",
-            "description": "Positive magnitude in `currency`."
+            "description": "Positive magnitude in `currency` (what leaves the source account for a transfer)."
+          },
+          "amount_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Transfer only, when the currencies differ: what the receiving account gets (an estimate at the latest rate\nuntil the occurrence exists, then the stored amount) and its currency."
           },
           "currency": {
             "type": "string"
+          },
+          "currency_to": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "date": {
             "type": "string",
@@ -12314,6 +12353,13 @@
               }
             ]
           },
+          "from_account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Transfer only: the account names (null when the caller cannot see that side)."
+          },
           "installment": {
             "oneOf": [
               {
@@ -12327,7 +12373,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`expense` or `income`."
+            "description": "`expense`, `income` or `transfer`."
           },
           "name": {
             "type": "string"
@@ -12342,6 +12388,12 @@
           "state": {
             "type": "string",
             "description": "`planned` or `to_confirm` (created from a rule, unreviewed)."
+          },
+          "to_account": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "variable": {
             "type": "boolean"

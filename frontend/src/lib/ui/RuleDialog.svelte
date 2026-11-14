@@ -32,22 +32,23 @@
 			busy = false;
 		}
 	}
-	const save = () => run(() => ok(client.PATCH('/rules/{id}', { params: { path: { id: rule.id } }, body: { amount, description, category_id: categoryId || null, freq, interval, end_date: endDate || null, variable } })));
+	const transfer = $derived(rule.kind === 'transfer');
+	const save = () => run(() => ok(client.PATCH('/rules/{id}', { params: { path: { id: rule.id } }, body: { amount, description, freq, interval, end_date: endDate || null, ...(transfer ? {} : { category_id: categoryId || null, variable }) } })));
 	const remove = () => run(() => ok(client.DELETE('/rules/{id}', { params: { path: { id: rule.id } } })));
 	const label = 'mb-2 text-xs font-semibold uppercase tracking-wide text-muted';
 	const field = 'min-h-11 w-full rounded-lg bg-surface2 px-3';
 </script>
 
-<PlanDialog title={t('rule.title')} {error} {onclose}>
+<PlanDialog title={t(transfer ? 'rule.title_transfer' : 'rule.title')} {error} {onclose}>
 	<p class="text-sm text-muted">{t('rule.intro')}</p>
 	<label class="block text-sm"><span class={label}>{t('entries.amount')}</span><input aria-label={t('entries.amount')} inputmode="decimal" class="num {field}" bind:value={amount} /></label>
-	<div><p class={label}>{t('entries.category')}</p><CategoryGrid categories={shown} bind:value={categoryId} /></div>
+	{#if !transfer}<div><p class={label}>{t('entries.category')}</p><CategoryGrid categories={shown} bind:value={categoryId} /></div>{/if}
 	<label class="block text-sm"><span class={label}>{t('entries.description')}</span><input aria-label={t('entries.description')} maxlength="500" class={field} bind:value={description} /></label>
 	<div class="grid grid-cols-2 gap-2">
 		<label class="text-sm"><span class="mb-1 block text-xs text-muted">{t('entry.repeat_frequency')}</span><select aria-label={t('entry.repeat_frequency')} class={field} bind:value={freq}><option value="monthly">{t('entry.repeat_monthly')}</option><option value="weekly">{t('entry.repeat_weekly')}</option><option value="yearly">{t('entry.repeat_yearly')}</option></select></label>
 		<label class="text-sm"><span class="mb-1 block text-xs text-muted">{t('entry.repeat_interval')}</span><input aria-label={t('entry.repeat_interval')} type="number" min="1" max="120" class="num {field}" bind:value={interval} /></label>
 		<label class="text-sm"><span class="mb-1 block text-xs text-muted">{t('entry.repeat_end')}</span><input aria-label={t('entry.repeat_end')} type="date" class="num {field}" bind:value={endDate} /></label>
-		<label class="flex min-h-11 items-end gap-2 pb-2 text-sm"><input type="checkbox" aria-label={t('entry.repeat_variable')} bind:checked={variable} />{t('entry.repeat_variable')}</label>
+		{#if !transfer}<label class="flex min-h-11 items-end gap-2 pb-2 text-sm"><input type="checkbox" aria-label={t('entry.repeat_variable')} bind:checked={variable} />{t('entry.repeat_variable')}</label>{/if}
 	</div>
 	{#if confirming}<p class="text-sm text-exp">{t('rule.delete_confirm')}</p>{/if}
 	{#snippet actions()}

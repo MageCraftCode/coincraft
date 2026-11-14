@@ -19,11 +19,42 @@ use uuid::Uuid;
 /// Longest repeat gap accepted: 120 months, weeks or years.
 const MAX_INTERVAL: i32 = 120;
 
+/// `transfer` moves `amount` from `account_id` to `to_account_id` (same owner), no category, tags or variable amount.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleKind {
+    Expense,
+    Income,
+    Transfer,
+}
+
+impl RuleKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RuleKind::Expense => "expense",
+            RuleKind::Income => "income",
+            RuleKind::Transfer => "transfer",
+        }
+    }
+}
+
+impl From<Kind> for RuleKind {
+    fn from(k: Kind) -> Self {
+        match k {
+            Kind::Expense => RuleKind::Expense,
+            Kind::Income => RuleKind::Income,
+        }
+    }
+}
+
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct RuleOut {
     pub id: Uuid,
     pub account_id: Uuid,
+    /// `expense`, `income` or `transfer`.
     pub kind: String,
+    /// The receiving account of a `transfer`; `amount` is in the source account's currency.
+    pub to_account_id: Option<Uuid>,
     /// Positive; the occurrence takes the sign from `kind`.
     pub amount: String,
     pub currency: String,
@@ -52,7 +83,10 @@ pub struct RuleOut {
 #[serde(deny_unknown_fields)]
 pub struct RuleIn {
     pub account_id: Uuid,
-    pub kind: Kind,
+    pub kind: RuleKind,
+    /// Required for (and only for) `transfer`: the receiving account, same owner as `account_id`. A cross-currency
+    /// transfer sends the fixed `amount`; the received amount is converted at each occurrence's date rate.
+    pub to_account_id: Option<Uuid>,
     pub amount: String,
     pub category_id: Option<Uuid>,
     #[serde(default)]
@@ -118,7 +152,8 @@ pub(crate) fn check_schedule(
 /// Everything a rule row holds; callers have already mapped category/tags to the owner's.
 pub(crate) struct NewRule {
     pub account_id: Uuid,
-    pub kind: Kind,
+    pub kind: RuleKind,
+    pub to_account_id: Option<Uuid>,
     pub amount: Decimal,
     pub currency: String,
     pub category_id: Option<Uuid>,
@@ -138,8 +173,9 @@ pub(crate) async fn insert_rule(
 ) -> Result<Uuid, AppError> {
     Ok(sqlx::query_scalar!(
         "INSERT INTO recurrence_rule (account_id, kind, amount, currency, category_id, tag_ids,
-                                      description, variable, freq, interval, anchor, end_date, created_by, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, pw_uid(), $13) RETURNING id",
+                                      description, variable, freq, interval, anchor, end_date, created_by, idempotency_key,
+                                      to_account_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, pw_uid(), $13, $14) RETURNING id",
         r.account_id,
         r.kind.as_str(),
         r.amount,
@@ -152,7 +188,8 @@ pub(crate) async fn insert_rule(
         r.interval,
         r.anchor,
         r.end_date,
-        r.idempotency_key
+        r.idempotency_key,
+        r.to_account_id
     )
     .fetch_one(&mut *tx)
     .await?)
@@ -160,7 +197,7 @@ pub(crate) async fn insert_rule(
 
 async fn fetch(tx: &mut sqlx::PgConnection, id: Option<Uuid>) -> Result<Vec<RuleOut>, AppError> {
     let rows = sqlx::query!(
-        r#"SELECT r.id, r.account_id, r.kind, r.amount, r.currency, r.category_id, r.tag_ids, r.description,
+        r#"SELECT r.id, r.account_id, r.kind, r.to_account_id, r.amount, r.currency, r.category_id, r.tag_ids, r.description,
                   r.variable, r.freq, r.interval, r.anchor, r.end_date, r.match_days, r.amount_tolerance,
                   b.id AS "bank_rule_id?", b.merchant_norm AS "bank_merchant?"
            FROM recurrence_rule r LEFT JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid()
@@ -175,6 +212,7 @@ async fn fetch(tx: &mut sqlx::PgConnection, id: Option<Uuid>) -> Result<Vec<Rule
                 id: r.id,
                 account_id: r.account_id,
                 kind: r.kind,
+                to_account_id: r.to_account_id,
                 amount: money::fmt2(r.amount),
                 currency: r.currency,
                 category_id: r.category_id,
@@ -201,6 +239,40 @@ pub async fn list(State(st): State<AppState>, u: AuthUser) -> Result<Json<Vec<Ru
     let out = fetch(&mut tx, None).await?;
     tx.commit().await?;
     Ok(Json(out))
+}
+
+/// A transfer rule: a different receiving account the caller can write, of the same owner (the job runs as the
+/// source's owner), no category/tags/variable amount, and a rate to convert with when the currencies differ.
+async fn check_transfer_rule(
+    tx: &mut sqlx::PgConnection,
+    r: &RuleIn,
+    from_currency: &str,
+) -> Result<(), AppError> {
+    let to = r
+        .to_account_id
+        .ok_or(AppError::Validation("to_account_required"))?;
+    if to == r.account_id {
+        return Err(AppError::Validation("same_account"));
+    }
+    if r.category_id.is_some() || !r.tag_ids.is_empty() || r.variable {
+        return Err(AppError::Validation("invalid_transfer_rule"));
+    }
+    let to_currency = writable_account(&mut *tx, to).await?;
+    // convert() only knows CRC against USD/EUR
+    if to_currency != from_currency && from_currency != "CRC" && to_currency != "CRC" {
+        return Err(AppError::Validation("transfer_rule_no_rate"));
+    }
+    let same_owner = sqlx::query_scalar!(
+        r#"SELECT (SELECT owner_id FROM account WHERE id = $1) = (SELECT owner_id FROM account WHERE id = $2) AS "same!""#,
+        r.account_id,
+        to
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if !same_owner {
+        return Err(AppError::Validation("transfer_rule_same_owner"));
+    }
+    Ok(())
 }
 
 /// `POST /api/rules`: 404 account not visible, 403 view only.
@@ -243,20 +315,32 @@ pub async fn create(
         }
     }
     let currency = writable_account(&mut tx, r.account_id).await?;
-    let category_id = match r.category_id {
-        Some(c) => Some(
-            map_category(&mut tx, r.account_id, c, r.kind.as_str())
-                .await?
-                .0,
-        ),
-        None => None,
+    let (category_id, tag_ids) = if r.kind == RuleKind::Transfer {
+        check_transfer_rule(&mut tx, &r, &currency).await?;
+        (None, vec![])
+    } else {
+        if r.to_account_id.is_some() {
+            return Err(AppError::Validation("to_account_unexpected"));
+        }
+        let category_id = match r.category_id {
+            Some(c) => Some(
+                map_category(&mut tx, r.account_id, c, r.kind.as_str())
+                    .await?
+                    .0,
+            ),
+            None => None,
+        };
+        (
+            category_id,
+            map_tags(&mut tx, r.account_id, &r.tag_ids).await?,
+        )
     };
-    let tag_ids = map_tags(&mut tx, r.account_id, &r.tag_ids).await?;
     let id = insert_rule(
         &mut tx,
         &NewRule {
             account_id: r.account_id,
             kind: r.kind,
+            to_account_id: r.to_account_id,
             amount,
             currency,
             category_id,
@@ -324,7 +408,8 @@ async fn writable_rule(
     id: Uuid,
 ) -> Result<(Uuid, String, NaiveDate, Option<NaiveDate>), AppError> {
     let r = sqlx::query!(
-        r#"SELECT account_id, kind, anchor, end_date, pw_can_write(account_id) AS "w!"
+        r#"SELECT account_id, kind, anchor, end_date,
+                  pw_can_write(account_id) AND (to_account_id IS NULL OR pw_can_write(to_account_id)) AS "w!"
            FROM recurrence_rule WHERE id = $1"#,
         id
     )
@@ -372,6 +457,13 @@ pub async fn update(
         .transpose()?;
     let mut tx = as_user(&st.pool, u.id).await?;
     let (acc, kind, cur_anchor, cur_end) = writable_rule(&mut tx, id).await?;
+    if kind == "transfer"
+        && (matches!(r.category_id, Some(Some(_)))
+            || tags.as_ref().is_some_and(|t| !t.is_empty())
+            || variable == Some(true))
+    {
+        return Err(AppError::Validation("invalid_transfer_rule"));
+    }
     check_schedule(
         interval.unwrap_or(1),
         anchor.unwrap_or(cur_anchor),

@@ -1,13 +1,18 @@
 <script lang="ts">
 	import Loader from '#lib/ui/Loader.svelte';
-	import { CalendarClock, Check, ChevronLeft, ChevronRight } from '@lucide/svelte';
+	import { ArrowLeftRight, CalendarClock, Check, ChevronLeft, ChevronRight, Ellipsis, Repeat } from '@lucide/svelte';
+	import { iconFor } from '#lib/categoryIcons.ts';
+	import Busy from '#lib/ui/Busy.svelte';
+	import PlanDialog from '#lib/ui/PlanDialog.svelte';
+	import RuleDialog from '#lib/ui/RuleDialog.svelte';
+	import TransferForm from '#lib/ui/TransferForm.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { dateLabel } from '#lib/date.ts';
 	import EntryForm from '#lib/EntryForm.svelte';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
-	import { formatMoney } from '#lib/money.ts';
+	import { formatMoney, parseKeypad } from '#lib/money.ts';
 	import { currentLabel, labelOf, period } from '#lib/period.svelte.ts';
 	import Shell from '#lib/ui/Shell.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
@@ -16,6 +21,21 @@
 	const BACK = 3, AHEAD = 24; // the API's window: 3 months back, 24 ahead
 	const desktop = new MediaQuery('min-width: 1024px');
 	let data = $state<Schemas['PlanningOut'] | null>(null), loading = $state(true), error = $state(''), futureOnly = $state(false), estimates = $state(true), shift = $state(0), tab = $state('balance'), latest = 0, selected = $state<Schemas['EntryOut'] | null>(null);
+	let rules = $state<Schemas['RuleOut'][]>([]), accounts = $state<Schemas['AccountOut'][]>([]), categories = $state<Schemas['CategoryOut'][]>([]),
+		rule = $state<Schemas['RuleOut'] | null>(null), transferEdit = $state<{ id: string; out?: Schemas['EntryOut']; inn?: Schemas['EntryOut'] } | null>(null),
+		confirming = $state<Schemas['UpcomingOut'] | null>(null), received = $state(''), confirmError = $state(''), confirmBusy = $state(false);
+	const accountName = (id?: string | null) => accounts.find((a) => a.id === id)?.name ?? '?';
+	const catOf = (id?: string | null) => categories.find((c) => c.id === id);
+	const writable = $derived(accounts.filter((a) => !a.archived && a.access !== 'view'));
+	// Rules, accounts and categories change rarely: loaded on mount and after an edit, not with every window move.
+	async function loadRules() {
+		try { [rules, accounts, categories] = await Promise.all([ok(client.GET('/rules')), ok(client.GET('/accounts')), ok(client.GET('/categories'))]);
+		} catch (err) { error = errorText(codeOf(err)); }
+	}
+	$effect(() => { void loadRules(); });
+	const hasTransfers = $derived(rules.some((r) => r.kind === 'transfer') || (data?.upcoming ?? []).some((i) => i.kind === 'transfer'));
+	const ruleFreq = (r: Schemas['RuleOut']) => [t(r.freq === 'weekly' ? 'entry.repeat_weekly' : r.freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly'), ...(r.interval > 1 ? [t('planning.rule_interval', { n: String(r.interval) })] : []), r.end_date ? t('planning.rule_until', { date: dateLabel(r.end_date, i18n.lang) }) : t('planning.rule_no_end')].join(' · ');
+	const ruleSaved = async () => { rule = null; await Promise.all([loadRules(), load()]); };
 
 	const monthAt = (month: string, delta: number) => { const [year, number] = month.split('-').map(Number); return new Date(Date.UTC(year, number - 1 + delta, 1)).toISOString().slice(0, 7); };
 	const current = $derived(me.loaded ? currentLabel(me.timezone, me.monthStartDay) : '');
@@ -71,10 +91,26 @@
 			// Its own day: a calendar month would be the wrong period when the financial month starts mid-month.
 			const next = new Date(Date.parse(`${date}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
 			const day = await ok(client.GET('/entries', { params: { query: { from: date, to: next } } }));
-			selected = day.find((e) => e.id === entryId) ?? null;
+			const e = day.find((x) => x.id === entryId) ?? null;
+				if (e?.kind !== 'transfer') { selected = e; return; }
+				const pair = day.find((x) => x.id === e.transfer_pair_id);
+				const [out, inn] = e.amount.startsWith('-') ? [e, pair] : [pair, e];
+				transferEdit = { id: e.id, out, inn };
 		} catch (err) { error = errorText(codeOf(err)); }
 	}
 	const range = (future: boolean) => { futureOnly = future; shift = 0; };
+	// A transfer is confirmed through its pair: with the received amount shown first when the currencies differ.
+	function confirmTransfer(item: Schemas['UpcomingOut']) {
+		if (!item.currency_to) return void sendConfirm(item.entry_id!, {});
+		received = item.amount_to ?? ''; confirmError = ''; confirming = item;
+	}
+	async function sendConfirm(id: string, body: { amount_to?: string }) {
+		confirmBusy = true;
+		try { await ok(client.PATCH('/transfers/{id}', { params: { path: { id } }, body })); confirming = null; await load();
+		} catch (err) { const m = errorText(codeOf(err)); if (confirming) confirmError = m; else error = m;
+		} finally { confirmBusy = false; }
+	}
+	const receivedOk = $derived(/[1-9]/.test(parseKeypad(received.trim(), 4) ?? '0'));
 	async function confirm(entryId: string) {
 		try { await ok(client.PATCH('/entries/{id}', { params: { path: { id: entryId } }, body: { review_state: 'none' } })); await load();
 		} catch (err) { error = errorText(codeOf(err)); }
@@ -97,11 +133,13 @@
 			<section><h3 class="px-4 pb-1.5 pt-4 text-sm text-muted">{monthName(group.month, true)}</h3>
 				<ul class="mx-2 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">
 					{#each group.items as item (`${item.entry_id ?? item.rule_id}-${item.date}`)}
-						<li class="flex items-center gap-3 px-4 py-3" data-state={item.state}>
-							{#snippet label()}<span class="flex flex-wrap items-center gap-x-1.5 gap-y-1"><span class="text-[15px] font-semibold">{item.name}</span>{#if item.installment || item.freq}<span class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-budf/15 px-2 py-0.5 text-xs font-medium text-bud"><CalendarClock class="size-3.5" aria-hidden="true" />{item.installment ? t('inst.chip', { no: String(item.installment.no), n: String(item.installment.n) }) : t(item.freq === 'weekly' ? 'entry.repeat_weekly' : item.freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly')}</span>{/if}{#if item.variable}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{t('lists.variable')}</span>{/if}</span><span class="flex items-baseline gap-2 text-xs text-muted">{#if item.description}<span class="min-w-0 flex-1 truncate text-sm">{item.description}</span>{/if}<span class="num shrink-0">{dateLabel(item.date, i18n.lang)}{#if item.state === 'to_confirm'} · {t('planning.to_confirm')}{/if}</span></span>{/snippet}
+						<li class="flex items-center gap-3 px-4 py-3" data-state={item.state} data-kind={item.kind}>
+								{#if item.kind === 'transfer'}<span class="grid size-10 shrink-0 place-items-center rounded-full bg-[#475569] text-white"><ArrowLeftRight class="size-5" aria-hidden="true" /></span>{/if}
+							{#snippet label()}<span class="flex flex-wrap items-center gap-x-1.5 gap-y-1"><span class="text-[15px] font-semibold">{item.kind === 'transfer' ? t('lists.transfer') : item.name}</span>{#if item.installment || item.freq}<span class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-budf/15 px-2 py-0.5 text-xs font-medium text-bud"><CalendarClock class="size-3.5" aria-hidden="true" />{item.installment ? t('inst.chip', { no: String(item.installment.no), n: String(item.installment.n) }) : t(item.freq === 'weekly' ? 'entry.repeat_weekly' : item.freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly')}</span>{/if}{#if item.variable}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{t('lists.variable')}</span>{/if}</span>{#if item.kind === 'transfer'}<span class="block text-sm text-muted">{item.from_account ?? '?'} › {item.to_account ?? '?'}</span>{/if}<span class="flex items-baseline gap-2 text-xs text-muted">{#if item.description}<span class="min-w-0 flex-1 truncate text-sm">{item.description}</span>{/if}<span class="num shrink-0">{dateLabel(item.date, i18n.lang)}{#if item.state === 'to_confirm'} · {t('planning.to_confirm')}{/if}</span></span>{/snippet}
 							{#if item.entry_id}<button type="button" class="min-h-11 min-w-0 flex-1 text-left" onclick={() => open(item.entry_id!, item.date)}>{@render label()}</button>{:else}<span class="min-w-0 flex-1">{@render label()}</span>{/if}
-							<span class="flex shrink-0 flex-col items-end gap-1.5"><span class="num font-semibold {item.kind === 'income' ? 'text-inc' : 'text-exp'}">{formatMoney(item.amount, item.currency, i18n.lang)}</span>
-								{#if item.state === 'to_confirm' && item.entry_id}<button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-semibold text-acct" aria-label={`${t('planning.confirm')} ${item.name}`} onclick={() => confirm(item.entry_id!)}><Check class="size-4" aria-hidden="true" />{t('planning.confirm')}</button>{/if}</span>
+							<span class="flex shrink-0 flex-col items-end gap-1.5"><span class="num font-semibold {item.kind === 'income' ? 'text-inc' : item.kind === 'transfer' ? 'text-ink' : 'text-exp'}">{formatMoney(item.amount, item.currency, i18n.lang)}</span>
+								{#if item.kind === 'transfer' && item.amount_to && item.currency_to}<span class="num text-xs text-muted">{t(item.entry_id ? 'planning.received_to' : 'planning.approx_to', { amount: formatMoney(item.amount_to, item.currency_to, i18n.lang) })}</span>{/if}
+								{#if item.state === 'to_confirm' && item.entry_id}<button type="button" class="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-line px-3 text-sm font-semibold text-acct" aria-label={`${t('planning.confirm')} ${item.kind === 'transfer' ? t('lists.transfer') : item.name}`} onclick={() => (item.kind === 'transfer' ? confirmTransfer(item) : confirm(item.entry_id!))}><Check class="size-4" aria-hidden="true" />{t('planning.confirm')}</button>{/if}</span>
 						</li>
 					{/each}
 				</ul>
@@ -109,6 +147,31 @@
 		{/each}
 	{/if}
 	<div class="h-16"></div>
+{/snippet}
+
+{#snippet recurrences()}
+	<section class="mt-6" aria-labelledby="recurrences-title">
+		<div class="flex items-baseline justify-between px-2 pb-2"><h2 id="recurrences-title" class="font-semibold">{t('planning.recurrences')}</h2>{#if rules.length}<span class="text-xs text-muted">{t('planning.recurrences_count', { n: String(rules.length) })}</span>{/if}</div>
+		{#if !rules.length}<p class="px-2 text-sm text-muted">{t('planning.recurrences_empty')}</p>{:else}
+			<ul class="divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">
+				{#each rules as r (r.id)}
+					{@const cat = catOf(r.category_id)}
+					{@const Icon = r.kind === 'transfer' ? ArrowLeftRight : iconFor(cat?.icon)}
+					{@const title = r.kind === 'transfer' ? (r.description || t('lists.transfer')) : (cat?.name || r.description)}
+					<li class="flex items-center gap-3 px-4 py-3" data-kind={r.kind}>
+						<span class="grid size-10 shrink-0 place-items-center rounded-full text-white" style="background:{r.kind === 'transfer' ? '#475569' : (cat?.color ?? '#64748b')}"><Icon class="size-5" aria-hidden="true" /></span>
+						<span class="min-w-0 flex-1">
+							<span class="block truncate text-[15px] font-semibold">{title}</span>
+							{#if r.kind === 'transfer'}<span class="block text-sm text-muted">{accountName(r.account_id)} › {accountName(r.to_account_id)}</span>{:else if r.description && r.description !== title}<span class="block truncate text-sm text-muted">{r.description}</span>{/if}
+							<span class="block text-xs text-muted">{ruleFreq(r)}</span>
+						</span>
+						<span class="num shrink-0 font-semibold {r.kind === 'income' ? 'text-inc' : r.kind === 'transfer' ? 'text-ink' : 'text-exp'}">{formatMoney(r.amount, r.currency, i18n.lang)}</span>
+						<button type="button" class="grid size-11 shrink-0 place-items-center text-muted" aria-label={t('planning.rule_menu', { name: title })} aria-haspopup="dialog" onclick={() => (rule = r)}><Ellipsis class="size-5" aria-hidden="true" /></button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
 {/snippet}
 
 <Shell title={t('nav.planning')} period monthNav={false} right={desktop.current ? upcomingRight : undefined}>
@@ -165,11 +228,22 @@
 				</div>
 			</div>
 			<p class="mt-2 text-xs text-muted">{t('planning.note')}</p>
+				{#if hasTransfers}<p class="mt-1 flex items-start gap-1.5 text-xs text-muted"><Repeat class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('planning.transfers_note')}</p>{/if}
 			{#if !desktop.current}<div class="-mx-2 mt-2">{@render upcomingList()}</div>{/if}
+				<div class="-mx-2">{@render recurrences()}</div>
 		{/if}
 	</div>
 </Shell>
 
+{#if rule}<RuleDialog {rule} {categories} onsaved={ruleSaved} onclose={() => (rule = null)} />{/if}
+{#if transferEdit}<TransferForm accounts={writable} timezone={me.timezone} edit={transferEdit} onclose={() => (transferEdit = null)} onsaved={async () => { transferEdit = null; await Promise.all([loadRules(), load()]); }} />{/if}
+{#if confirming}
+	<PlanDialog title={t('planning.confirm_title')} error={confirmError} onclose={() => (confirming = null)}>
+		<p class="text-sm text-muted">{confirming.from_account ?? '?'} › {confirming.to_account ?? '?'} · {formatMoney(confirming.amount, confirming.currency, i18n.lang)}</p>
+		<label class="block text-sm"><span class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{t('transfer.amount_to')} ({confirming.currency_to})</span><input aria-label={t('transfer.amount_to')} inputmode="decimal" class="num min-h-11 w-full rounded-lg bg-surface2 px-3" bind:value={received} /></label>
+		{#snippet actions()}<button type="button" disabled={confirmBusy || !receivedOk} class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-acc px-4 text-sm font-semibold text-white disabled:opacity-55" aria-busy={confirmBusy} onclick={() => sendConfirm(confirming!.entry_id!, { amount_to: parseKeypad(received.trim(), 4)! })}><Busy busy={confirmBusy} label={t('common.saving')}>{t('planning.confirm')}</Busy></button>{/snippet}
+	</PlanDialog>
+{/if}
 {#if selected}<EntryForm kind={selected.kind === 'income' ? 'income' : 'expense'} entry={selected} onclose={() => (selected = null)} onsaved={load} />{/if}
 
 {#snippet upcomingRight()}{@render upcomingList()}{/snippet}

@@ -3615,15 +3615,26 @@ export interface components {
             idempotency_key?: string | null;
             /** Format: int32 */
             interval?: number;
-            kind: components["schemas"]["Kind"];
+            kind: components["schemas"]["RuleKind"];
             /**
              * Format: int32
              * @description Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 3).
              */
             match_days?: number | null;
             tag_ids?: string[];
+            /**
+             * Format: uuid
+             * @description Required for (and only for) `transfer`: the receiving account, same owner as `account_id`. A cross-currency
+             *     transfer sends the fixed `amount`; the received amount is converted at each occurrence's date rate.
+             */
+            to_account_id?: string | null;
             variable?: boolean;
         };
+        /**
+         * @description `transfer` moves `amount` from `account_id` to `to_account_id` (same owner), no category, tags or variable amount.
+         * @enum {string}
+         */
+        RuleKind: "expense" | "income" | "transfer";
         RuleOut: {
             /** Format: uuid */
             account_id: string;
@@ -3654,6 +3665,7 @@ export interface components {
             id: string;
             /** Format: int32 */
             interval: number;
+            /** @description `expense`, `income` or `transfer`. */
             kind: string;
             /**
              * Format: int32
@@ -3661,6 +3673,11 @@ export interface components {
              */
             match_days: number;
             tag_ids: string[];
+            /**
+             * Format: uuid
+             * @description The receiving account of a `transfer`; `amount` is in the source account's currency.
+             */
+            to_account_id?: string | null;
             variable: boolean;
         };
         /** @description Absent field = unchanged; `null` only where the column is nullable. */
@@ -3969,9 +3986,15 @@ export interface components {
             no: number;
         };
         UpcomingOut: {
-            /** @description Positive magnitude in `currency`. */
+            /** @description Positive magnitude in `currency` (what leaves the source account for a transfer). */
             amount: string;
+            /**
+             * @description Transfer only, when the currencies differ: what the receiving account gets (an estimate at the latest rate
+             *     until the occurrence exists, then the stored amount) and its currency.
+             */
+            amount_to?: string | null;
             currency: string;
+            currency_to?: string | null;
             /** @description Local date `YYYY-MM-DD`. */
             date: string;
             /** @description The entry's or the rule's description; null when empty. */
@@ -3979,14 +4002,17 @@ export interface components {
             /** Format: uuid */
             entry_id?: string | null;
             freq?: components["schemas"]["Freq"] | null;
+            /** @description Transfer only: the account names (null when the caller cannot see that side). */
+            from_account?: string | null;
             installment?: components["schemas"]["UpcomingInstallment"] | null;
-            /** @description `expense` or `income`. */
+            /** @description `expense`, `income` or `transfer`. */
             kind: string;
             name: string;
             /** Format: uuid */
             rule_id?: string | null;
             /** @description `planned` or `to_confirm` (created from a rule, unreviewed). */
             state: string;
+            to_account?: string | null;
             variable: boolean;
         };
         /** @description Upload body: one part named `file` (JPEG, PNG, WebP or PDF, ≤ 10 MiB). */

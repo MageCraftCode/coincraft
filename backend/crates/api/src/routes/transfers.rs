@@ -78,6 +78,76 @@ fn amount_in(
     }
 }
 
+/// What `insert_pair` writes: `amount`s are positive, in each account's own currency.
+pub(crate) struct NewPair<'a> {
+    pub from: (Uuid, &'a str, Decimal),
+    pub to: (Uuid, &'a str, Decimal),
+    pub at: chrono::DateTime<chrono::Utc>,
+    pub time_known: bool,
+    pub description: &'a str,
+    pub key: Option<&'a str>,
+    pub source: Option<String>,
+    pub by: Uuid,
+    /// The recurring rule occurrence this pair is; the outgoing leg carries it (the rule's account).
+    pub rule: Option<(Uuid, chrono::NaiveDate)>,
+    pub review_state: &'a str,
+}
+
+/// Writes both legs and links them: `(out, in)`, or None when the outgoing leg already exists (same idempotency
+/// key, or same rule occurrence), in which case nothing is written. Shared by POST /transfers and the rule job.
+pub(crate) async fn insert_pair(
+    tx: &mut sqlx::PgConnection,
+    p: &NewPair<'_>,
+) -> Result<Option<(Uuid, Uuid)>, AppError> {
+    let out = sqlx::query_scalar!(
+        "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known,
+                            description, idempotency_key, created_by, source, rule_id, occurrence_date, review_state)
+         VALUES ($1, 'transfer', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         ON CONFLICT DO NOTHING
+         RETURNING id",
+        p.from.0,
+        money::outflow(p.from.2),
+        p.from.1,
+        p.at,
+        p.time_known,
+        p.description,
+        p.key,
+        p.by,
+        p.source.clone(),
+        p.rule.map(|r| r.0),
+        p.rule.map(|r| r.1),
+        p.review_state
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(out) = out else { return Ok(None) };
+    // Insert, insert, link: the deferred pair check sees both ways at commit.
+    let inn = sqlx::query_scalar!(
+        "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known,
+                            description, transfer_pair_id, created_by, source)
+         VALUES ($1, 'transfer', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+        p.to.0,
+        p.to.2,
+        p.to.1,
+        p.at,
+        p.time_known,
+        p.description,
+        out,
+        p.by,
+        p.source
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE entry SET transfer_pair_id = $2 WHERE id = $1",
+        out,
+        inn
+    )
+    .execute(&mut *tx)
+    .await?;
+    Ok(Some((out, inn)))
+}
+
 /// `POST /api/transfers`: 201 new pair, 200 the pair already written with this key (the key
 /// lives on the outgoing leg).
 #[utoipa::path(post, path = "/transfers", request_body = TransferIn, responses((status = 201, body = TransferOut), (status = 200, description = "Retry: the transfer already written with this idempotency key", body = TransferOut)))]
@@ -110,55 +180,29 @@ pub async fn create(
     if let Some(out) = existing(&mut tx, r.from_account, &r.idempotency_key, true).await? {
         return retried(tx, out, &u.timezone).await;
     }
-    // A racing retry with the same key waits for the first insert, then inserts nothing.
-    let out = sqlx::query_scalar!(
-        "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known,
-                            description, idempotency_key, created_by, source)
-         VALUES ($1, 'transfer', $2, $3, $4, $5, $6, $7, $8, $9)
-         ON CONFLICT (account_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
-         RETURNING id",
-        r.from_account,
-        money::outflow(amount),
-        from_currency,
-        at,
-        r.time_known,
-        r.description,
-        r.idempotency_key,
-        u.id,
-        source.clone()
+    let Some((out, inn)) = insert_pair(
+        &mut tx,
+        &NewPair {
+            from: (r.from_account, &from_currency, amount),
+            to: (r.to_account, &to_currency, amount_in),
+            at,
+            time_known: r.time_known,
+            description: &r.description,
+            key: Some(&r.idempotency_key),
+            source,
+            by: u.id,
+            rule: None,
+            review_state: "none",
+        },
     )
-    .fetch_optional(&mut *tx)
-    .await?;
-    let Some(out) = out else {
+    .await?
+    else {
+        // A racing retry with the same key waited for the first insert, which then won.
         let out = existing(&mut tx, r.from_account, &r.idempotency_key, true)
             .await?
             .ok_or(AppError::Internal)?;
         return retried(tx, out, &u.timezone).await;
     };
-    // Insert, insert, link: the deferred pair check sees both ways at commit.
-    let inn = sqlx::query_scalar!(
-        "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known,
-                            description, transfer_pair_id, created_by, source)
-         VALUES ($1, 'transfer', $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
-        r.to_account,
-        amount_in,
-        to_currency,
-        at,
-        r.time_known,
-        r.description,
-        out,
-        u.id,
-        source
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    sqlx::query!(
-        "UPDATE entry SET transfer_pair_id = $2 WHERE id = $1",
-        out,
-        inn
-    )
-    .execute(&mut *tx)
-    .await?;
     let t = transfer_out(&mut tx, out, Some(inn), &u.timezone).await?;
     tx.commit().await?;
     crate::notify::entry::announce(&st, u.id, out, None).await;
@@ -260,6 +304,13 @@ pub async fn update(
         at,
         time_known,
         description
+    )
+    .execute(&mut *tx)
+    .await?;
+    // Editing an occurrence of a recurring transfer confirms it (as editing a rule's entry does).
+    sqlx::query!(
+        "UPDATE entry SET review_state = 'none' WHERE id = ANY($1) AND rule_id IS NOT NULL AND review_state = 'unreviewed'",
+        &ids
     )
     .execute(&mut *tx)
     .await?;

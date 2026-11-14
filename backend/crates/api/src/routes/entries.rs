@@ -643,6 +643,8 @@ pub async fn projected(
     tx.commit().await?;
     let mut out: Vec<_> = occs
         .into_iter()
+        // transfers have no row in the month lists; Planificación shows them
+        .filter(|o| o.kind != "transfer")
         .map(|o| ProjectedOut {
             rule_id: o.rule_id,
             account_id: o.account_id,
@@ -802,7 +804,8 @@ pub async fn create(
                     &mut tx,
                     &rules::NewRule {
                         account_id: r.account_id,
-                        kind: r.kind,
+                        kind: r.kind.into(),
+                        to_account_id: None,
                         amount: amount.abs(),
                         currency: currency.clone(),
                         category_id: cat,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT account_id, kind, amount, currency, category_id, description, variable,\n                  ARRAY(SELECT t.id FROM tag t WHERE t.id = ANY(tag_ids) AND t.owner_id = pw_uid()) AS \"tags!\"\n           FROM recurrence_rule WHERE id = $1",
+  "query": "SELECT account_id, kind, to_account_id, amount, currency, category_id, description, variable,\n                  ARRAY(SELECT t.id FROM tag t WHERE t.id = ANY(tag_ids) AND t.owner_id = pw_uid()) AS \"tags!\"\n           FROM recurrence_rule WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "to_account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "to_account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "amount",
         "type_info": "Numeric",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "currency",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "category_id",
         "type_info": "Uuid",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "variable",
         "type_info": "Bool",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "tags!",
         "type_info": "UuidArray",
         "origin": "Expression"
@@ -95,6 +106,7 @@
     "nullable": [
       false,
       false,
+      true,
       false,
       false,
       true,
@@ -103,5 +115,5 @@
       null
     ]
   },
-  "hash": "68817a2a3fcc84677f291fbb1ebd4317f67a0ce619367fe7e06366ad31fb6cab"
+  "hash": "fd7d37a0ec36764c33721b1d2f3a74ae7d3b612576a02ef8e8691f8f8936a0b9"
 }

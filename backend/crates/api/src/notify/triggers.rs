@@ -12,6 +12,7 @@ use crate::{
     state,
 };
 use chrono::{DateTime, Datelike, NaiveDate, SecondsFormat, Timelike, Utc};
+use rust_decimal::Decimal;
 use uuid::Uuid;
 
 pub struct TickUser {
@@ -202,13 +203,25 @@ pub(crate) async fn make_occurrence(
         return Ok(None);
     };
     let r = sqlx::query!(
-        r#"SELECT account_id, kind, amount, currency, category_id, description, variable,
+        r#"SELECT account_id, kind, to_account_id, amount, currency, category_id, description, variable,
                   ARRAY(SELECT t.id FROM tag t WHERE t.id = ANY(tag_ids) AND t.owner_id = pw_uid()) AS "tags!"
            FROM recurrence_rule WHERE id = $1"#,
         rule
     )
     .fetch_one(&mut *tx)
     .await?;
+    if let Some(to) = r.to_account_id {
+        return transfer_occurrence(
+            tx,
+            rule,
+            day,
+            at,
+            (r.account_id, &r.currency, r.amount),
+            to,
+            &r.description,
+        )
+        .await;
+    }
     let kind = crate::routes::entries::entry_kind(&r.kind).ok_or(AppError::Internal)?;
     let amount = if r.variable {
         sqlx::query_scalar!(
@@ -250,6 +263,71 @@ pub(crate) async fn make_occurrence(
         .await?;
     }
     Ok(id)
+}
+
+/// A transfer rule's occurrence: both legs through the same `insert_pair` as POST /transfers, the outgoing one
+/// carrying (rule, day), so a second run finds it and writes nothing. The received amount of a cross-currency rule
+/// is the fixed sent amount converted at the rate of `day`; the outgoing leg is left `unreviewed` so the user confirms
+/// it (and can correct the received amount); with no rate it fails (the rule is retried on the next tick instead of skipping the date).
+async fn transfer_occurrence(
+    tx: &mut sqlx::PgConnection,
+    rule: Uuid,
+    day: NaiveDate,
+    at: DateTime<Utc>,
+    from: (Uuid, &str, Decimal),
+    to: Uuid,
+    description: &str,
+) -> Result<Option<Uuid>, AppError> {
+    let to_currency = sqlx::query_scalar!("SELECT currency FROM account WHERE id = $1", to)
+        .fetch_one(&mut *tx)
+        .await?;
+    let cross = to_currency != from.1;
+    let received = if cross {
+        let base = if from.1 == "CRC" {
+            &to_currency
+        } else {
+            from.1
+        };
+        let rates = crate::sharing::load_rates_for(
+            &mut *tx,
+            crate::sharing::cr_date(at),
+            crate::sharing::cr_date(at),
+            &[base],
+        )
+        .await?;
+        money::convert(
+            from.2,
+            from.1,
+            &to_currency,
+            None,
+            crate::sharing::rate_on(&rates, from.1, &to_currency, at),
+        )
+        .ok_or(AppError::Validation("fx_rate_missing"))?
+    } else {
+        from.2
+    };
+    let by = sqlx::query_scalar!("SELECT pw_uid()")
+        .fetch_one(&mut *tx)
+        .await?
+        .ok_or(AppError::Internal)?;
+    let pair = crate::routes::transfers::insert_pair(
+        tx,
+        &crate::routes::transfers::NewPair {
+            from: (from.0, from.1, from.2),
+            to: (to, &to_currency, received),
+            at,
+            time_known: false,
+            description,
+            key: None,
+            source: None,
+            by,
+            rule: Some((rule, day)),
+            // asks for confirmation every time: same currency just to check, cross-currency to fix the amount
+            review_state: "unreviewed",
+        },
+    )
+    .await?;
+    Ok(pair.map(|p| p.0))
 }
 
 /// Notices when this financial period's spending of a budget reaches 80 % and 100 % of what is available:

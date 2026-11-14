@@ -17,6 +17,8 @@ pub struct Agg {
     pub manual: [Decimal; 2],
     /// Future-dated entries plus rule occurrences not created yet.
     pub planned: [Decimal; 2],
+    /// Planned transfers' net effect on the included accounts' balances (zero when both sides are included).
+    pub transfer: Decimal,
     /// Net change of the included accounts' balances in the month (every entry kind, main currency).
     pub delta: Decimal,
 }
@@ -105,7 +107,7 @@ pub fn project(
     while m <= last {
         let f = flows(m);
         // The current month's actual is already in today's balance.
-        bal += net(&f[INCOME], &f[EXPENSE], false);
+        bal += net(&f[INCOME], &f[EXPENSE], false) + get(m).transfer;
         balances.insert(m, bal);
         let Some(n) = add_months(m, 1) else { break };
         m = n;
@@ -165,6 +167,7 @@ mod tests {
                 manual: [Decimal::ZERO, Decimal::from(100)],
                 delta: Decimal::from(-100),
                 planned: [Decimal::ZERO, Decimal::from(50)],
+                ..Agg::default()
             },
         );
         let w = [d("2026-10-01"), cur, d("2026-12-01")];
