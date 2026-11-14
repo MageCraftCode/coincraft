@@ -9,4 +9,11 @@ while read -r _ local_sha _ remote_sha; do
     else
         just leak-check range "$remote_sha..$local_sha" || exit 1
     fi
+    # real merchant/place/person names: the list lives outside the repo; no list, no check
+    deny=${PUBLISH_DENYLIST:-$HOME/.config/coincraft/publish-denylist}
+    if [ -r "$deny" ]; then
+        t=$(mktemp -d); git archive "$local_sha" | tar -x -C "$t"
+        scripts/denylist-scan "$t" "$deny"; rc=$?; rm -rf "$t"
+        [ "$rc" -eq 0 ] || { echo "pre-push: denylist hit (above)" >&2; exit 1; }
+    fi
 done
