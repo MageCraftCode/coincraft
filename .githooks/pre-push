@@ -2,6 +2,9 @@
 command -v just >/dev/null || { echo "leak-check: just not found (fail closed). Install: pacman -S just" >&2; exit 1; }
 # Bypass only with git push --no-verify. Args: remote name, url; stdin: local_ref local_sha remote_ref remote_sha.
 zero=0000000000000000000000000000000000000000
+refs=$(cat)
+# optional local, untracked gate (e.g. an approval dialog); absent in public clones
+if [ -x .githooks/pre-push.local ]; then printf '%s\n' "$refs" | .githooks/pre-push.local "$@" || exit 1; fi
 while read -r _ local_sha _ remote_sha; do
     [ "$local_sha" = "$zero" ] && continue
     if [ "$remote_sha" = "$zero" ]; then
@@ -16,4 +19,6 @@ while read -r _ local_sha _ remote_sha; do
         scripts/denylist-scan "$t" "$deny"; rc=$?; rm -rf "$t"
         [ "$rc" -eq 0 ] || { echo "pre-push: denylist hit (above)" >&2; exit 1; }
     fi
-done
+done <<EOF
+$refs
+EOF
