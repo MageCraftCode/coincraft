@@ -800,7 +800,7 @@ fn inbound(mail: &RawMail, patterns: &store::Active, review: &HashSet<String>) -
         parsed: None,
         occurred_at: None,
     };
-    match classify_layers(&mail.raw, &[&patterns.own, &patterns.shared]) {
+    match classify_layers(&mail.raw, &patterns.own, &patterns.shared) {
         Outcome::Txn(p) => Inbound {
             bank: Some(p.bank.to_string()),
             template: Some(p.template.to_string()),

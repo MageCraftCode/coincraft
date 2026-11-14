@@ -373,6 +373,15 @@ const COMMON_PROVIDERS: &[&str] = &[
 /// A domain a pattern may claim: registrable (a label left of a public suffix), not a shared provider and not a
 /// parent of a listed bank, so one user's pattern cannot swallow other senders' mail.
 pub fn claimable(d: &str) -> Result<(), PatternError> {
+    claimable_inner(d, false)
+}
+
+/// Like `claimable`, but an own pattern may claim mail from a listed bank domain.
+pub fn claimable_own(d: &str) -> Result<(), PatternError> {
+    claimable_inner(d, true)
+}
+
+fn claimable_inner(d: &str, allow_bank_domain: bool) -> Result<(), PatternError> {
     static SUFFIX: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^(?:com|net|org|edu|gov|gob|mil|nom|co|ac|go|or|ne|fi|sa|ed)\.[a-z]{2}$")
             .expect("static regex")
@@ -383,9 +392,10 @@ pub fn claimable(d: &str) -> Result<(), PatternError> {
     if COMMON_PROVIDERS.iter().any(|p| domain_matches(d, p)) {
         return bad("domain: a shared mail provider");
     }
-    if crate::senders::BANK_DOMAINS
-        .iter()
-        .any(|b| domain_matches(d, b))
+    if !allow_bank_domain
+        && crate::senders::BANK_DOMAINS
+            .iter()
+            .any(|b| domain_matches(d, b))
     {
         return bad("domain: handled by a built-in template");
     }
@@ -623,14 +633,14 @@ pub fn apply(p: &Pattern, m: &Mail) -> Outcome {
     })
 }
 
-/// Built-in templates first; patterns only for a sender no built-in template covers (domain + subject must match).
+/// Built-in templates first; own patterns only if no built-in template reads the mail.
 pub fn classify_with(raw: &[u8], patterns: &[Pattern]) -> Outcome {
-    classify_layers(raw, &[patterns])
+    classify_layers(raw, patterns, &[])
 }
 
-/// Like `classify_with`, with priority layers: the first layer with a pattern matching the mail decides, so a
-/// user's own patterns win only where they match and the shared ones still serve every other mail of the domain.
-pub fn classify_layers(raw: &[u8], layers: &[&[Pattern]]) -> Outcome {
+/// Built-ins win. Bank mail without a built-in match may use only the owner's patterns; other mail uses own,
+/// then shared patterns.
+pub fn classify_layers(raw: &[u8], own: &[Pattern], shared: &[Pattern]) -> Outcome {
     let mail = match decode(raw) {
         Ok(m) => m,
         Err(message) => {
@@ -641,9 +651,14 @@ pub fn classify_layers(raw: &[u8], layers: &[&[Pattern]]) -> Outcome {
         }
     };
     let built_in = classify_mail(&mail);
-    if mail.domain.is_some() || !matches!(built_in, Outcome::Unparsed { .. }) {
+    if !matches!(built_in, Outcome::Unparsed { .. }) {
         return built_in;
     }
+    let layers: &[&[Pattern]] = if mail.domain.is_some() {
+        &[own]
+    } else {
+        &[own, shared]
+    };
     let mut found: Vec<&Pattern> = Vec::new();
     for layer in layers {
         found = layer
@@ -920,19 +935,6 @@ mod tests {
                 "{d}"
             );
         }
-        // a pattern for a built-in domain (bypassing validate) never applies
-        let mut bac = p;
-        bac.domain = "baccredomatic.cr".into();
-        bac.subject_regex = ".".into();
-        let raw = eml("baccredomatic.cr", "Compra aprobada", HTML);
-        assert_eq!(
-            classify_with(&raw, &[bac.clone()]),
-            crate::parse::classify(&raw)
-        );
-        assert!(matches!(
-            classify_with(&raw, &[bac]),
-            Outcome::Unparsed { .. }
-        ));
     }
 
     #[test]
@@ -1005,14 +1007,79 @@ mod tests {
         let own = pat(&BASE.replace("(?i)^compra", "(?i)^cargo"));
         let compra = eml("banco.example", "Compra aprobada", HTML);
         let cargo = eml("banco.example", "Cargo aprobado", HTML);
-        let layers: [&[Pattern]; 2] = [std::slice::from_ref(&own), std::slice::from_ref(&shared)];
         // the shared pattern still serves the mails the own one does not match
-        assert!(matches!(classify_layers(&compra, &layers), Outcome::Txn(_)));
-        assert!(matches!(classify_layers(&cargo, &layers), Outcome::Txn(_)));
+        assert!(matches!(
+            classify_layers(
+                &compra,
+                std::slice::from_ref(&own),
+                std::slice::from_ref(&shared)
+            ),
+            Outcome::Txn(_)
+        ));
+        assert!(matches!(
+            classify_layers(
+                &cargo,
+                std::slice::from_ref(&own),
+                std::slice::from_ref(&shared)
+            ),
+            Outcome::Txn(_)
+        ));
         // both match: the own layer decides instead of an ambiguity error
         let both = pat(&BASE.replace("(?i)^compra", "(?i)aprobada"));
-        let layers: [&[Pattern]; 2] = [std::slice::from_ref(&both), std::slice::from_ref(&shared)];
-        assert!(matches!(classify_layers(&compra, &layers), Outcome::Txn(_)));
+        assert!(matches!(
+            classify_layers(&compra, &[both], &[shared]),
+            Outcome::Txn(_)
+        ));
+    }
+
+    #[test]
+    fn own_bank_pattern_reads_unparsed_bank_mail() {
+        let own = pat(&BASE
+            .replace("banco.example", "baccredomatic.cr")
+            .replace("(?i)^compra", "(?i)^aviso desconocido"));
+        let raw = eml("baccredomatic.cr", "Aviso desconocido", HTML);
+        assert!(matches!(
+            classify_layers(&raw, std::slice::from_ref(&own), &[]),
+            Outcome::Txn(_)
+        ));
+    }
+
+    #[test]
+    fn own_bank_pattern_never_beats_builtin() {
+        let own = pat(&BASE
+            .replace("banco.example", "baccredomatic.cr")
+            .replace("(?i)^compra", ".*"));
+        assert!(matches!(
+            classify_layers(
+                include_bytes!("../tests/fixtures/bac/purchase-1.fixture.txt"),
+                std::slice::from_ref(&own),
+                &[],
+            ),
+            Outcome::Txn(t) if t.template == "bac.purchase"
+        ));
+    }
+
+    #[test]
+    fn shared_bank_pattern_is_not_applied() {
+        let shared = pat(&BASE
+            .replace("banco.example", "baccredomatic.cr")
+            .replace("(?i)^compra", "(?i)^aviso desconocido"));
+        let raw = eml("baccredomatic.cr", "Aviso desconocido", HTML);
+        assert!(matches!(
+            classify_layers(&raw, &[], std::slice::from_ref(&shared)),
+            Outcome::Unparsed { .. }
+        ));
+    }
+
+    #[test]
+    fn claimable_rejects_bank_claimable_own_allows() {
+        let bank = crate::senders::BANK_DOMAINS[0];
+        assert!(claimable(bank).is_err());
+        assert!(claimable_own(bank).is_ok());
+        for domain in ["fi.cr", "gmail.com"] {
+            assert!(claimable(domain).is_err(), "{domain}");
+            assert!(claimable_own(domain).is_err(), "{domain}");
+        }
     }
 
     #[test]
