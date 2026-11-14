@@ -528,6 +528,17 @@ pub(crate) async fn parse_exclude(
         .map(Some)
 }
 
+/// An account asked for by id is shown even when the user switched it off.
+async fn default_exclude(
+    tx: &mut sqlx::PgConnection,
+    q: &ListQuery,
+) -> Result<Option<Vec<Uuid>>, AppError> {
+    match (q.account, &q.exclude) {
+        (Some(_), None) => Ok(None),
+        _ => parse_exclude(tx, q.exclude.as_deref()).await,
+    }
+}
+
 /// RFC 3339, or `YYYY-MM-DD` = start of that day in the caller's timezone.
 pub(crate) fn bound(s: &str, tz: &str) -> Result<DateTime<Utc>, AppError> {
     match chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d") {
@@ -578,7 +589,7 @@ pub async fn list(
         u.month_start_day,
     )?;
     let mut tx = as_user(&st.pool, u.id).await?;
-    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
+    let exclude = default_exclude(&mut tx, &q).await?;
     if let Some(acc) = q.account {
         sqlx::query_scalar!("SELECT pw_account_access($1)", acc)
             .fetch_one(&mut *tx)
@@ -636,7 +647,7 @@ pub async fn projected(
         u.month_start_day,
     )?;
     let mut tx = as_user(&st.pool, u.id).await?;
-    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
+    let exclude = default_exclude(&mut tx, &q).await?;
     if let Some(acc) = q.account {
         sqlx::query_scalar!("SELECT pw_account_access($1)", acc)
             .fetch_one(&mut *tx)
@@ -2593,6 +2604,29 @@ mod tests {
             (s, e["code"].as_str()),
             (StatusCode::BAD_REQUEST, Some("split_sum")),
             "checked against the amount committed meanwhile"
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn asking_for_a_switched_off_account_by_id_lists_it(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        sqlx::query("UPDATE app_user SET hidden_accounts = ARRAY[$2]::uuid[] WHERE id = $1")
+            .bind(fx.owner)
+            .bind(fx.acc)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(list(&app, &o, "month=2026-10").await.len(), 0);
+        let by_id = format!("month=2026-10&account={}", fx.acc);
+        assert_eq!(list(&app, &o, &by_id).await.len(), 1);
+        assert_eq!(
+            list(&app, &o, &format!("{by_id}&exclude={}", fx.acc))
+                .await
+                .len(),
+            0
         );
     }
 

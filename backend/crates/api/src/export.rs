@@ -103,6 +103,7 @@ pub fn rows(
     sorted
         .into_iter()
         .filter_map(|e| {
+            // Only the request's explicit `exclude` applies here (the UI always sends it), never the stored set.
             // Like the totals: a transfer into an excluded account is an expense or income.
             let kind = match (e.pair_excluded, e.amount.is_sign_negative()) {
                 (true, true) => "expense",
