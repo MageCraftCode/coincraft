@@ -59,7 +59,7 @@ fn sorted<T>(m: HashMap<Option<Uuid>, T>, key: impl Fn(&T) -> (Decimal, &str)) -
 pub const TRANSFERS_SLICE: Uuid = Uuid::nil();
 
 /// The category an entry is charted under; such transfers get their own slice, not "uncategorized".
-fn cat_key(e: &ViewEntry) -> Option<Uuid> {
+pub(crate) fn cat_key(e: &ViewEntry) -> Option<Uuid> {
     if e.pair_excluded {
         return Some(TRANSFERS_SLICE);
     }
