@@ -118,13 +118,16 @@ pub fn summarize(
             d.1 += mag;
             incomes += mag;
         }
-        let id = e.category.as_ref().map(|c| c.id);
+        let id = crate::graphs::cat_key(e);
         let c = cats.entry((id, kind)).or_insert_with(|| CatSum {
             id,
-            name: e
-                .category
-                .as_ref()
-                .map_or(String::new(), |c| c.name.clone()),
+            name: if e.pair_excluded {
+                "Transfers".into()
+            } else {
+                e.category
+                    .as_ref()
+                    .map_or(String::new(), |c| c.name.clone())
+            },
             kind,
             sum: Decimal::ZERO,
             count: 0,
@@ -250,6 +253,25 @@ mod tests {
         ];
         let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW);
         assert_eq!((s.expenses, s.incomes), (dd("90"), dd("0")));
+    }
+
+    #[test]
+    fn excluded_pair_transfer_gets_transfers_category() {
+        let mut t = ve(
+            "transfer",
+            dd("-50"),
+            "CRC",
+            None,
+            "2026-10-05T12:00:00-06:00",
+            None,
+        );
+        t.pair_excluded = true;
+        let s = summarize(&[t], d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let c = &s.categories[0];
+        assert_eq!(
+            (c.id, c.name.as_str()),
+            (Some(crate::graphs::TRANSFERS_SLICE), "Transfers")
+        );
     }
 
     #[test]
