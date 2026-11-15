@@ -710,6 +710,16 @@ pub async fn run_for(
     today: NaiveDate,
     record: Option<&Path>,
 ) -> Result<usize, FxError> {
+    run_from(st, today - Days::new(WINDOW_DAYS), today, record).await
+}
+
+/// `run_for` over `[from, today]`; the backfill calls it per chunk.
+pub async fn run_from(
+    st: &AppState,
+    from: NaiveDate,
+    today: NaiveDate,
+    record: Option<&Path>,
+) -> Result<usize, FxError> {
     let src = load_source(&st.pool).await?;
     if src == FxSource::Manual {
         return Ok(0);
@@ -727,7 +737,6 @@ pub async fn run_for(
     )
     .execute(&st.pool)
     .await?;
-    let from = today - Days::new(WINDOW_DAYS);
     let r = async {
         let kind = if matches!(src, FxSource::Bccr { .. }) {
             "bccr"
@@ -1614,6 +1623,19 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn run_from_stores_the_whole_custom_range(pool: PgPool) {
+        let (base, seen) = mock(bccr(
+            &[("2026-08-31", "500"), ("2026-10-17", "505")],
+            &[("2026-08-31", "507"), ("2026-10-17", "512")],
+        ))
+        .await;
+        let st = setup(pool, &base, true).await;
+        assert_eq!(run_from(&st, d("2026-08-31"), d(TODAY), None).await, Ok(2));
+        assert!(seen.lock().unwrap()[0].0.contains("fechaInicio=2026/08/31"));
+        assert_eq!(rates(&st).await.len(), 2);
     }
 
     #[sqlx::test(migrations = "../../migrations")]

@@ -38,6 +38,9 @@ enum Cmd {
         #[arg(long)]
         record: Option<std::path::PathBuf>,
     },
+    /// Backfill FX rates from FROM (YYYY-MM-DD, at most 400 days back) to today, in 31-day chunks;
+    /// manual rows are kept.
+    FxBackfill { from: chrono::NaiveDate },
     /// Look up BCCR indicator codes (name, last date and value) with the stored token; never prints it.
     FxProbe {
         #[arg(required = true, num_args = 1..=200)]
@@ -304,6 +307,21 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
                 .await
                 .map_err(|e| e.name())?;
             println!("fetched {n} rates");
+        }
+        Cmd::FxBackfill { from } => {
+            let today = coincraft::fx::cr_today();
+            if from > today || (today - from).num_days() > 400 {
+                return Err("from must be within the last 400 days, not in the future".into());
+            }
+            let (mut start, mut n) = (from, 0);
+            while start <= today {
+                let end = (start + chrono::Days::new(30)).min(today);
+                n += coincraft::fx::run_from(&st, start, end, None)
+                    .await
+                    .map_err(|e| e.name())?;
+                start = end + chrono::Days::new(1);
+            }
+            println!("stored {n} rates");
         }
         Cmd::FxProbe { codes } => {
             for (i, code) in codes.iter().enumerate() {
