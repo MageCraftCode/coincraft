@@ -258,11 +258,39 @@ pub async fn planning(
         entries.iter().map(|e| (e.id, e)).collect();
     for e in &entries {
         let planned = e.occurred_at > now;
+        // MAX_UTC: a planned entry counts in its month, converted at the latest rate.
+        let at = if planned {
+            chrono::DateTime::<Utc>::MAX_UTC
+        } else {
+            now
+        };
+        if let Count::Counted {
+            day,
+            expense,
+            amount,
+        } = count(e, &zone, at)
+        {
+            let a = agg.entry(label_of(day, sd)).or_default();
+            let k = if expense { EXPENSE } else { INCOME };
+            if planned {
+                a.planned[k] += amount;
+            } else {
+                a.actual[k] += amount;
+                if !rule_entries.contains(&e.id) {
+                    a.manual[k] += amount;
+                }
+            }
+        }
         if e.kind == "transfer" && !e.one_sided_transfer {
             // Legs net to zero in the income/expense totals (count skips them); a planned one still moves the
             // balance of an included account, so a per-account view sees it.
             let date = local_date(e.occurred_at, tz);
-            if planned && let Some(v) = e.amount_main {
+            // A leg into a switched-off account is counted above as an expense or income, which already
+            // moves the balance.
+            if planned
+                && !e.pair_excluded
+                && let Some(v) = e.amount_main
+            {
                 agg.entry(label_of(date, sd)).or_default().transfer += v;
             }
             let pair = e.transfer_pair_id.and_then(|p| by_id.get(&p).copied());
@@ -302,29 +330,6 @@ pub async fn planning(
                 state,
             });
             continue;
-        }
-        // MAX_UTC: a planned entry counts in its month, converted at the latest rate.
-        let at = if planned {
-            chrono::DateTime::<Utc>::MAX_UTC
-        } else {
-            now
-        };
-        if let Count::Counted {
-            day,
-            expense,
-            amount,
-        } = count(e, &zone, at)
-        {
-            let a = agg.entry(label_of(day, sd)).or_default();
-            let k = if expense { EXPENSE } else { INCOME };
-            if planned {
-                a.planned[k] += amount;
-            } else {
-                a.actual[k] += amount;
-                if !rule_entries.contains(&e.id) {
-                    a.manual[k] += amount;
-                }
-            }
         }
         let date = local_date(e.occurred_at, tz);
         let state = match (planned, e.review_state.as_str()) {
@@ -393,9 +398,15 @@ pub async fn planning(
         let mut currency_to = None;
         let mut amount_to = None;
         if let Some(to) = o.to_account_id {
-            // Only the side(s) of an included account move the projected balance.
-            if included(o.account_id) {
-                a.transfer -= main_amount;
+            // One side in a switched-off account: it is an expense (out) or income (in), like an actual
+            // transfer; that already moves the balance. Both sides included: nothing counts.
+            let (from_in, to_in) = (included(o.account_id), included(to));
+            if from_in {
+                if to_in {
+                    a.transfer -= main_amount;
+                } else {
+                    a.planned[EXPENSE] += main_amount;
+                }
             }
             if let Some((_, to_cur)) = names.get(&to) {
                 let got = money::convert(
@@ -418,10 +429,12 @@ pub async fn planning(
                         sharing::latest_rate(&rates, to_cur, &main),
                     )
                 });
-                if included(to)
-                    && let Some(v) = in_main
-                {
-                    a.transfer += round2(v);
+                if to_in && let Some(v) = in_main {
+                    if from_in {
+                        a.transfer += round2(v);
+                    } else {
+                        a.planned[INCOME] += round2(v);
+                    }
                 }
             }
         } else {
@@ -1077,6 +1090,31 @@ mod tests {
             actual(other.as_str().unwrap().into()).await,
             Decimal::from(300)
         );
+        // a future-dated one counts as planned, in both directions
+        let day = noon(today() + Days::new(3));
+        let planned_to = json!({"from_account": fx.acc, "to_account": other, "amount": "40",
+            "occurred_at": day, "idempotency_key": "t2"});
+        let planned_from = json!({"from_account": other, "to_account": fx.acc, "amount": "25",
+            "occurred_at": day, "idempotency_key": "t3"});
+        ok(&app, &o, Method::POST, "/api/transfers", Some(planned_to)).await;
+        ok(&app, &o, Method::POST, "/api/transfers", Some(planned_from)).await;
+        let q = format!(
+            "/api/planning?estimates=false&exclude={}",
+            other.as_str().unwrap()
+        );
+        let r = ok(&app, &o, Method::GET, &q, None).await;
+        let sum = |k: &str| {
+            r["months"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| dec(&m[k]["planned"]))
+                .sum::<Decimal>()
+        };
+        assert_eq!(
+            (sum("expenses"), sum("incomes")),
+            (Decimal::from(40), Decimal::from(25))
+        );
     }
 
     #[sqlx::test(migrations = "../../migrations")]
@@ -1615,6 +1653,63 @@ mod tests {
         assert_eq!(rows(&no_dest).len(), 1);
         assert_eq!(rows(&no_src).len(), 1);
         let _ = st;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn transfer_rule_with_one_side_switched_off_is_planned_expense_or_income(pool: PgPool) {
+        let (_st, app, fx, o) = setup(pool).await;
+        let acc = fx.acc.to_string();
+        let b = new_account(&app, &o, "Ahorros", "CRC").await;
+        let day = (today() + Days::new(3)).to_string();
+        for (from, to, amount) in [(&acc, &b, "700"), (&b, &acc, "300")] {
+            ok(
+                &app,
+                &o,
+                Method::POST,
+                "/api/rules",
+                Some(
+                    json!({"account_id": from, "to_account_id": to, "kind": "transfer", "amount": amount,
+                           "freq": "monthly", "anchor": day, "end_date": day}),
+                ),
+            )
+            .await;
+        }
+        // (planned expenses, planned incomes, last projected balance) over the window
+        let view = |exclude: String| {
+            let (app, o) = (app.clone(), o.clone());
+            async move {
+                let r = ok(
+                    &app,
+                    &o,
+                    Method::GET,
+                    &format!("/api/planning?estimates=false&exclude={exclude}"),
+                    None,
+                )
+                .await;
+                let sum = |k: &str| {
+                    r["months"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|m| dec(&m[k]["planned"]))
+                        .sum::<Decimal>()
+                };
+                let last = dec(&r["months"].as_array().unwrap().last().unwrap()["balance"])
+                    - dec(&r["start_balance"]);
+                (sum("expenses"), sum("incomes"), last)
+            }
+        };
+        // both visible: neither rule counts
+        let (e, i, all) = view(String::new()).await;
+        assert_eq!((e, i), (Decimal::ZERO, Decimal::ZERO));
+        // Ahorros switched off: the rule into it is an expense, the one out of it an income
+        let (e, i, off) = view(b.clone()).await;
+        assert_eq!((e, i), (Decimal::from(700), Decimal::from(300)));
+        // and it moves the visible account's balance by the same net amount
+        assert_eq!((off, all), (Decimal::from(-400), Decimal::ZERO));
+        // both switched off: nothing left to count
+        let (e, i, _) = view(format!("{acc},{b}")).await;
+        assert_eq!((e, i), (Decimal::ZERO, Decimal::ZERO));
     }
 
     #[sqlx::test(migrations = "../../migrations")]
