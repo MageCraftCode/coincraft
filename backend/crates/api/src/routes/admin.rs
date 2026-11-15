@@ -149,7 +149,7 @@ pub async fn accept_invite(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    let cookie = session::start(&st, uid, session::user_agent(&headers)).await?;
+    let cookie = session::start(&st, uid, session::user_agent(&headers), false).await?;
     Ok(([(header::SET_COOKIE, cookie)], ok()).into_response())
 }
 
@@ -221,6 +221,7 @@ pub async fn disable_user(
     sqlx::query!("DELETE FROM session WHERE user_id = $1", id)
         .execute(&mut *tx)
         .await?;
+    crate::session::forget_trusted(&mut tx, id).await?;
     sqlx::query!("DELETE FROM api_token WHERE user_id = $1", id)
         .execute(&mut *tx)
         .await?;
@@ -342,6 +343,7 @@ pub async fn replace_password(
     sqlx::query!("DELETE FROM session WHERE user_id = $1", id)
         .execute(&mut *tx)
         .await?;
+    crate::session::forget_trusted(&mut tx, id).await?;
     sqlx::query!("DELETE FROM api_token WHERE user_id = $1", id)
         .execute(&mut *tx)
         .await?;

@@ -12,7 +12,12 @@ use uuid::Uuid;
 pub const COOKIE: &str = "__Host-cc_session";
 /// 403 code of every request refused because the instance requires two-factor and the user has none.
 pub const TOTP_REQUIRED_BY_POLICY: &str = "totp_required_by_policy";
+/// Trusted-device cookie: a browser that skips the two-factor prompt at sign-in.
+pub const TRUST_COOKIE: &str = "__Host-cc_trust";
+pub const TRUST_DAYS: u32 = 30;
+/// Cookie lifetime of a remembered session = its absolute limit, so no cookie refresh is needed.
 const MAX_AGE: u32 = 30 * 24 * 3600;
+const REMEMBER_MAX_AGE: u32 = 90 * 24 * 3600;
 
 #[derive(Clone)]
 pub struct AuthUser {
@@ -48,21 +53,42 @@ pub struct Source(pub Option<String>);
 /// Cookie session of an admin; else 403.
 pub struct AdminUser(pub AuthUser);
 
-pub fn set_cookie(token: &str) -> String {
-    format!("{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={MAX_AGE}")
+pub fn set_cookie(token: &str, remember: bool) -> String {
+    let age = if remember { REMEMBER_MAX_AGE } else { MAX_AGE };
+    format!("{COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={age}")
+}
+pub fn trust_cookie(token: &str) -> String {
+    let age = TRUST_DAYS * 24 * 3600;
+    format!("{TRUST_COOKIE}={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={age}")
 }
 pub fn clear_cookie() -> String {
     format!("{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")
 }
 
-pub fn cookie_token(h: &HeaderMap) -> Option<String> {
+fn cookie_value(h: &HeaderMap, name: &str) -> Option<String> {
     h.get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|kv| kv.trim().split_once('='))
-        .find(|(k, _)| *k == COOKIE)
+        .find(|(k, _)| *k == name)
         .map(|(_, v)| v.to_string())
+}
+pub fn cookie_token(h: &HeaderMap) -> Option<String> {
+    cookie_value(h, COOKIE)
+}
+pub fn trust_token(h: &HeaderMap) -> Option<String> {
+    cookie_value(h, TRUST_COOKIE)
+}
+
+/// Drops every trusted device of the user. The table is RLS-guarded, so the transaction is pointed at
+/// the user first; call it wherever sessions are revoked for security.
+pub async fn forget_trusted(tx: &mut sqlx::PgConnection, user: Uuid) -> Result<(), AppError> {
+    crate::db::act_as(tx, user).await?;
+    sqlx::query!("DELETE FROM trusted_device WHERE user_id = $1", user)
+        .execute(tx)
+        .await?;
+    Ok(())
 }
 pub fn bearer(h: &HeaderMap) -> Option<String> {
     h.get(header::AUTHORIZATION)?
@@ -73,10 +99,16 @@ pub fn bearer(h: &HeaderMap) -> Option<String> {
 }
 
 /// New session row (hash only) after dropping the user's expired ones; returns the Set-Cookie value.
-pub async fn start(st: &AppState, user_id: Uuid, user_agent: &str) -> Result<String, AppError> {
+pub async fn start(
+    st: &AppState,
+    user_id: Uuid,
+    user_agent: &str,
+    remember: bool,
+) -> Result<String, AppError> {
     sqlx::query!(
         "DELETE FROM session WHERE user_id = $1
-           AND (last_seen_at <= now() - interval '7 days' OR created_at <= now() - interval '30 days')",
+           AND (last_seen_at <= now() - CASE WHEN remember THEN interval '30 days' ELSE interval '7 days' END
+                OR created_at <= now() - CASE WHEN remember THEN interval '90 days' ELSE interval '30 days' END)",
         user_id
     )
     .execute(&st.pool)
@@ -84,14 +116,15 @@ pub async fn start(st: &AppState, user_id: Uuid, user_agent: &str) -> Result<Str
     let (token, hash) = auth::new_token("")?;
     let ua: String = user_agent.chars().take(200).collect();
     sqlx::query!(
-        "INSERT INTO session (user_id, token_hash, user_agent) VALUES ($1, $2, $3)",
+        "INSERT INTO session (user_id, token_hash, user_agent, remember) VALUES ($1, $2, $3, $4)",
         user_id,
         hash,
-        ua
+        ua,
+        remember
     )
     .execute(&st.pool)
     .await?;
-    Ok(set_cookie(&token))
+    Ok(set_cookie(&token, remember))
 }
 
 pub fn user_agent(h: &HeaderMap) -> &str {
@@ -303,7 +336,8 @@ async fn cookie_user(parts: &Parts, st: &AppState) -> Result<AuthUser, AppError>
     let r = sqlx::query!(
             r#"UPDATE session s SET last_seen_at = now() FROM app_user u
                WHERE s.token_hash = $1 AND u.id = s.user_id AND NOT u.disabled
-                 AND s.last_seen_at > now() - interval '7 days' AND s.created_at > now() - interval '30 days'
+                 AND s.last_seen_at > now() - CASE WHEN s.remember THEN interval '30 days' ELSE interval '7 days' END
+                 AND s.created_at > now() - CASE WHEN s.remember THEN interval '90 days' ELSE interval '30 days' END
                RETURNING s.id AS sid, u.id, u.email, u.is_admin, u.timezone, u.month_start_day,
                          (COALESCE((SELECT require_2fa FROM instance_setting), false)
                           AND NOT EXISTS (SELECT 1 FROM secret k WHERE k.owner_id = u.id AND k.kind = 'totp_seed')) AS "must_set_up_2fa!""#,

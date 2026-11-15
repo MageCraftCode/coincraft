@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM session WHERE user_id = $1\n           AND (last_seen_at <= now() - CASE WHEN remember THEN interval '30 days' ELSE interval '7 days' END\n                OR created_at <= now() - CASE WHEN remember THEN interval '90 days' ELSE interval '30 days' END)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "076e53540eb49b2ecb0b74f0bc4eaf479eee96c45e3674cf5ceb7bb6463434db"
+}

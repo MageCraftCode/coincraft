@@ -34,6 +34,8 @@ kinds! {
     TotpDisabled => "totp_disabled",
     TotpDisabledByOperator => "totp_disabled_by_operator",
     RecoveryRegenerated => "recovery_regenerated",
+    TrustedDeviceAdded => "trusted_device_added",
+    TrustedDeviceRemoved => "trusted_device_removed",
     TokenCreated => "token_created",
     TokenRevoked => "token_revoked",
     PurgeMovements => "purge_movements",

@@ -12,7 +12,7 @@ use axum::{
     Extension, Json,
     extract::{ConnectInfo, State},
     http::{HeaderMap, header},
-    response::{IntoResponse, Response},
+    response::{AppendHeaders, IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -24,6 +24,53 @@ pub struct LoginReq {
     email: String,
     password: String,
     totp: Option<String>,
+    /// "Stay signed in": the session lives 30 days idle / 90 absolute instead of 7 / 30.
+    #[serde(default)]
+    remember: bool,
+    /// After a good two-factor code, skip it on this browser for 30 days.
+    #[serde(default)]
+    trust_device: bool,
+}
+
+/// Valid trust cookie of this user: bumps `last_used_at`. Runs after the password check, as the user (RLS).
+async fn use_trusted_device(st: &AppState, user: Uuid, token: &str) -> Result<bool, AppError> {
+    let mut tx = crate::db::as_user(&st.pool, user).await?;
+    let n = sqlx::query!(
+        "UPDATE trusted_device SET last_used_at = now()
+         WHERE user_id = $1 AND token_hash = $2 AND expires_at > now()",
+        user,
+        auth::hash_token(token)
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    tx.commit().await?;
+    Ok(n == 1)
+}
+
+/// New trusted-device row (hash only) after dropping the user's expired ones; returns the Set-Cookie value.
+async fn trust_device(st: &AppState, user: Uuid, ua: &str) -> Result<String, AppError> {
+    let (token, hash) = auth::new_token("")?;
+    let ua: String = ua.chars().take(200).collect();
+    let mut tx = crate::db::as_user(&st.pool, user).await?;
+    sqlx::query!(
+        "DELETE FROM trusted_device WHERE user_id = $1 AND expires_at <= now()",
+        user
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO trusted_device (user_id, token_hash, user_agent, expires_at)
+         VALUES ($1, $2, $3, now() + make_interval(days => $4))",
+        user,
+        hash,
+        ua,
+        session::TRUST_DAYS as i32
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(session::trust_cookie(&token))
 }
 
 /// Sets the session cookie.
@@ -88,18 +135,30 @@ pub async fn login(
     let Some(u) = user else {
         return Err(AppError::InvalidCredentials);
     };
+    let (mut skipped_code, mut new_trust) = (false, false);
     if let Some(seed) = secrets::get(&st, Some(u.id), "totp_seed").await? {
-        let Some(code) = r.totp.as_deref() else {
-            for rec in &recorded {
-                throttle::undo(&st.pool, rec).await?;
+        // Only a login without a code can lean on the cookie; a wrong code is never forgiven.
+        if let (None, Some(t)) = (&r.totp, session::trust_token(&headers)) {
+            skipped_code = use_trusted_device(&st, u.id, &t).await?;
+        }
+        if !skipped_code {
+            let Some(code) = r.totp.as_deref() else {
+                for rec in &recorded {
+                    throttle::undo(&st.pool, rec).await?;
+                }
+                return Err(AppError::TotpRequired);
+            };
+            if !crate::routes::totp::consume_totp(&st.pool, u.id, &seed, &email, code).await? {
+                if !crate::routes::totp::consume_recovery(&st.pool, u.id, code).await? {
+                    audit::record_after(&st, failed("totp", Some(u.id))).await;
+                    return Err(AppError::InvalidCredentials);
+                }
+                // A recovery code means the authenticator may be lost: no browser stays trusted.
+                let mut tx = st.pool.begin().await?;
+                session::forget_trusted(&mut tx, u.id).await?;
+                tx.commit().await?;
             }
-            return Err(AppError::TotpRequired);
-        };
-        if !crate::routes::totp::consume_totp(&st.pool, u.id, &seed, &email, code).await?
-            && !crate::routes::totp::consume_recovery(&st.pool, u.id, code).await?
-        {
-            audit::record_after(&st, failed("totp", Some(u.id))).await;
-            return Err(AppError::InvalidCredentials);
+            new_trust = r.trust_device;
         }
     }
     for rec in recorded.iter().filter(|rec| rec.key != ekey) {
@@ -116,7 +175,12 @@ pub async fn login(
         .execute(&st.pool)
         .await?;
     }
-    let cookie = session::start(&st, u.id, session::user_agent(&headers)).await?;
+    let ua = session::user_agent(&headers);
+    let mut cookies = vec![session::start(&st, u.id, ua, r.remember).await?];
+    if new_trust {
+        cookies.push(trust_device(&st, u.id, ua).await?);
+        audit::record_after(&st, Event::new(Kind::TrustedDeviceAdded).by(u.id).ip(cip)).await;
+    }
     sqlx::query!(
         "UPDATE app_user SET last_login_at = now() WHERE id = $1",
         u.id
@@ -126,11 +190,12 @@ pub async fn login(
     audit::record_after(
         &st,
         Event::new(Kind::SignIn).by(u.id).ip(cip).detail(
-            serde_json::json!({ "browser": audit::browser(session::user_agent(&headers)) }),
+            serde_json::json!({ "browser": audit::browser(ua), "trusted_device": skipped_code }),
         ),
     )
     .await;
-    Ok(([(header::SET_COOKIE, cookie)], super::ok()).into_response())
+    let cookies = AppendHeaders(cookies.into_iter().map(|c| (header::SET_COOKIE, c)));
+    Ok((cookies, super::ok()).into_response())
 }
 
 #[utoipa::path(post, path = "/auth/logout", responses((status = 200, body = OkOut)))]
@@ -343,7 +408,8 @@ pub async fn sessions(
 ) -> Result<Json<Vec<SessionOut>>, AppError> {
     let rows = sqlx::query!(
         "SELECT id, user_agent, created_at, last_seen_at FROM session WHERE user_id = $1
-           AND last_seen_at > now() - interval '7 days' AND created_at > now() - interval '30 days'
+           AND last_seen_at > now() - CASE WHEN remember THEN interval '30 days' ELSE interval '7 days' END
+           AND created_at > now() - CASE WHEN remember THEN interval '90 days' ELSE interval '30 days' END
          ORDER BY last_seen_at DESC",
         u.id
     )
@@ -379,6 +445,74 @@ pub async fn revoke_session(
     if n == 0 {
         return Err(AppError::NotFound);
     }
+    Ok(ok())
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct TrustedDeviceOut {
+    id: Uuid,
+    user_agent: String,
+    created: String,
+    last_used: Option<String>,
+    expires: String,
+    current: bool,
+}
+
+#[utoipa::path(get, path = "/me/trusted-devices", responses((status = 200, body = Vec<TrustedDeviceOut>)))]
+pub async fn trusted_devices(
+    State(st): State<AppState>,
+    SessionUser(u): SessionUser,
+    headers: HeaderMap,
+) -> Result<Json<Vec<TrustedDeviceOut>>, AppError> {
+    let mine = session::trust_token(&headers).map(|t| auth::hash_token(&t));
+    let mut tx = crate::db::as_user(&st.pool, u.id).await?;
+    let rows = sqlx::query!(
+        "SELECT id, token_hash, user_agent, created_at, last_used_at, expires_at FROM trusted_device
+         WHERE user_id = $1 AND expires_at > now() ORDER BY created_at DESC",
+        u.id
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| TrustedDeviceOut {
+                id: r.id,
+                user_agent: r.user_agent,
+                created: fmt_local(r.created_at, &u.timezone),
+                last_used: r.last_used_at.map(|t| fmt_local(t, &u.timezone)),
+                expires: fmt_local(r.expires_at, &u.timezone),
+                current: mine.as_deref() == Some(r.token_hash.as_slice()),
+            })
+            .collect(),
+    ))
+}
+
+#[utoipa::path(delete, path = "/me/trusted-devices/{id}", params(("id" = Uuid, Path)), responses((status = 200, body = OkOut)))]
+pub async fn revoke_trusted_device(
+    State(st): State<AppState>,
+    SessionUser(u): SessionUser,
+    ip: ClientIp,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<OkOut>, AppError> {
+    let mut tx = crate::db::as_user(&st.pool, u.id).await?;
+    let n = sqlx::query!(
+        "DELETE FROM trusted_device WHERE id = $1 AND user_id = $2",
+        id,
+        u.id
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(AppError::NotFound);
+    }
+    audit::record(
+        &mut *tx,
+        Event::new(Kind::TrustedDeviceRemoved).by(u.id).ip(ip),
+    )
+    .await?;
+    tx.commit().await?;
     Ok(ok())
 }
 
@@ -432,6 +566,7 @@ pub async fn change_password(
     sqlx::query!("DELETE FROM session WHERE user_id = $1", u.id)
         .execute(&mut *tx)
         .await?;
+    session::forget_trusted(&mut tx, u.id).await?;
     sqlx::query!("DELETE FROM api_token WHERE user_id = $1", u.id)
         .execute(&mut *tx)
         .await?;
@@ -444,7 +579,7 @@ pub async fn change_password(
     )
     .await?;
     tx.commit().await?;
-    let cookie = session::start(&st, u.id, session::user_agent(&headers)).await?;
+    let cookie = session::start(&st, u.id, session::user_agent(&headers), false).await?;
     Ok(([(header::SET_COOKIE, cookie)], ok()).into_response())
 }
 
@@ -505,6 +640,7 @@ pub async fn change_email(
     )
     .execute(&mut *tx)
     .await?;
+    session::forget_trusted(&mut tx, u.id).await?;
     sqlx::query!("DELETE FROM api_token WHERE user_id = $1", u.id)
         .execute(&mut *tx)
         .await?;
@@ -1697,5 +1833,78 @@ mod tests {
             (s, b["code"].as_str()),
             (StatusCode::BAD_REQUEST, Some("totp_invalid"))
         );
+    }
+
+    async fn login_remember(st: &crate::AppState, remember: bool) -> (String, String) {
+        let (s, h, _) = call(
+            app(st),
+            Method::POST,
+            "/api/auth/login",
+            None,
+            Some(json!({"email": "a@x.io", "password": PW, "remember": remember})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        let c = h.get("set-cookie").unwrap().to_str().unwrap().to_string();
+        (c.split(';').next().unwrap().to_string(), c)
+    }
+    async fn me_status(st: &crate::AppState, c: &str) -> StatusCode {
+        call(app(st), Method::GET, "/api/me", Some(c), None).await.0
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn remembered_session_lives_30_idle_and_90_total(pool: PgPool) {
+        let st = state(pool);
+        make_user(&st, "a@x.io", PW, false).await;
+        let (c, header) = login_remember(&st, true).await;
+        assert!(header.contains("Max-Age=7776000"), "{header}");
+        sqlx::query!("UPDATE session SET last_seen_at = now() - interval '8 days'")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(me_status(&st, &c).await, StatusCode::OK);
+        sqlx::query!("UPDATE session SET last_seen_at = now() - interval '31 days'")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(me_status(&st, &c).await, StatusCode::UNAUTHORIZED);
+        let (c, _) = login_remember(&st, true).await;
+        sqlx::query!("UPDATE session SET created_at = now() - interval '89 days'")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(me_status(&st, &c).await, StatusCode::OK);
+        sqlx::query!("UPDATE session SET created_at = now() - interval '91 days'")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(me_status(&st, &c).await, StatusCode::UNAUTHORIZED);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn plain_session_keeps_7_idle_and_30_total(pool: PgPool) {
+        let st = state(pool);
+        make_user(&st, "a@x.io", PW, false).await;
+        let (c, header) = login_remember(&st, false).await;
+        assert!(header.contains("Max-Age=2592000"), "{header}");
+        sqlx::query!("UPDATE session SET last_seen_at = now() - interval '8 days'")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(me_status(&st, &c).await, StatusCode::UNAUTHORIZED);
+        let (c, _) = login_remember(&st, false).await;
+        sqlx::query!("UPDATE session SET created_at = now() - interval '31 days'")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(me_status(&st, &c).await, StatusCode::UNAUTHORIZED);
+        // The purge at the next login drops a remembered session only by its own limits.
+        let (_, _) = login_remember(&st, true).await;
+        let (_, _) = login_remember(&st, false).await;
+        let n = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM session"#)
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
     }
 }

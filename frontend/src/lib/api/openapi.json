@@ -5291,6 +5291,72 @@
         }
       }
     },
+    "/me/trusted-devices": {
+      "get": {
+        "operationId": "get_me_trusted_devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrustedDeviceOut"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/trusted-devices/{id}": {
+      "delete": {
+        "operationId": "delete_me_trusted_devices_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/notifications": {
       "get": {
         "summary": "`GET /api/notifications`: not dismissed, newest first, at most 50.",
@@ -9596,11 +9662,19 @@
           "password": {
             "type": "string"
           },
+          "remember": {
+            "type": "boolean",
+            "description": "\"Stay signed in\": the session lives 30 days idle / 90 absolute instead of 7 / 30."
+          },
           "totp": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "trust_device": {
+            "type": "boolean",
+            "description": "After a good two-factor code, skip it on this browser for 30 days."
           }
         }
       },
@@ -12276,6 +12350,40 @@
               "null"
             ],
             "description": "The admin's current code (or a recovery code) when their two-factor is on."
+          }
+        }
+      },
+      "TrustedDeviceOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_agent",
+          "created",
+          "expires",
+          "current"
+        ],
+        "properties": {
+          "created": {
+            "type": "string"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "expires": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_used": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user_agent": {
+            "type": "string"
           }
         }
       },

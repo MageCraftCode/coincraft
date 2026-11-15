@@ -93,6 +93,7 @@ pub async fn enable(
     sqlx::query!("DELETE FROM recovery_code WHERE user_id = $1", u.id)
         .execute(&mut *tx)
         .await?;
+    crate::session::forget_trusted(&mut tx, u.id).await?;
     for c in &codes {
         sqlx::query!(
             "INSERT INTO recovery_code (user_id, code_hash) VALUES ($1, $2)",
@@ -150,11 +151,12 @@ async fn second_factor(
     let Some(code) = code else {
         return Err(AppError::TotpRequired);
     };
-    if !consume_totp(&mut *db, u.id, &seed, &u.email, code).await?
-        && (strict || !consume_recovery(&mut *db, u.id, code).await?)
-    {
-        crate::throttle::fail(&st.pool, &key, crate::throttle::EMAIL).await?;
-        return Err(AppError::Validation("totp_invalid"));
+    if !consume_totp(&mut *db, u.id, &seed, &u.email, code).await? {
+        if strict || !consume_recovery(&mut *db, u.id, code).await? {
+            crate::throttle::fail(&st.pool, &key, crate::throttle::EMAIL).await?;
+            return Err(AppError::Validation("totp_invalid"));
+        }
+        crate::session::forget_trusted(db, u.id).await?;
     }
     Ok(())
 }
@@ -220,6 +222,7 @@ pub async fn disable(
     sqlx::query!("DELETE FROM recovery_code WHERE user_id = $1", u.id)
         .execute(&mut *tx)
         .await?;
+    crate::session::forget_trusted(&mut tx, u.id).await?;
     sqlx::query!(
         "UPDATE app_user SET totp_last_step = NULL WHERE id = $1",
         u.id
@@ -669,5 +672,247 @@ mod tests {
         )
         .await;
         assert_eq!(s, StatusCode::FORBIDDEN);
+    }
+
+    /// Login with a fresh code every time (the spent step is cleared first).
+    async fn sign_in(
+        st: &crate::AppState,
+        email: &str,
+        secret: Option<&str>,
+        trust: bool,
+        cookie: Option<&str>,
+    ) -> (StatusCode, axum::http::HeaderMap, serde_json::Value) {
+        sqlx::query!("UPDATE app_user SET totp_last_step = NULL")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let mut body = json!({"email": email, "password": PW, "trust_device": trust});
+        if let Some(sec) = secret {
+            body["totp"] = json!(code_for(sec));
+        }
+        call(app(st), Method::POST, "/api/auth/login", cookie, Some(body)).await
+    }
+    fn set_cookies(h: &axum::http::HeaderMap) -> Vec<String> {
+        h.get_all("set-cookie")
+            .iter()
+            .map(|v| v.to_str().unwrap().to_string())
+            .collect()
+    }
+    /// The `name=value` pair of the cookie called `name`.
+    fn pair(h: &axum::http::HeaderMap, name: &str) -> String {
+        let c = set_cookies(h)
+            .into_iter()
+            .find(|c| c.starts_with(&format!("{name}=")))
+            .unwrap();
+        c.split(';').next().unwrap().to_string()
+    }
+    struct Trusted {
+        secret: String,
+        recovery: Vec<String>,
+        session: String,
+        trust: String,
+    }
+    /// A user with two-factor, signed in once with "trust this device" checked.
+    async fn trusted(st: &crate::AppState, email: &str) -> Trusted {
+        make_user(st, email, PW, false).await;
+        let c = login(app(st), email, PW).await;
+        let (secret, recovery, _) = enable_totp(st, &c).await;
+        let (s, h, _) = sign_in(st, email, Some(&secret), true, None).await;
+        assert_eq!(s, StatusCode::OK);
+        Trusted {
+            secret,
+            recovery,
+            session: pair(&h, "__Host-cc_session"),
+            trust: pair(&h, "__Host-cc_trust"),
+        }
+    }
+    async fn asks_for_code(st: &crate::AppState, email: &str, trust: &str) -> bool {
+        let (s, _, b) = sign_in(st, email, None, false, Some(trust)).await;
+        match (s, b["code"].as_str()) {
+            (StatusCode::OK, _) => false,
+            (StatusCode::UNAUTHORIZED, Some("totp_required")) => true,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn trusted_device_skips_the_code_only_for_its_user(pool: PgPool) {
+        let st = state(pool.clone());
+        make_user(&st, "a@x.io", PW, false).await;
+        let c = login(app(&st), "a@x.io", PW).await;
+        let (secret, _, _) = enable_totp(&st, &c).await;
+        // Unchecked: no trust cookie, no row.
+        let (s, h, _) = sign_in(&st, "a@x.io", Some(&secret), false, None).await;
+        assert_eq!((s, set_cookies(&h).len()), (StatusCode::OK, 1));
+        let (s, h, _) = sign_in(&st, "a@x.io", Some(&secret), true, None).await;
+        assert_eq!(s, StatusCode::OK);
+        let raw = set_cookies(&h)
+            .into_iter()
+            .find(|c| c.starts_with("__Host-cc_trust="))
+            .unwrap();
+        for flag in [
+            "Path=/",
+            "Secure",
+            "HttpOnly",
+            "SameSite=Strict",
+            "Max-Age=2592000",
+        ] {
+            assert!(raw.contains(flag), "{raw}");
+        }
+        let trust = pair(&h, "__Host-cc_trust");
+        let token = trust.trim_start_matches("__Host-cc_trust=");
+        let stored: Vec<u8> = sqlx::query_scalar!("SELECT token_hash FROM trusted_device")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(stored, auth::hash_token(token));
+        assert!(!stored.windows(token.len()).any(|w| w == token.as_bytes()));
+        // Same user, no code: in, and the row notes the use.
+        assert!(!asks_for_code(&st, "a@x.io", &trust).await);
+        let used =
+            sqlx::query_scalar!(r#"SELECT last_used_at IS NOT NULL AS "u!" FROM trusted_device"#)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(used);
+        // Another user with two-factor: A's cookie does not help.
+        make_user(&st, "b@x.io", PW, false).await;
+        let cb = login(app(&st), "b@x.io", PW).await;
+        enable_totp(&st, &cb).await;
+        assert!(asks_for_code(&st, "b@x.io", &trust).await);
+        // A wrong code is not forgiven by the cookie.
+        let (s, _, _) = call(
+            app(&st),
+            Method::POST,
+            "/api/auth/login",
+            Some(&trust),
+            Some(json!({"email": "a@x.io", "password": PW, "totp": "000000"})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED);
+        // Expired row: asked again.
+        sqlx::query!("UPDATE trusted_device SET expires_at = now() - interval '1 second'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(asks_for_code(&st, "a@x.io", &trust).await);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn wrong_password_with_a_trust_cookie_still_counts(pool: PgPool) {
+        let st = state(pool.clone());
+        let t = trusted(&st, "a@x.io").await;
+        let (s, _, _) = call(
+            app(&st),
+            Method::POST,
+            "/api/auth/login",
+            Some(&t.trust),
+            Some(json!({"email": "a@x.io", "password": "nope nope nope"})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED);
+        let n = sqlx::query_scalar!(
+            r#"SELECT failures AS "n!" FROM login_throttle WHERE key = $1"#,
+            crate::throttle::email_key(&st, "a@x.io")
+        )
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 1);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn trust_ends_on_password_change_recovery_use_and_totp_off(pool: PgPool) {
+        let st = state(pool.clone());
+        let rows = |pool: &PgPool| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM trusted_device"#)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+            }
+        };
+        // password change
+        let t = trusted(&st, "a@x.io").await;
+        assert_eq!(rows(&pool).await, 1);
+        let (s, _, _) = call(
+            app(&st),
+            Method::PUT,
+            "/api/me/password",
+            Some(&t.session),
+            Some(json!({"current": PW, "new": "amber falcon river nine"})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(rows(&pool).await, 0);
+        // recovery code at sign-in
+        let t = trusted(&st, "b@x.io").await;
+        assert!(!asks_for_code(&st, "b@x.io", &t.trust).await);
+        let (s, _, _) = call(
+            app(&st),
+            Method::POST,
+            "/api/auth/login",
+            None,
+            Some(json!({"email": "b@x.io", "password": PW, "totp": t.recovery[0]})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(rows(&pool).await, 0);
+        assert!(asks_for_code(&st, "b@x.io", &t.trust).await);
+        // two-factor turned off
+        let t = trusted(&st, "c@x.io").await;
+        sqlx::query!("UPDATE app_user SET totp_last_step = NULL")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let (s, _, _) = call(
+            app(&st),
+            Method::POST,
+            "/api/me/totp/disable",
+            Some(&t.session),
+            Some(json!({"password": PW, "totp_code": code_for(&t.secret)})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(rows(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn trusted_device_list_and_removal_are_owner_only(pool: PgPool) {
+        let st = state(pool);
+        let t = trusted(&st, "a@x.io").await;
+        let list = |cookie: String| {
+            let st = st.clone();
+            async move {
+                call(
+                    app(&st),
+                    Method::GET,
+                    "/api/me/trusted-devices",
+                    Some(&cookie),
+                    None,
+                )
+                .await
+                .2
+            }
+        };
+        let here = list(format!("{}; {}", t.session, t.trust)).await;
+        assert_eq!(
+            (here.as_array().unwrap().len(), here[0]["current"].clone()),
+            (1, json!(true))
+        );
+        let elsewhere = list(t.session.clone()).await;
+        assert_eq!(elsewhere[0]["current"], false);
+        let id = here[0]["id"].as_str().unwrap();
+        let uri = format!("/api/me/trusted-devices/{id}");
+        make_user(&st, "e@x.io", PW, false).await;
+        let ce = login(app(&st), "e@x.io", PW).await;
+        let del = |c: String| {
+            let (st, uri) = (st.clone(), uri.clone());
+            async move { call(app(&st), Method::DELETE, &uri, Some(&c), None).await.0 }
+        };
+        assert_eq!(del(ce).await, StatusCode::NOT_FOUND);
+        assert_eq!(del(t.session.clone()).await, StatusCode::OK);
+        assert!(asks_for_code(&st, "a@x.io", &t.trust).await);
     }
 }

@@ -1817,6 +1817,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/trusted-devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_me_trusted_devices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/trusted-devices/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_me_trusted_devices_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -3164,7 +3196,11 @@ export interface components {
         LoginReq: {
             email: string;
             password: string;
+            /** @description "Stay signed in": the session lives 30 days idle / 90 absolute instead of 7 / 30. */
+            remember?: boolean;
             totp?: string | null;
+            /** @description After a good two-factor code, skip it on this browser for 30 days. */
+            trust_device?: boolean;
         };
         MapIn: {
             /**
@@ -3975,6 +4011,15 @@ export interface components {
             to: string;
             /** @description The admin's current code (or a recovery code) when their two-factor is on. */
             totp_code?: string | null;
+        };
+        TrustedDeviceOut: {
+            created: string;
+            current: boolean;
+            expires: string;
+            /** Format: uuid */
+            id: string;
+            last_used?: string | null;
+            user_agent: string;
         };
         UnsupportedOut: {
             /** Format: int64 */
@@ -8394,6 +8439,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TotpSetup"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_me_trusted_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrustedDeviceOut"][];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_me_trusted_devices_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */

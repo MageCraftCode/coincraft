@@ -24,6 +24,8 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(auth::me, auth::update_me))
         .routes(r!(auth::sessions))
         .routes(r!(auth::revoke_session))
+        .routes(r!(auth::trusted_devices))
+        .routes(r!(auth::revoke_trusted_device))
         .routes(r!(auth::change_password))
         .routes(r!(auth::change_email))
         .routes(r!(totp::setup))
@@ -235,6 +237,8 @@ mod tests {
             ("patch", "/me"),
             ("get", "/me/sessions"),
             ("delete", "/me/sessions/{id}"),
+            ("get", "/me/trusted-devices"),
+            ("delete", "/me/trusted-devices/{id}"),
             ("put", "/me/password"),
             ("put", "/me/email"),
             ("post", "/me/totp/setup"),

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO trusted_device (user_id, token_hash, user_agent, expires_at)\n         VALUES ($1, $2, $3, now() + make_interval(days => $4))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "288fd5bca5725016f4742351188355939e6385b774cfca84d2227a64ad951c9d"
+}

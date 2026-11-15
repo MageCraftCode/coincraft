@@ -1066,6 +1066,49 @@ async fn export_rls_is_owner_only(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn trusted_device_rls_is_owner_only(pool: PgPool) {
+    let st = testutil::state(pool);
+    let fx = testutil::shared_fixture(&st).await;
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let id = sqlx::query_scalar!(
+        "INSERT INTO trusted_device (user_id, token_hash, expires_at)
+         VALUES ($1, '\\x01', now() + interval '1 day') RETURNING id",
+        fx.owner
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    for (w, n) in [(fx.owner, 1), (fx.editor, 0), (fx.stranger, 0)] {
+        let mut tx = as_user(&st.pool, w).await.unwrap();
+        let got = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM trusted_device"#)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(got, n, "{w}");
+        let del = sqlx::query!("DELETE FROM trusted_device WHERE id = $1", id)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(del.rows_affected(), n as u64, "{w}");
+        tx.rollback().await.unwrap();
+    }
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    let e = sqlx::query!(
+        "INSERT INTO trusted_device (user_id, token_hash, expires_at) VALUES ($1, '\\x02', now())",
+        fx.owner
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        code(&e).as_deref(),
+        Some("42501"),
+        "cannot insert for another user"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn convert_rules(pool: PgPool) {
     use rust_decimal::Decimal;
     let st = testutil::state(pool);

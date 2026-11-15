@@ -157,6 +157,7 @@ pub async fn disable_totp(
     sqlx::query!("DELETE FROM session WHERE user_id = $1", id)
         .execute(&mut *tx)
         .await?;
+    crate::session::forget_trusted(&mut tx, id).await?;
     sqlx::query!("DELETE FROM api_token WHERE user_id = $1", id)
         .execute(&mut *tx)
         .await?;
@@ -256,8 +257,15 @@ mod tests {
 
     #[sqlx::test(migrations = "../../migrations")]
     async fn reset_password_revokes_sessions_and_applies_policy(pool: PgPool) {
-        let st = state(pool);
+        let st = state(pool.clone());
         let id = make_user(&st, "ana@x.io", PW, true).await;
+        sqlx::query!(
+            "INSERT INTO trusted_device (user_id, token_hash, expires_at) VALUES ($1, '\\x01', now() + interval '1 day')",
+            id
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
         let (_, hash) = auth::new_token("").unwrap();
         sqlx::query!(
             "INSERT INTO session (user_id, token_hash) VALUES ($1, $2)",
@@ -291,6 +299,11 @@ mod tests {
             .await
             .unwrap();
         assert!(st.hasher.verify("orange piano river ninety", &phc));
+        let trusted = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM trusted_device"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(trusted, 0, "trusted devices go with the password");
         assert_eq!(
             sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM session"#)
                 .fetch_one(&st.pool)
