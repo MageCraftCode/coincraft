@@ -8,16 +8,43 @@
 	import Logo from '#lib/ui/Logo.svelte';
 	import LoginBackground from '#lib/ui/LoginBackground.svelte';
 	import { BRAND } from '#lib/brand.ts';
-	let email = $state(''),
+	const KEY = 'coincraft.login_email';
+	// Storage can be blocked (private window, site data off): the form still works without it.
+	const stored = (() => {
+		try {
+			return localStorage.getItem(KEY) ?? '';
+		} catch {
+			return '';
+		}
+	})();
+	let email = $state(stored),
+		remembered = $state(stored !== ''),
+		rememberUser = $state(stored !== ''),
+		keep = $state(false),
+		trust = $state(false),
 		password = $state(''),
 		totp = $state(''),
 		needTotp = $state(false),
 		error = $state('');
+	function saveEmail(on: boolean) {
+		try {
+			if (on) localStorage.setItem(KEY, email);
+			else localStorage.removeItem(KEY);
+		} catch {
+			/* nothing to remember it with */
+		}
+	}
+	function forget() {
+		saveEmail(false);
+		email = '';
+		remembered = rememberUser = false;
+	}
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
 		try {
-			await client.POST('/auth/login', { body: { email, password, ...(needTotp ? { totp } : {}) } });
+			await client.POST('/auth/login', { body: { email, password, remember: keep, ...(needTotp ? { totp, trust_device: trust } : {}) } });
+			saveEmail(rememberUser);
 			await goto('/');
 		} catch (err) {
 			const code = codeOf(err);
@@ -26,6 +53,15 @@
 		}
 	}
 </script>
+
+{#snippet check(label: string, hint: string, which: 'user' | 'keep' | 'trust')}
+	<label class="flex min-h-11 cursor-pointer items-start gap-3 py-1">
+		{#if which === 'user'}<input type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acc" bind:checked={rememberUser} />
+		{:else if which === 'keep'}<input type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acc" bind:checked={keep} />
+		{:else}<input type="checkbox" class="mt-0.5 size-5 shrink-0 accent-acc" bind:checked={trust} />{/if}
+		<span class="text-[15px]">{label}<span class="mt-0.5 block text-xs text-muted">{hint}</span></span>
+	</label>
+{/snippet}
 
 <svelte:head><title>{t('login.submit')} · {BRAND}</title></svelte:head>
 
@@ -39,10 +75,24 @@
 		<section class="w-full rounded-2xl border border-line bg-surface p-5 shadow-2xl shadow-black/30 sm:p-8">
 			<form onsubmit={(e) => bz.run('go', () => submit(e))} class="flex flex-col gap-4">
 				<label class="flex flex-col gap-[7px] font-semibold">{t('common.email')}<input class="min-h-11 rounded-lg border border-line bg-surface2 px-3" type="email" autocomplete="username" required bind:value={email} /></label>
+				{#if remembered}
+					<div class="-mt-2 flex items-center justify-between gap-2 text-sm">
+						<span class="text-muted">{t('login.remembered')}</span>
+						<button type="button" class="inline-flex min-h-11 items-center whitespace-nowrap px-1 font-semibold text-acct underline" onclick={forget}>{t('login.not_you')}</button>
+					</div>
+				{/if}
 				<label class="flex flex-col gap-[7px] font-semibold">{t('common.password')}<input class="min-h-11 rounded-lg border border-line bg-surface2 px-3" type="password" autocomplete="current-password" required bind:value={password} /></label>
 				{#if needTotp}
 					<!-- svelte-ignore a11y_autofocus -->
 					<label class="flex flex-col gap-[7px] font-semibold">{t('login.totp')}<input class="min-h-11 rounded-lg border border-line bg-surface2 px-3" inputmode="numeric" autocomplete="one-time-code" required autofocus bind:value={totp} /></label>
+				{/if}
+				{#if needTotp}
+					<div class="rounded-xl bg-surface2 p-3">{@render check(t('login.trust'), t('login.trust_hint'), 'trust')}</div>
+				{:else}
+					<div class="flex flex-col gap-1">
+						{@render check(t('login.remember_user'), t('login.remember_user_hint'), 'user')}
+						{@render check(t('login.keep'), t('login.keep_hint'), 'keep')}
+					</div>
 				{/if}
 				{#if error}<p role="alert" class="text-exp">{error}</p>{/if}
 				<button class="min-h-11 w-full rounded-lg bg-acc px-3 text-base font-bold text-white" aria-busy={bz.is('go')} disabled={bz.is('go')}><Busy busy={bz.is('go')} label={t('common.working')}>{t('login.submit')}</Busy></button>

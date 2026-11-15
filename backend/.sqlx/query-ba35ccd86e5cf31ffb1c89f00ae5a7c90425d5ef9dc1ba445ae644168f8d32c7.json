@@ -39,7 +39,7 @@
     },
     "nullable": [
       true,
-      true,
+      false,
       null
     ]
   },

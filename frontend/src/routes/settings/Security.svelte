@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Lock, RotateCcw } from '@lucide/svelte';
+	import { Lock, RotateCcw, ShieldCheck, Smartphone, Trash2 } from '@lucide/svelte';
 	import RecoveryDialog from './RecoveryDialog.svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, t } from '#lib/i18n.svelte.ts';
@@ -13,6 +13,7 @@
 
 	let { me, reload }: { me: Schemas['MeOut']; reload: () => Promise<void> } = $props();
 	let sessions = $state<Schemas['SessionOut'][]>([]),
+		trusted = $state<Schemas['TrustedDeviceOut'][]>([]),
 		error = $state(''),
 		loaded = $state(false),
 		totpSetup = $state<Schemas['TotpSetup'] | null>(null),
@@ -23,7 +24,7 @@
 		regen = $state(false);
 
 	async function load() {
-		sessions = await ok(client.GET('/me/sessions'));
+		[sessions, trusted] = await Promise.all([ok(client.GET('/me/sessions')), ok(client.GET('/me/trusted-devices'))]);
 		loaded = true;
 	}
 	/** Runs an action and reloads; any failure lands in the alert (401 already went to /login). */
@@ -128,5 +129,34 @@
 			{/each}
 		</ul>
 		<button class="{btn} text-exp" aria-busy={bz.is('all')} disabled={bz.is('all')} onclick={() => bz.run('all', signOutAll)}><Busy busy={bz.is('all')} label={t('common.working')}>{t('settings.sign_out_all')}</Busy></button>
+	</div>
+
+	<div class={card}>
+		<div class="flex items-start gap-3">
+			<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-surface2 text-acct"><ShieldCheck class="size-5" aria-hidden="true" /></span>
+			<div class="min-w-0">
+				<h2 class="text-xl font-semibold">{t('settings.trusted')}</h2>
+				<p class="mt-1 text-sm text-muted">{t('settings.trusted.sub')}</p>
+			</div>
+		</div>
+		{#if loaded && !trusted.length}
+			<p class="rounded-xl bg-surface2 px-4 py-6 text-center text-sm text-muted">{t('settings.trusted.empty')}</p>
+		{:else}
+			<ul class="divide-y divide-line">
+				{#each trusted as d, n (d.id)}
+					<li class="flex flex-col gap-2 py-3 first:pt-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+						<div class="min-w-0 flex-1">
+							<p class="flex flex-wrap items-center gap-2 font-semibold"><Smartphone class="size-4 text-muted" aria-hidden="true" /><span class="min-w-0 break-words">{d.user_agent || t('settings.sessions.unknown')}</span>{#if d.current}<span class="inline-flex items-center rounded-full bg-acc/15 px-2 py-0.5 text-xs font-semibold text-acct">{t('settings.trusted.this')}</span>{/if}</p>
+							<dl class="mt-1.5 grid grid-cols-3 gap-x-2 gap-y-1 sm:max-w-xl">
+								<div><dt class="text-xs text-muted">{t('settings.trusted.added')}</dt><dd class="num text-[13px] sm:text-sm">{d.created}</dd></div>
+								<div><dt class="text-xs text-muted">{t('settings.trusted.last_used')}</dt><dd class="num text-[13px] sm:text-sm">{d.last_used ?? '—'}</dd></div>
+								<div><dt class="text-xs text-muted">{t('settings.trusted.expires')}</dt><dd class="num text-[13px] sm:text-sm">{d.expires}</dd></div>
+							</dl>
+						</div>
+						<button class="inline-flex min-h-11 items-center gap-1.5 self-start rounded-lg border border-line px-3 text-sm font-semibold text-exp" aria-label={t('settings.trusted.remove_named', { n: String(n + 1), device: d.user_agent || t('settings.sessions.unknown') })} onclick={() => run(() => client.DELETE('/me/trusted-devices/{id}', { params: { path: { id: d.id } } }))}><Trash2 class="size-4" aria-hidden="true" />{t('settings.trusted.remove')}</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</div>
 </div>

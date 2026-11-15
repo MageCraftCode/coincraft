@@ -11,6 +11,7 @@ Two new migrations (0036, the two-factor-disabled notice; 0037, the instance MCP
 
 ### Added
 
+- Sign-in: "Keep me signed in" (30 days idle / 90 absolute), "Don't ask for the code on this device for 30 days" (trusted devices, listed and removable in Settings, Security; migration 0049) and "Remember my username".
 - Require two-step verification (Administración → Política): users without it are sent to a forced setup screen on their next request and cannot do anything else; their API tokens and MCP are refused with `totp_required_by_policy` until it is on. The admin sees who still lacks it.
 - Administración → Usuarios: name, role, two-factor and last sign-in columns; delete a user (password, second factor and a typed word; optional transfer first; never the last admin) and transfer account ownership to another user (categories and tags are remapped by name; both people are notified). Every action is in the activity log.
 - Regenerate recovery codes (Seguridad): needs the password and a current authenticator code; the old set is invalidated in the same transaction and the new one is shown once, with copy and download.

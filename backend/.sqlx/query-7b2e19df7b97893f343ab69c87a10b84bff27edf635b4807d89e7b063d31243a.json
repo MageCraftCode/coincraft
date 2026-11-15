@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_agent, created_at, last_seen_at FROM session WHERE user_id = $1\n           AND last_seen_at > now() - interval '7 days' AND created_at > now() - interval '30 days'\n         ORDER BY last_seen_at DESC",
+  "query": "SELECT id, user_agent, created_at, last_seen_at FROM session WHERE user_id = $1\n           AND last_seen_at > now() - CASE WHEN remember THEN interval '30 days' ELSE interval '7 days' END\n           AND created_at > now() - CASE WHEN remember THEN interval '90 days' ELSE interval '30 days' END\n         ORDER BY last_seen_at DESC",
   "describe": {
     "columns": [
       {
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "06746ff8e0c77397150012738ce9d801cdcc2663255e5fdb20663e36a8966f29"
+  "hash": "7b2e19df7b97893f343ab69c87a10b84bff27edf635b4807d89e7b063d31243a"
 }

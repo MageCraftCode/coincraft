@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE session s SET last_seen_at = now() FROM app_user u\n               WHERE s.token_hash = $1 AND u.id = s.user_id AND NOT u.disabled\n                 AND s.last_seen_at > now() - interval '7 days' AND s.created_at > now() - interval '30 days'\n               RETURNING s.id AS sid, u.id, u.email, u.is_admin, u.timezone, u.month_start_day,\n                         (COALESCE((SELECT require_2fa FROM instance_setting), false)\n                          AND NOT EXISTS (SELECT 1 FROM secret k WHERE k.owner_id = u.id AND k.kind = 'totp_seed')) AS \"must_set_up_2fa!\"",
+  "query": "UPDATE session s SET last_seen_at = now() FROM app_user u\n               WHERE s.token_hash = $1 AND u.id = s.user_id AND NOT u.disabled\n                 AND s.last_seen_at > now() - CASE WHEN s.remember THEN interval '30 days' ELSE interval '7 days' END\n                 AND s.created_at > now() - CASE WHEN s.remember THEN interval '90 days' ELSE interval '30 days' END\n               RETURNING s.id AS sid, u.id, u.email, u.is_admin, u.timezone, u.month_start_day,\n                         (COALESCE((SELECT require_2fa FROM instance_setting), false)\n                          AND NOT EXISTS (SELECT 1 FROM secret k WHERE k.owner_id = u.id AND k.kind = 'totp_seed')) AS \"must_set_up_2fa!\"",
   "describe": {
     "columns": [
       {
@@ -91,5 +91,5 @@
       null
     ]
   },
-  "hash": "9e26c6d88e2dea52e197725a6b9c33159b2998692fb5bf8c37232ceca55b469f"
+  "hash": "6d87fed8323f8f22816cadf74ad582e9657a8490b4bf7491249d2f7ea932a659"
 }

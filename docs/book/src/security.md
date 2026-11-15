@@ -12,7 +12,7 @@ It does not defend against a compromised host (root on the server can read proce
 
 ## Access control
 - Every row has an owner. Access is the owner or an explicit share (read or write), enforced in queries **and** by PostgreSQL row-level security (all user data tables; the `secret` table, which holds only encrypted credentials, has no RLS: its queries are scoped by user and each row's encryption is bound to its owner, so a row copied to another user does not decrypt). The app connects as a low-privilege role subject to RLS; migrations run as a separate owner role the app never receives.
-- Sessions: random cookie (`Secure`, `HttpOnly`, `SameSite=Strict`), 7 days idle and 30 days absolute; users can list and revoke sessions. State-changing API calls must be same-origin.
+- Sessions: random cookie (`Secure`, `HttpOnly`, `SameSite=Strict`), 7 days idle and 30 days absolute (30 and 90 when the user ticks "Keep me signed in"); users can list and revoke sessions. A trusted device (cookie `__Host-cc_trust`, only its SHA-256 hash stored, 30 days, per user) skips the two-factor code at sign-in but never the password or its throttle; it is revoked on password or email change, two-factor changes, recovery-code use and admin reset or disable. State-changing API calls must be same-origin.
 - Optional TOTP two-factor with 10 single-use recovery codes. Login attempts are throttled per IP and per account, with a cap on concurrent password hashing.
 - Personal API tokens (`cc_...`) are shown once and stored only as a hash; scopes `read`, `entries:write`, `budgets:write`, `accounts:write`, `categories:write` and `delete` (see [Agents (MCP)](user-guide/agents-mcp.md); `/mcp` refuses requests from the public tunnel); they stop working when a user is disabled.
 

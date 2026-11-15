@@ -177,3 +177,72 @@ test('admin resets a user password: link works once, old session ends', async ({
 	await ctx.close();
 	await ctx3.close();
 });
+
+/** Ends the session only: unlike clearing cookies it keeps the trusted-device cookie, as a real sign-out does. */
+async function signOut(page: Page) {
+	const res = await page.request.post('/api/auth/logout', { headers: { origin: new URL(page.url()).origin } });
+	expect(res.ok()).toBe(true);
+}
+
+test('a trusted device skips the code at sign-in until it is removed in Settings', async ({ page, browser }, info) => {
+	const { ctx, p2, email } = await invitedUser(page, browser, info);
+	await p2.goto('/settings?tab=security');
+	await p2.getByRole('button', { name: 'Set up' }).click();
+	const secret = await p2.getByTestId('totp-secret').innerText();
+	await p2.getByLabel('Code', { exact: true }).fill(totp(secret));
+	await p2.getByLabel('Confirm with your password').fill(NEW_PW);
+	await p2.getByRole('button', { name: 'Enable' }).click();
+	await expect(p2.getByText('Enabled.')).toBeVisible(HASH_WAIT);
+	await expect(p2.getByText('No trusted devices.')).toBeVisible();
+	await signOut(p2);
+
+	const login = async () => {
+		await p2.goto('/login');
+		await p2.getByLabel('Email').fill(email);
+		await p2.getByLabel('Password').fill(NEW_PW);
+		await p2.getByRole('button', { name: 'Sign in' }).click();
+	};
+	await login();
+	const trust = p2.getByLabel("Don't ask for the code on this device for 30 days");
+	await expect(trust).not.toBeChecked();
+	await p2.getByLabel('Authentication code').fill(totp(secret, Date.now() + 30_000));
+	await trust.check();
+	await p2.getByRole('button', { name: 'Sign in' }).click();
+	await expect(p2.getByTestId('headline')).toBeVisible(HASH_WAIT);
+	await signOut(p2);
+
+	// Password only: the cookie answers the second factor.
+	await login();
+	await expect(p2.getByTestId('headline')).toBeVisible(HASH_WAIT);
+	await p2.goto('/settings?tab=security');
+	const panel = p2.getByRole('tabpanel', { name: 'Security' });
+	await expect(panel.getByText('This device')).toBeVisible(HASH_WAIT);
+	await panel.getByRole('button', { name: /^Remove device 1/ }).click();
+	await expect(p2.getByText('No trusted devices.')).toBeVisible(HASH_WAIT);
+	await signOut(p2);
+
+	await login();
+	await expect(p2.getByLabel('Authentication code')).toBeVisible(HASH_WAIT);
+	await ctx.close();
+});
+
+test('"Remember my username" pre-fills the email after sign-out until "Not you?"', async ({ page }) => {
+	await page.goto('/login');
+	await page.getByLabel('Email').fill(ADMIN);
+	await page.getByLabel('Password').fill(PW);
+	await page.getByLabel('Remember my username').check();
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await expect(page.getByTestId('headline')).toBeVisible(HASH_WAIT);
+	await signOut(page);
+
+	await page.goto('/login');
+	await expect(page.getByLabel('Email')).toHaveValue(ADMIN);
+	await expect(page.getByText('Remembered on this device')).toBeVisible();
+	await expect(page.getByLabel('Remember my username')).toBeChecked();
+	await page.getByRole('button', { name: 'Not you?' }).click();
+	await expect(page.getByLabel('Email')).toHaveValue('');
+	await expect(page.getByText('Remembered on this device')).toHaveCount(0);
+	await page.reload();
+	await expect(page.getByLabel('Email')).toHaveValue('');
+	await expect(page.getByLabel('Remember my username')).not.toBeChecked();
+});

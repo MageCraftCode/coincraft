@@ -5,7 +5,7 @@ test.describe('Spanish browser', () => {
 	test('login page is in Spanish', async ({ page }) => {
 		await page.goto('/login');
 		await expect(page.getByRole('button', { name: 'Ingresar' })).toBeVisible();
-		await expect(page.getByLabel('Correo')).toBeVisible();
+		await expect(page.getByRole('textbox', { name: 'Correo' })).toBeVisible();
 		await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 	});
 });
