@@ -1331,8 +1331,6 @@ pub struct ReviewItem {
     /// What the parsed mail did with money: `expense` | `income` | `transfer` | `none` (ignored: no movement).
     /// Absent when the mail was not understood.
     pub direction: Option<String>,
-    /// `in` | `out` for a SINPE transfer, when the template tells.
-    pub sinpe: Option<String>,
     /// The product as the mail words it (`AMEX`, `crédito VISA`). Mails can mislabel the network.
     pub instrument: Option<String>,
     /// Positive, as in the mail.
@@ -1602,12 +1600,6 @@ pub(crate) async fn review_items(
                 .flatten();
             ReviewItem {
                 direction: direction(&r.outcome, t.as_ref()),
-                sinpe: t.as_ref().and_then(|t| match t.template.rsplit_once('.') {
-                    Some((head, d @ ("in" | "out"))) if head.ends_with(".sinpe") => {
-                        Some(d.to_owned())
-                    }
-                    _ => None,
-                }),
                 instrument: t.as_ref().and_then(|t| t.instrument.clone()),
                 id: r.id,
                 received: fmt(r.internal_date),
@@ -3382,6 +3374,15 @@ mod tests {
         );
         let exp = category(&e, e.a, "Super", "expense").await;
         let inc = category(&e, e.a, "Sueldo", "income").await;
+        // a removed template id is unknown, not fixed
+        let (s, _) = put_template(
+            &e,
+            &e.ca,
+            "bac.sinpe.in",
+            json!({"default_category_id": exp}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
         // a refund books as income, so an [expense, refund] rule takes either kind
         let (s, _) = put_template(
             &e,
@@ -3405,11 +3406,6 @@ mod tests {
         );
         for (id, body, code) in [
             (
-                "bac.sinpe.in",
-                json!({"default_category_id": exp}),
-                "invalid_category",
-            ),
-            (
                 "bac.purchase",
                 json!({"default_category_id": Uuid::new_v4()}),
                 "invalid_category",
@@ -3428,11 +3424,6 @@ mod tests {
             (
                 "bac.sinpe.rejected",
                 json!({"ignore_to_review": true}),
-                "rule_fixed",
-            ),
-            (
-                "promerica.card_payment",
-                json!({"default_category_id": exp}),
                 "rule_fixed",
             ),
             ("davibank.mirror", json!({}), "rule_fixed"),
@@ -3606,6 +3597,40 @@ mod tests {
                 .1[7]["ignore_to_review"],
             false
         );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn stale_override_row_ignored(pool: PgPool) {
+        let e = setup(pool).await;
+        let mut tx = as_user(&e.st.pool, e.a).await.unwrap();
+        sqlx::query!("INSERT INTO bank_template_override (owner_id, template_id, ignore_to_review) VALUES (pw_uid(), 'bac.sinpe.out', true)")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let list = e.get("/api/bank-import/template-rules").await;
+        assert!(
+            list.as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["id"] != "bac.sinpe.out")
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn removed_template_inbound_row_lists(pool: PgPool) {
+        let e = setup(pool).await;
+        e.active(&Fake::new(vec![])).await;
+        let mut tx = as_user(&e.st.pool, e.a).await.unwrap();
+        sqlx::query!("INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, bank, template, outcome, excerpt)
+                     SELECT pw_uid(), id, 1, now(), 'BAC', 'bac.sinpe.out', 'unparsed', 'x' FROM mail_source WHERE owner_id = pw_uid()")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let un = e.tab("unparsed").await;
+        assert_eq!(un.len(), 1);
+        assert_eq!(un[0]["template"], "bac.sinpe.out");
     }
 
     #[sqlx::test(migrations = "../../migrations")]
@@ -4337,12 +4362,9 @@ mod tests {
             (p["direction"].as_str(), p["instrument"].as_str()),
             (Some("expense"), Some("AMEX"))
         );
-        assert!(p["sinpe"].is_null());
-        let s = pick("5551");
-        assert_eq!(
-            (s["direction"].as_str(), s["sinpe"].as_str()),
-            (Some("income"), Some("in"))
-        );
+        // a SINPE mail no built-in template reads any more waits in Unparsed, with no direction
+        let u = e.tab("unparsed").await;
+        assert_eq!((u.len(), u[0]["direction"].is_null()), (1, true));
         assert_eq!(e.tab("ignored").await[0]["direction"], "none");
     }
 

@@ -1,9 +1,1 @@
-template = "bac.sinpe.in"
-kind = "Income"
-bank = "BAC"
-hint = "account:6317"
-amount = "124.26"
-currency = "USD"
-occurred_at = "2023-11-27T15:56:28Z"
-merchant = "Traslado_de_Fondos"
-txn_key = "9420733709527995580353746"
+unparsed = true

@@ -8,6 +8,7 @@ use std::{fs, path::PathBuf};
 
 #[derive(Deserialize)]
 struct Expected {
+    unparsed: Option<bool>,
     ignored: Option<String>,
     template: Option<String>,
     kind: Option<String>,
@@ -46,8 +47,11 @@ pub fn check(bank: &str, name: &str) {
     let e: Expected =
         toml::from_str(&fs::read_to_string(path(bank, name, "expected.toml")).unwrap()).unwrap();
     match (classify(&raw(bank, name)), e.ignored) {
-        (Outcome::Ignored { template, .. }, Some(t)) => assert_eq!(template, t, "{name}"),
-        (Outcome::Txn(p), None) => {
+        (Outcome::Unparsed { .. }, None) if e.unparsed == Some(true) => {}
+        (Outcome::Ignored { template, .. }, Some(t)) if e.unparsed != Some(true) => {
+            assert_eq!(template, t, "{name}")
+        }
+        (Outcome::Txn(p), None) if e.unparsed != Some(true) => {
             assert_eq!(Some(&*p.template), e.template.as_deref(), "{name}");
             assert_eq!(Some(format!("{:?}", p.kind)), e.kind, "{name}");
             assert_eq!(Some(&*p.bank), e.bank.as_deref(), "{name}");

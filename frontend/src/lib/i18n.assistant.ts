@@ -216,7 +216,8 @@ export const aiEn = {
 	'err.llm_input_too_large': 'The samples are too long. Pick shorter emails.',
 	'err.unreadable_sample': 'One of the samples could not be read.',
 	'err.mail_unavailable': 'The mailbox could not be reached. Try again in a moment.',
-	'err.auth_failed': 'Gmail rejected the address or the app password.'
+	'err.auth_failed': 'Gmail rejected the address or the app password.',
+	'err.bank_pattern_private': 'Patterns on a bank domain are private and cannot be shared.'
 } as const;
 
 export const aiEs: Record<keyof typeof aiEn, string> = {
@@ -435,5 +436,6 @@ export const aiEs: Record<keyof typeof aiEn, string> = {
 	'err.llm_input_too_large': 'Las muestras son demasiado largas. Elige correos más cortos.',
 	'err.unreadable_sample': 'No se pudo leer una de las muestras.',
 	'err.mail_unavailable': 'No se pudo conectar con el buzón. Inténtalo de nuevo en un momento.',
-	'err.auth_failed': 'Gmail rechazó la dirección o la contraseña de aplicación.'
+	'err.auth_failed': 'Gmail rechazó la dirección o la contraseña de aplicación.',
+	'err.bank_pattern_private': 'Los patrones de un dominio bancario son privados y no se pueden compartir.'
 };

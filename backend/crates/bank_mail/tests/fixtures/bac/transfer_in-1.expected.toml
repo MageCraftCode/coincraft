@@ -1,10 +1,1 @@
-template = "bac.transfer.in"
-kind = "Income"
-bank = "BAC"
-hint = "account:5552"
-amount = "4555.72"
-currency = "CRC"
-occurred_at = "2023-11-17T17:27:17Z"
-merchant = "TITULAR PRUEBA"
-payer = "TITULAR PRUEBA"
-txn_key = "756231344"
+unparsed = true

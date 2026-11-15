@@ -1,6 +1,6 @@
 //! DAVIbank / Scotiabank templates against anonymized (and marked synthetic) mails in `tests/fixtures/davibank`;
 //! expected values are in the `.expected.toml` beside each.
-use bank_mail::parse::{Hint, Kind, Outcome, ParsedTxn, classify, decode};
+use bank_mail::parse::{Hint, Outcome, ParsedTxn, classify, decode};
 
 mod common;
 
@@ -60,34 +60,6 @@ fn is_ignored(o: Outcome, template: &str) -> bool {
 }
 
 #[test]
-fn scotiabank_and_davibank_same_template() {
-    // the merger: one template set, two sender domains, same outcome
-    for n in [
-        "sinpe_out-1",
-        "sinpe_in-1",
-        "purchase-1",
-        "card_payment-1",
-        "account_alert-1",
-        "account_alert-3",
-        "service-1",
-        "rejected-1",
-    ] {
-        let a = classify(&resend(n, "davibank.cr", |t| t.to_owned()));
-        let b = classify(&resend(n, "scotiabank.com", |t| t.to_owned()));
-        let c = classify(&resend(n, "estados.davibank.cr", |t| t.to_owned()));
-        assert_eq!(a, b, "{n}");
-        assert_eq!(a, c, "{n}");
-        assert!(
-            !matches!(a, Outcome::Unparsed { .. } | Outcome::Error { .. }),
-            "{n}: {a:?}"
-        );
-    }
-    // and the real Scotiabank-branded wording of the same shapes
-    assert_eq!(txn(&raw("purchase-4")).template, "davibank.purchase");
-    assert_eq!(txn(&raw("sinpe_out-2")).template, "davibank.sinpe.out");
-}
-
-#[test]
 fn rejected_and_failed_with_amount_are_ignored() {
     for n in [
         "rejected-1",
@@ -114,67 +86,11 @@ fn rejected_and_failed_with_amount_are_ignored() {
         .replace("por concepto de", "no fue procesada, por concepto de")
     });
     assert!(is_ignored(classify(&r), "davibank.rejected"));
-}
-
-#[test]
-fn sinpe_direction_is_decided_by_the_body() {
-    let out = txn(&raw("sinpe_out-1"));
-    let inc = txn(&raw("sinpe_in-1"));
-    assert_eq!((out.kind, inc.kind), (Kind::Expense, Kind::Income));
-    assert_eq!(out.template, "davibank.sinpe.out");
-    assert_eq!(inc.template, "davibank.sinpe.in");
-    // same subject text and domain for both; both legs of one own-account transfer share the SINPE reference
-    assert_eq!(
-        decode(&raw("sinpe_out-1")).unwrap().subject,
-        decode(&raw("sinpe_in-1")).unwrap().subject
-    );
-    assert_eq!(
-        txn(&raw("sinpe_out-2")).txn_key,
-        txn(&raw("sinpe_in-2")).txn_key
-    );
-    // the "pago inmediato" subject uses the outgoing wording
-    assert_eq!(txn(&raw("sinpe_out-3")).kind, Kind::Expense);
-    // a body that is neither sentence is an error, not a guess
-    let r = resend("sinpe_out-1", "davibank.cr", |t| {
-        t.replace("realizó una transacción", "hizo algo")
-    });
+    // the same subject with a success body is no longer read by a built-in
     assert!(matches!(
-        classify(&r),
-        Outcome::Error { template, .. } if template == "davibank.sinpe.out"
+        classify(&raw("sinpe_out-1")),
+        Outcome::Unparsed { .. }
     ));
-}
-
-#[test]
-fn account_alert_shapes() {
-    let credit = txn(&raw("account_alert-1"));
-    let debit = txn(&raw("account_alert-4"));
-    assert_eq!((credit.kind, debit.kind), (Kind::Income, Kind::Expense));
-    assert_eq!(credit.hint, Hint::Account("5554".into()));
-    // the Scotiabank layout prints the amount glued to the sentence dot ("USD 308.27.")
-    assert_eq!(txn(&raw("account_alert-2")).amount.to_string(), "308.27");
-    // neither "crédito" nor "débito": an error, never a transaction by default
-    let r = resend("account_alert-1", "davibank.cr", |t| {
-        t.replace("un crédito", "un ajuste")
-    });
-    assert!(matches!(
-        classify(&r),
-        Outcome::Error { template, .. } if template == "davibank.account"
-    ));
-    // a currency other than the declared two is an error too
-    let r = resend("account_alert-1", "davibank.cr", |t| {
-        t.replace("CRC", "XYZ")
-    });
-    assert!(matches!(classify(&r), Outcome::Error { .. }));
-}
-
-#[test]
-fn card_payment_hint_is_the_card() {
-    // the mail names the card that was paid and no source account
-    let p = txn(&raw("card_payment-2"));
-    assert_eq!(p.kind, Kind::CardPayment);
-    assert_eq!(p.hint, Hint::Card("3333".into()));
-    // no time in the body: the Date header (UTC) is the occurrence time
-    assert_eq!(p.occurred_at.to_rfc3339(), "2023-12-14T00:33:15+00:00");
 }
 
 #[test]
@@ -303,58 +219,6 @@ fn service_payment_has_no_account() {
     assert!(p.merchant.starts_with("INSTITUTO ELECTRICO PRUEBA"));
     // the dash layout and the plain layout give the same amount
     assert_eq!(txn(&raw("service-1")).amount, p.amount);
-}
-
-#[test]
-fn sinpe_rejection_only_in_the_banks_sentence() {
-    for w in [
-        "no fue procesada",
-        "fue denegada",
-        "fue rechazada",
-        "NO FUE PROCES",
-    ] {
-        // phrase before the concept: rejected
-        let r = resend("sinpe_out-1", "davibank.cr", |t| {
-            t.replace("por concepto de", &format!("{w}, por concepto de"))
-        });
-        assert!(is_ignored(classify(&r), "davibank.rejected"), "{w}");
-        // phrase inside a payer's concept: still money
-        let r = resend("sinpe_in-1", "davibank.cr", |t| {
-            t.replace("por concepto de", &format!("por concepto de {w}"))
-        });
-        assert_eq!(txn(&r).kind, Kind::Income, "{w}");
-    }
-}
-
-#[test]
-fn sinpe_both_directions_is_ambiguous() {
-    let r = resend("sinpe_out-1", "davibank.cr", |t| {
-        t.replace(
-            "por concepto de",
-            "envió una transacción SINPE a su cuenta, por concepto de",
-        )
-    });
-    assert!(matches!(classify(&r), Outcome::Error { .. }));
-}
-
-#[test]
-fn zero_amount_is_ignored() {
-    let re =
-        regex::Regex::new(r"(CRC|USD)\s+\d[\d,]*(?:\.\d+)?|monto de \d[\d,]*(?:\.\d+)?").unwrap();
-    for n in ["purchase-1", "sinpe_out-1", "account_alert-1"] {
-        // card/account mails print "CUR amount", SINPE prints "monto de amount CUR"
-        let r = resend(n, "davibank.cr", |t| {
-            re.replace(t, |c: &regex::Captures| match c.get(1) {
-                Some(cur) => format!("{} 0.00", cur.as_str()),
-                None => "monto de 0.00".to_owned(),
-            })
-            .into_owned()
-        });
-        assert!(
-            matches!(classify(&r), Outcome::Ignored { reason, .. } if reason.contains("zero")),
-            "{n}"
-        );
-    }
 }
 
 #[test]

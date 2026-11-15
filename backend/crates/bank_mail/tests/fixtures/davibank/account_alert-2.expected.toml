@@ -1,8 +1,1 @@
-template = "davibank.account.credit"
-kind = "Income"
-bank = "DAVIbank"
-hint = "account:5553"
-amount = "308.27"
-currency = "USD"
-occurred_at = "2023-11-17T17:39:25Z"
-merchant = "Crédito en cuenta"
+unparsed = true

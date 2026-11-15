@@ -4,7 +4,7 @@
 //! Prompts and responses are never logged, only provider kind and byte sizes. Keys live in `Provider` only for the
 //! duration of a call (the caller loads them from the sealed `secret` table).
 use bank_mail::anonymize::Map;
-use bank_mail::pattern::{Pattern, validate};
+use bank_mail::pattern::{Pattern, validate_own};
 use reqwest::header::HeaderValue;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -318,7 +318,7 @@ fn parse_pattern(text: &str) -> Result<Pattern, LlmError> {
         .unwrap_or(t);
     let t = t.strip_suffix("```").unwrap_or(t).trim();
     let pat: Pattern = serde_json::from_str(t).map_err(|_| LlmError::BadOutput)?;
-    validate(&pat, &Map::default()).map_err(|_| LlmError::BadOutput)?;
+    validate_own(&pat, &Map::default()).map_err(|_| LlmError::BadOutput)?;
     Ok(pat)
 }
 
@@ -483,7 +483,7 @@ pub(crate) mod tests {
         let start = SYSTEM_PROMPT.find("{\"domain\"").unwrap();
         let end = SYSTEM_PROMPT[start..].find("}}}\n").unwrap() + start + 3;
         let p: Pattern = serde_json::from_str(&SYSTEM_PROMPT[start..end]).unwrap();
-        validate(&p, &Map::default()).unwrap();
+        validate_own(&p, &Map::default()).unwrap();
     }
 
     #[tokio::test]

@@ -3597,8 +3597,6 @@ export interface components {
             received: string;
             /** @description Other mails of the same cluster (ambiguous ones). */
             related: components["schemas"]["ReviewRelated"][];
-            /** @description `in` | `out` for a SINPE transfer, when the template tells. */
-            sinpe?: string | null;
             /**
              * @description Foreign-currency mails of the `unmapped` tab: the amount in each account currency at the
              *     reference rate of the purchase day, to prefill the amount the user confirms. Empty without a rate.

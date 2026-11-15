@@ -4,15 +4,24 @@ use chrono::{Duration, TimeZone, Utc};
 use rust_decimal::Decimal;
 use uuid::Uuid;
 
-fn msg(
+// Same shape as `bank_mail::pattern::template_id`: user:<domain>:<8 hex>.
+const TRANSFER: &str = "user:example.test:0a1b2c3d";
+const CARD: &str = "user:example.test:4e5f6a7b";
+const EXPENSE: &str = "user:example.test:89abcdef";
+
+fn msg_at(
     id: u64,
     bank: &'static str,
-    template: &'static str,
     kind: Kind,
     hint: Hint,
     minute: i64,
     key: Option<&str>,
 ) -> Msg {
+    let template = match kind {
+        Kind::InternalTransfer => TRANSFER,
+        Kind::CardPayment => CARD,
+        _ => EXPENSE,
+    };
     Msg {
         msgid: id,
         txn: ParsedTxn {
@@ -24,7 +33,7 @@ fn msg(
             currency: "CRC",
             occurred_at: Utc.with_ymd_and_hms(2026, 1, 2, 12, 0, 0).unwrap()
                 + Duration::minutes(minute),
-            merchant: "商店".into(),
+            merchant: "test".into(),
             payer: None,
             txn_key: key.map(str::to_owned),
             instrument: None,
@@ -32,29 +41,36 @@ fn msg(
     }
 }
 
-fn mapped(_: &str, hint: &Hint, _: &str) -> AccountRef {
-    let id = match hint {
-        Hint::Account(v) | Hint::Card(v) => v.parse::<u128>().unwrap_or(0),
-        Hint::None => 0,
-    };
-    AccountRef::Mapped(Uuid::from_u128(id + 1))
+fn msg(id: u64, kind: Kind, hint: Hint, key: Option<&str>) -> Msg {
+    msg_at(id, "Example", kind, hint, id as i64, key)
 }
 
 fn acct(id: u128) -> Uuid {
     Uuid::from_u128(id)
 }
 
+fn mapped(_: &str, hint: &Hint, _: &str) -> AccountRef {
+    let id = match hint {
+        Hint::Account(value) | Hint::Card(value) => value.parse().unwrap_or_default(),
+        Hint::None => 0,
+    };
+    AccountRef::Mapped(acct(id))
+}
+
 /// Same digits at two banks are two accounts, as in the real account map.
 fn by_bank(bank: &str, hint: &Hint, currency: &str) -> AccountRef {
-    let offset = match bank {
-        "BAC" => 1000,
-        "Promerica" => 2000,
-        _ => 0,
-    };
+    let offset = if bank == "BAC" { 1000 } else { 0 };
     match mapped(bank, hint, currency) {
         AccountRef::Mapped(id) => AccountRef::Mapped(acct(id.as_u128() + offset)),
         unmapped => unmapped,
     }
+}
+
+fn singles(movements: &[Movement]) -> usize {
+    movements
+        .iter()
+        .filter(|movement| matches!(movement, Movement::Single { .. }))
+        .count()
 }
 
 fn ambiguous(movements: &[Movement]) -> usize {
@@ -72,294 +88,190 @@ fn ambiguous(movements: &[Movement]) -> usize {
         .count()
 }
 
-fn mirror_waits(msgid: u64) -> Movement {
-    Movement::Waiting {
-        msgid,
-        reason: "ambiguous_mirror",
-        related: Vec::new(),
-    }
+fn expense(id: u64, hint: &str, minute: i64, key: &str) -> Msg {
+    msg_at(
+        id,
+        "Example",
+        Kind::Expense,
+        Hint::Account(hint.into()),
+        minute,
+        Some(key),
+    )
 }
 
-fn singles(movements: &[Movement]) -> usize {
-    movements
-        .iter()
-        .filter(|movement| matches!(movement, Movement::Single { .. }))
-        .count()
-}
-
-#[test]
-fn alert_and_sinpe_make_one_movement() {
-    let alert = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let sinpe = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        5,
-        Some("ref"),
-    );
-    assert_eq!(pair(&[alert, sinpe], &[], mapped).len(), 1);
+fn transfer_leg(id: u64, hint: &str, minute: i64, key: &str) -> Msg {
+    msg_at(
+        id,
+        "Example",
+        Kind::InternalTransfer,
+        Hint::Account(hint.into()),
+        minute,
+        Some(key),
+    )
 }
 
 #[test]
-fn alert_and_card_payment_use_alert_account() {
-    let alert = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let payment = msg(
-        2,
-        "DAVIbank",
-        "davibank.card_payment",
-        Kind::CardPayment,
-        Hint::Card("2".into()),
-        5,
-        None,
-    );
-    // the alert's account is the card payment's source
+fn unmapped_mail_waits() {
+    let mail = msg(1, Kind::Expense, Hint::Account("1".into()), None);
     assert!(matches!(
-        pair(&[payment, alert], &[], mapped).as_slice(),
-        [Movement::Transfer { from, to, .. }] if *from == acct(2) && *to == acct(3)
+        pair(&[mail], &[], |_, _, _| AccountRef::Unmapped).as_slice(),
+        [Movement::Waiting {
+            reason: "Cuenta sin asignar",
+            ..
+        }]
     ));
 }
 
 #[test]
-fn bac_and_promerica_card_payment_make_one_transfer() {
-    let bac = msg(
+fn user_internal_transfer_upgrades_recent_expense() {
+    let old = msg(
+        1,
+        Kind::Expense,
+        Hint::Account("1".into()),
+        Some("transfer-1"),
+    );
+    let new = msg(
+        2,
+        Kind::InternalTransfer,
+        Hint::Account("2".into()),
+        Some("transfer-1"),
+    );
+    assert!(matches!(
+        pair(&[new], &[old], mapped).as_slice(),
+        [Movement::Upgrade { into, .. }] if matches!(into.as_ref(), Movement::Transfer { from, to, .. } if *from == Uuid::from_u128(1) && *to == Uuid::from_u128(2))
+    ));
+}
+
+#[test]
+fn duplicate_msgid_is_one_movement() {
+    let mail = msg(1, Kind::Expense, Hint::Account("1".into()), None);
+    assert_eq!(pair(&[mail.clone(), mail], &[], mapped).len(), 1);
+}
+
+#[test]
+fn same_reference_out_and_transfer_leg_make_one_transfer() {
+    let movements = pair(
+        &[expense(1, "1", 0, "ref"), transfer_leg(2, "2", 1, "ref")],
+        &[],
+        mapped,
+    );
+    assert!(matches!(
+        movements.as_slice(),
+        [Movement::Transfer { from, to, msgids, .. }] if *from == acct(1) && *to == acct(2) && msgids.len() == 2
+    ));
+}
+
+#[test]
+fn card_payment_pairs_across_banks_with_its_funding_expense() {
+    let bac = msg_at(
         1,
         "BAC",
-        "bac.transfer.out",
         Kind::Expense,
         Hint::Account("1".into()),
         0,
         Some("ref"),
     );
-    let payment = msg(
+    let payment = msg_at(
         2,
         "Promerica",
-        "promerica.card_payment",
-        Kind::CardPayment,
-        Hint::Account("2".into()),
-        600,
-        Some("ref"),
-    );
-    assert!(matches!(
-        pair(&[bac, payment], &[], mapped).as_slice(),
-        [Movement::Transfer { from, to, .. }] if *from == acct(2) && *to == acct(3)
-    ));
-}
-
-#[test]
-fn davibank_and_bac_copies_make_one_movement() {
-    let davi = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("ref"),
-    );
-    let bac = msg(
-        2,
-        "BAC",
-        "bac.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        5,
-        Some("ref"),
-    );
-    assert_eq!(pair(&[davi, bac], &[], mapped).len(), 1);
-}
-
-#[test]
-fn sinpe_legs_with_same_reference_make_one_transfer() {
-    let out = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("ref"),
-    );
-    let incoming = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.in",
-        Kind::Income,
-        Hint::Account("2".into()),
-        1,
-        Some("ref"),
-    );
-    assert!(matches!(
-        pair(&[out, incoming], &[], mapped).as_slice(),
-        [Movement::Transfer { from, to, .. }] if *from == acct(2) && *to == acct(3)
-    ));
-}
-
-#[test]
-fn ambiguity_keeps_all_movements_separate() {
-    let alert = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let first = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        1,
-        Some("a"),
-    );
-    let second = msg(
-        3,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        2,
-        Some("b"),
-    );
-    let movements = pair(&[alert, first, second], &[], mapped);
-    assert_eq!(singles(&movements), 2);
-    assert!(movements.contains(&mirror_waits(1)));
-}
-
-#[test]
-fn negative_ten_minutes_fifty_nine_seconds_does_not_pair() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let mut b = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("ref"),
-    );
-    b.txn.occurred_at -= Duration::minutes(10) + Duration::seconds(59);
-    assert_eq!(singles(&pair(&[a, b], &[], mapped)), 2);
-}
-
-#[test]
-fn date_header_pair_does_not_cross_local_day() {
-    let alert = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let mut payment = msg(
-        2,
-        "DAVIbank",
-        "davibank.card_payment",
         Kind::CardPayment,
         Hint::Card("2".into()),
-        0,
-        None,
+        6,
+        Some("ref"),
     );
-    payment.txn.occurred_at += Duration::hours(18);
-    assert_eq!(singles(&pair(&[alert, payment], &[], mapped)), 2);
+    assert!(matches!(
+        pair(&[bac, payment], &[], by_bank).as_slice(),
+        [Movement::Transfer { from, to, .. }] if *from == acct(1001) && *to == acct(2)
+    ));
 }
 
 #[test]
-fn two_sinpe_outs_with_different_references_stay_separate() {
-    let first = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("a"),
+fn three_mail_cluster_with_one_unmapped_leg_waits_and_keeps_the_rest() {
+    let movements = pair(
+        &[expense(1, "1", 0, "123"), transfer_leg(2, "9", 1, "123")],
+        &[],
+        |_, hint, _| {
+            if *hint == Hint::Account("9".into()) {
+                AccountRef::Unmapped
+            } else {
+                AccountRef::Mapped(acct(1))
+            }
+        },
     );
-    let second = msg(
+    assert_eq!(movements.len(), 2);
+    assert!(movements.contains(&Movement::Waiting {
+        msgid: 2,
+        reason: "Cuenta sin asignar",
+        related: Vec::new()
+    }));
+    assert_eq!(singles(&movements), 1);
+}
+
+#[test]
+fn two_outs_and_one_transfer_leg_make_one_transfer() {
+    // an out mail from two banks for the same movement: both sit on the source account
+    let bac = msg_at(
+        1,
+        "BAC",
+        Kind::Expense,
+        Hint::Account("10".into()),
+        0,
+        Some("123"),
+    );
+    let davi = msg_at(
         2,
         "DAVIbank",
-        "davibank.sinpe.out",
         Kind::Expense,
-        Hint::Account("1".into()),
-        1,
-        Some("b"),
+        Hint::Account("20".into()),
+        0,
+        Some("123"),
     );
-    assert_eq!(singles(&pair(&[first, second], &[], mapped)), 2);
+    let leg = msg_at(
+        3,
+        "DAVIbank",
+        Kind::InternalTransfer,
+        Hint::Account("30".into()),
+        1,
+        Some("123"),
+    );
+    let map = |_: &str, hint: &Hint, _: &str| {
+        AccountRef::Mapped(if *hint == Hint::Account("30".into()) {
+            acct(2)
+        } else {
+            acct(1)
+        })
+    };
+    assert!(matches!(
+        pair(&[leg, bac, davi], &[], map).as_slice(),
+        [Movement::Transfer { msgids, from, to, .. }]
+            if msgids.len() == 3 && *from == acct(1) && *to == acct(2)
+    ));
 }
 
 #[test]
 fn transfer_requires_distinct_mapped_accounts() {
-    let out = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("ref"),
+    let movements = pair(
+        &[expense(1, "1", 0, "ref"), transfer_leg(2, "2", 1, "ref")],
+        &[],
+        |_, _, _| AccountRef::Mapped(Uuid::nil()),
     );
-    let incoming = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.in",
-        Kind::Income,
-        Hint::Account("2".into()),
-        1,
-        Some("ref"),
-    );
-    let movements = pair(&[out, incoming], &[], |_, _, _| {
-        AccountRef::Mapped(Uuid::nil())
-    });
-    assert_eq!(ambiguous(&movements), 2);
-    assert_eq!(movements.len(), 2);
+    assert_eq!((movements.len(), ambiguous(&movements)), (2, 2));
 }
 
 #[test]
 fn same_direction_disagreement_waits_ambiguous() {
-    let davi = msg(
+    let davi = msg_at(
         1,
         "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
+        Kind::InternalTransfer,
         Hint::Account("1".into()),
         0,
         Some("ref"),
     );
-    let bac = msg(
+    let bac = msg_at(
         2,
         "BAC",
-        "bac.sinpe.out",
-        Kind::Expense,
+        Kind::InternalTransfer,
         Hint::Account("1".into()),
         5,
         Some("ref"),
@@ -369,671 +281,179 @@ fn same_direction_disagreement_waits_ambiguous() {
 }
 
 #[test]
-fn attack_ten_minutes_fifty_nine_seconds_does_not_pair() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let mut b = msg(
+fn mails_without_a_transfer_kind_never_link() {
+    let income = msg_at(
         2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("ref"),
-    );
-    b.txn.occurred_at += Duration::minutes(10) + Duration::seconds(59);
-    assert_eq!(singles(&pair(&[a, b], &[], mapped)), 2);
-}
-
-#[test]
-fn alert_with_different_digits_and_one_candidate_links() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let b = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("2".into()),
-        5,
-        Some("ref"),
-    );
-    // the user maps both numberings of the account to one account
-    let movements = pair(&[a, b.clone()], &[], |_, _, _| AccountRef::Mapped(acct(7)));
-    assert!(matches!(
-        movements.as_slice(),
-        [Movement::Single { msgids, account, txn }] if msgids.len() == 2 && *account == acct(7) && *txn == b.txn
-    ));
-}
-
-#[test]
-fn attack_recent_msgid_is_not_consumed_twice() {
-    let recent = msg(
-        9,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        2,
-        Some("a"),
-    );
-    let b = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        3,
-        Some("b"),
-    );
-    assert_eq!(singles(&pair(&[a, b], &[recent], mapped)), 2);
-}
-
-#[test]
-fn attack_duplicate_msgid_does_not_duplicate_consumption() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("ref"),
-    );
-    assert_eq!(pair(&[a.clone(), a], &[], mapped).len(), 1);
-}
-
-#[test]
-fn attack_exactly_ten_minutes_pairs() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let b = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        10,
-        Some("ref"),
-    );
-    assert_eq!(pair(&[a, b], &[], mapped).len(), 1);
-}
-
-#[test]
-fn attack_local_midnight_blocks_cross_bank_pair() {
-    let a = msg(
-        1,
-        "BAC",
-        "bac.transfer.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("ref"),
-    );
-    let mut b = msg(
-        2,
-        "Promerica",
-        "promerica.card_payment",
-        Kind::CardPayment,
-        Hint::Account("2".into()),
-        0,
-        Some("ref"),
-    );
-    b.txn.occurred_at += Duration::hours(18);
-    assert_eq!(singles(&pair(&[a, b], &[], mapped)), 2);
-}
-
-#[test]
-fn attack_empty_strings_do_not_panic() {
-    let a = msg(1, "", "", Kind::Expense, Hint::Account("".into()), 0, None);
-    assert_eq!(pair(&[a], &[], mapped).len(), 1);
-}
-
-#[test]
-fn attack_huge_amount_and_unicode_merchant_do_not_panic() {
-    let mut a = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    a.txn.amount = Decimal::MAX;
-    a.txn.merchant = "商店 🦀".into();
-    assert_eq!(pair(&[a], &[], mapped).len(), 1);
-}
-
-#[test]
-fn q2_two_purchases_are_two_singles() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.purchase",
-        Kind::Expense,
-        Hint::Card("1".into()),
-        0,
-        Some("a"),
-    );
-    let b = msg(
-        2,
-        "DAVIbank",
-        "davibank.purchase",
-        Kind::Expense,
-        Hint::Card("1".into()),
-        1,
-        Some("b"),
-    );
-    assert_eq!(singles(&pair(&[a, b], &[], mapped)), 2);
-}
-
-#[test]
-fn q4_eleven_minutes_is_not_paired() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let b = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        11,
-        Some("ref"),
-    );
-    assert_eq!(singles(&pair(&[a, b], &[], mapped)), 2);
-}
-
-#[test]
-fn q7_different_references_stay_separate() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("a"),
-    );
-    let b = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.in",
+        "Example",
         Kind::Income,
         Hint::Account("2".into()),
         1,
-        Some("b"),
-    );
-    assert_eq!(singles(&pair(&[a, b], &[], mapped)), 2);
-}
-
-#[test]
-fn q9_recent_pair_merges() {
-    let a = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let b = msg(
-        9,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        1,
         Some("ref"),
     );
-    assert!(matches!(
-        pair(&[a], &[b], mapped).as_slice(),
-        [Movement::Merge { into_msgid: 9, .. }]
-    ));
-}
-
-#[test]
-fn q11a_uppercase_bac() {
-    let a = msg(
-        1,
-        "BAC",
-        "bac.transfer.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("ref"),
-    );
-    let b = msg(
-        2,
-        "Promerica",
-        "promerica.card_payment",
-        Kind::CardPayment,
-        Hint::Account("2".into()),
-        1,
-        Some("ref"),
-    );
-    assert_eq!(pair(&[a, b], &[], mapped).len(), 1);
-}
-
-#[test]
-fn q11b_davibank_subdomain() {
     assert_eq!(
-        bank_mail::senders::bank_of("mail.davibank.cr"),
-        Some("DAVIbank")
+        singles(&pair(&[expense(1, "1", 0, "ref"), income], &[], mapped)),
+        2
     );
-}
-#[test]
-fn q11c_scotiabank() {
     assert_eq!(
-        bank_mail::senders::bank_of("alerts.scotiabank.com"),
-        Some("DAVIbank")
+        singles(&pair(
+            &[expense(1, "1", 0, "ref"), expense(2, "1", 1, "ref")],
+            &[],
+            mapped
+        )),
+        2
     );
-}
-#[test]
-fn q11d_unknown_bank() {
-    assert_eq!(bank_mail::senders::bank_of("example.invalid"), None);
 }
 
 #[test]
-fn credit_alert_does_not_link_to_sinpe_out() {
-    let alert = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.credit",
-        Kind::Income,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let out = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        1,
-        Some("ref"),
-    );
-    assert_eq!(singles(&pair(&[alert, out], &[], mapped)), 2);
+fn mails_without_a_reference_never_link() {
+    let a = msg(1, Kind::Expense, Hint::Account("1".into()), None);
+    let b = msg(2, Kind::InternalTransfer, Hint::Account("2".into()), None);
+    assert_eq!(singles(&pair(&[a, b], &[], mapped)), 2);
 }
 
 #[test]
-fn davibank_alert_does_not_link_to_bac_sinpe_with_same_tail() {
-    let alert = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
+fn bank_internal_ref_keys_are_not_transfer_references() {
+    let movements = pair(
+        &[
+            expense(1, "1", 0, "ref:9"),
+            transfer_leg(2, "2", 1, "ref:9"),
+        ],
+        &[],
+        mapped,
     );
-    let bac = msg(
-        2,
-        "BAC",
-        "bac.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        1,
-        Some("ref"),
-    );
-    // bank-blind map: linking them would leave one Single
-    assert_eq!(singles(&pair(&[alert, bac], &[], mapped)), 2);
+    assert_eq!(singles(&movements), 2);
 }
 
 #[test]
-fn own_account_davibank_sinpe_four_mails_make_one_transfer() {
-    let out = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("123"),
+fn different_references_stay_separate() {
+    let movements = pair(
+        &[expense(1, "1", 0, "a"), transfer_leg(2, "2", 1, "b")],
+        &[],
+        mapped,
     );
-    let incoming = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.in",
-        Kind::Income,
-        Hint::Account("2".into()),
-        0,
-        Some("123"),
+    assert_eq!(singles(&movements), 2);
+}
+
+#[test]
+fn different_amount_or_currency_does_not_link() {
+    let mut amount = transfer_leg(2, "2", 1, "ref");
+    amount.txn.amount = "43".parse().unwrap();
+    assert_eq!(
+        singles(&pair(&[expense(1, "1", 0, "ref"), amount], &[], mapped)),
+        2
     );
-    let debit = msg(
-        3,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        1,
-        None,
+    let mut currency = transfer_leg(2, "2", 1, "ref");
+    currency.txn.currency = "USD";
+    assert_eq!(
+        singles(&pair(&[expense(1, "1", 0, "ref"), currency], &[], mapped)),
+        2
     );
-    let credit = msg(
-        4,
-        "DAVIbank",
-        "davibank.account.credit",
-        Kind::Income,
-        Hint::Account("2".into()),
-        1,
-        None,
-    );
-    let movements = pair(&[debit, credit, incoming, out], &[], by_bank);
-    let [
-        Movement::Transfer {
-            msgids, from, to, ..
-        },
-    ] = movements.as_slice()
-    else {
-        panic!("{movements:?}");
+}
+
+#[test]
+fn window_is_ten_minutes_either_way_inclusive() {
+    let at = |minute: i64, seconds: i64| {
+        let mut leg = transfer_leg(2, "2", minute, "ref");
+        leg.txn.occurred_at += Duration::seconds(seconds);
+        pair(&[expense(1, "1", 0, "ref"), leg], &[], mapped)
     };
-    let mut msgids = msgids.clone();
-    msgids.sort_unstable();
-    assert_eq!((msgids, *from, *to), (vec![1, 2, 3, 4], acct(2), acct(3)));
+    assert_eq!(at(10, 0).len(), 1);
+    assert_eq!(at(-10, 0).len(), 1);
+    assert_eq!(singles(&at(10, 59)), 2);
+    assert_eq!(singles(&at(-10, -59)), 2);
+    assert_eq!(singles(&at(11, 0)), 2);
 }
 
 #[test]
-fn davibank_to_bac_sinpe_with_shared_reference_is_one_transfer() {
-    let out = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("123"),
-    );
-    let alert = msg(
-        2,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let bac = msg(
-        3,
-        "BAC",
-        "bac.sinpe.in",
-        Kind::Income,
-        Hint::Account("1".into()),
-        1,
-        Some("123"),
-    );
-    let mails = [out, alert, bac];
-    assert!(matches!(
-        pair(&mails, &[], by_bank).as_slice(),
-        [Movement::Transfer { msgids, from, to, .. }]
-            if msgids.len() == 3 && *from == acct(2) && *to == acct(1002)
-    ));
-    let bac_unmapped = |bank: &str, hint: &Hint, currency: &str| {
-        if bank == "BAC" {
-            AccountRef::Unmapped
-        } else {
-            by_bank(bank, hint, currency)
-        }
+fn header_dated_template_pairs_within_the_local_day_only() {
+    let hours = |h: i64| {
+        let mut leg = msg_at(
+            2,
+            "Example",
+            Kind::CardPayment,
+            Hint::Card("2".into()),
+            0,
+            Some("ref"),
+        );
+        leg.txn.template = "davibank.service".into();
+        leg.txn.occurred_at += Duration::hours(h);
+        pair(&[expense(1, "1", 0, "ref"), leg], &[], mapped)
     };
-    let movements = pair(&mails, &[], bac_unmapped);
-    assert_eq!(movements.len(), 2);
-    assert!(movements.contains(&Movement::Waiting {
-        msgid: 3,
-        reason: "Cuenta sin asignar",
-        related: Vec::new()
-    }));
-    assert!(movements.iter().any(|movement| matches!(
-        movement,
-        Movement::Single { msgids, account, txn } if msgids.len() == 2 && *account == acct(2) && txn.template == "davibank.sinpe.out"
-    )));
+    // 12:00 UTC is 06:00 in Costa Rica: +5 h is the same local day, +18 h the next one
+    assert_eq!(hours(5).len(), 1);
+    assert_eq!(singles(&hours(18)), 2);
 }
 
 #[test]
-fn late_in_leg_upgrades_recent_expense_to_transfer() {
-    let out = msg(
-        9,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("123"),
-    );
-    let alert = msg(
-        8,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let incoming = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.in",
-        Kind::Income,
-        Hint::Account("2".into()),
-        1,
-        Some("123"),
-    );
-    let movements = pair(&[incoming], &[out, alert], by_bank);
-    let [Movement::Upgrade { entry_msgids, into }] = movements.as_slice() else {
-        panic!("{movements:?}");
-    };
-    assert_eq!(entry_msgids, &[9, 8]);
-    assert!(matches!(
-        into.as_ref(),
-        Movement::Transfer { msgids, from, to, .. }
-            if msgids.len() == 3 && *from == acct(2) && *to == acct(3)
-    ));
+fn two_purchases_are_two_singles() {
+    let a = msg(1, Kind::Expense, Hint::Card("1".into()), Some("a"));
+    let b = msg(2, Kind::Expense, Hint::Card("1".into()), Some("b"));
+    assert_eq!(singles(&pair(&[a, b], &[], mapped)), 2);
 }
 
 #[test]
-fn card_pairs_across_runs_upgrade() {
-    let bac = msg(
-        9,
-        "BAC",
-        "bac.transfer.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("77"),
-    );
-    let promerica = msg(
-        1,
-        "Promerica",
-        "promerica.card_payment",
-        Kind::CardPayment,
-        Hint::Account("2".into()),
-        60,
-        Some("88"),
-    );
+fn recent_transfer_absorbs_a_duplicate_leg_as_merge() {
+    let out = expense(8, "1", 0, "ref");
+    let leg = transfer_leg(9, "2", 1, "ref");
+    let copy = transfer_leg(1, "2", 2, "ref");
     assert!(matches!(
-        pair(&[promerica], &[bac], by_bank).as_slice(),
-        [Movement::Upgrade { entry_msgids, into }]
-            if entry_msgids == &[9] && matches!(into.as_ref(), Movement::Transfer { from, to, .. } if *from == acct(1002) && *to == acct(2003))
-    ));
-    let alert = msg(
-        8,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let payment = msg(
-        2,
-        "DAVIbank",
-        "davibank.card_payment",
-        Kind::CardPayment,
-        Hint::Card("5".into()),
-        30,
-        None,
-    );
-    assert!(matches!(
-        pair(&[payment], &[alert], by_bank).as_slice(),
-        [Movement::Upgrade { entry_msgids, into }]
-            if entry_msgids == &[8] && matches!(into.as_ref(), Movement::Transfer { from, to, .. } if *from == acct(2) && *to == acct(6))
+        pair(&[copy], &[out, leg], mapped).as_slice(),
+        [Movement::Merge { into_msgid: 8, msgids }] if msgids == &[1]
     ));
 }
 
 #[test]
 fn rerun_overlap_message_is_the_recent_copy() {
-    let out = msg(
-        1,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        Some("123"),
-    );
-    let same = std::slice::from_ref(&out);
+    let leg = transfer_leg(1, "2", 0, "123");
+    let same = std::slice::from_ref(&leg);
     assert!(pair(same, same, mapped).is_empty());
 }
 
 #[test]
-fn alert_with_two_candidates_and_different_digits_does_not_link() {
-    let alert = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
+fn card_payment_upgrades_recent_expense_across_runs() {
+    let bac = msg_at(
+        9,
+        "BAC",
         Kind::Expense,
         Hint::Account("1".into()),
         0,
-        None,
+        Some("77"),
     );
-    let first = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
+    let payment = msg_at(
+        1,
+        "Promerica",
+        Kind::CardPayment,
         Hint::Account("2".into()),
-        1,
-        Some("a"),
+        5,
+        Some("77"),
     );
-    let second = msg(
-        3,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("3".into()),
-        2,
-        Some("b"),
-    );
-    let same = |_: &str, _: &Hint, _: &str| AccountRef::Mapped(acct(7));
-    let movements = pair(&[alert, first, second], &[], same);
-    assert_eq!(singles(&movements), 2);
-    assert!(movements.contains(&mirror_waits(1)));
-}
-
-#[test]
-fn dtr_three_mail_cluster_is_one_transfer() {
-    let bac = msg(
-        1,
-        "BAC",
-        "bac.sinpe.out",
-        Kind::Expense,
-        Hint::Account("10".into()),
-        0,
-        Some("123"),
-    );
-    let dtr_out = msg(
-        2,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("20".into()),
-        0,
-        Some("123"),
-    );
-    let dtr_in = msg(
-        3,
-        "DAVIbank",
-        "davibank.sinpe.in",
-        Kind::Income,
-        Hint::Account("30".into()),
-        1,
-        Some("123"),
-    );
-    // onboarding maps the DAVIbank DTR hint of the BAC account to that BAC account
-    let map = |_: &str, hint: &Hint, _: &str| {
-        AccountRef::Mapped(if *hint == Hint::Account("30".into()) {
-            acct(2)
-        } else {
-            acct(1)
-        })
-    };
-    let movements = pair(&[dtr_in, bac, dtr_out], &[], map);
     assert!(matches!(
-        movements.as_slice(),
-        [Movement::Transfer { msgids, from, to, .. }]
-            if msgids.len() == 3 && *from == acct(1) && *to == acct(2)
+        pair(&[payment], &[bac], by_bank).as_slice(),
+        [Movement::Upgrade { entry_msgids, into }]
+            if entry_msgids == &[9] && matches!(into.as_ref(), Movement::Transfer { from, to, .. } if *from == acct(1001) && *to == acct(2))
     ));
 }
 
 #[test]
 fn late_disagreeing_mail_waits_without_touching_the_entry() {
-    let out = msg(
+    let recent = msg_at(
         9,
         "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
+        Kind::InternalTransfer,
         Hint::Account("1".into()),
         0,
         Some("123"),
     );
-    let bac = msg(
+    let late = msg_at(
         1,
         "BAC",
-        "bac.sinpe.out",
-        Kind::Expense,
+        Kind::InternalTransfer,
         Hint::Account("1".into()),
         1,
         Some("123"),
     );
     assert_eq!(
-        pair(&[bac], &[out], by_bank),
+        pair(&[late], &[recent], by_bank),
         [Movement::Waiting {
             msgid: 1,
             reason: "ambiguous_accounts",
@@ -1044,148 +464,35 @@ fn late_disagreeing_mail_waits_without_touching_the_entry() {
 
 #[test]
 fn new_mail_joining_two_recent_entries_upgrades_both() {
-    let alert = msg(
-        1,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        0,
-        None,
-    );
-    let bac = msg(
-        2,
-        "BAC",
-        "bac.sinpe.in",
-        Kind::Income,
-        Hint::Account("2".into()),
-        0,
-        Some("123"),
-    );
-    let out = msg(
-        3,
-        "DAVIbank",
-        "davibank.sinpe.out",
-        Kind::Expense,
-        Hint::Account("9".into()),
-        1,
-        Some("123"),
-    );
-    let map =
-        |bank: &str, _: &Hint, _: &str| AccountRef::Mapped(acct(if bank == "BAC" { 2 } else { 1 }));
-    let movements = pair(&[out], &[alert, bac], map);
+    // two same-reference expenses were separate entries: only the new transfer leg links them
+    let first = expense(1, "1", 0, "123");
+    let second = expense(2, "1", 0, "123");
+    let leg = transfer_leg(3, "2", 1, "123");
+    let movements = pair(&[leg], &[first, second], mapped);
     assert!(
         matches!(
             movements.as_slice(),
             [Movement::Upgrade { entry_msgids, into }]
                 if entry_msgids == &[1, 2]
-                    && matches!(into.as_ref(), Movement::Transfer { from, to, .. } if *from == acct(1) && *to == acct(2))
+                    && matches!(into.as_ref(), Movement::Transfer { from, to, msgids, .. } if *from == acct(1) && *to == acct(2) && msgids.len() == 3)
         ),
         "{movements:?}"
     );
 }
 
-fn funding_out(id: u64, template: &'static str, minute: i64, key: &str) -> Msg {
-    let mut out = msg(
-        id,
-        "DAVIbank",
-        template,
-        Kind::Expense,
-        Hint::Account("1".into()),
-        minute,
-        Some(key),
-    );
-    out.txn.merchant = "Pago de tarjeta por DTR".into();
-    out
-}
-
-fn davi_card_payment(id: u64, minute: i64) -> Msg {
-    msg(
-        id,
-        "DAVIbank",
-        "davibank.card_payment",
-        Kind::CardPayment,
-        Hint::Card("2".into()),
-        minute,
-        None,
-    )
+#[test]
+fn recent_mail_outside_the_window_does_not_join() {
+    let recent = expense(9, "1", 0, "ref");
+    let leg = transfer_leg(1, "2", 11, "ref");
+    assert_eq!(singles(&pair(&[leg], &[recent], mapped)), 1);
 }
 
 #[test]
-fn card_payment_and_its_funding_sinpe_make_one_transfer() {
-    let movements = pair(
-        &[
-            funding_out(1, "davibank.sinpe.out", 0, "r1"),
-            davi_card_payment(2, 5),
-        ],
-        &[],
-        mapped,
-    );
-    assert!(matches!(
-        movements.as_slice(),
-        [Movement::Transfer { from, to, msgids, .. }] if *from == acct(2) && *to == acct(3) && msgids.len() == 2
-    ));
-}
-
-#[test]
-fn real_trio_sinpe_alert_and_card_payment_make_one_transfer() {
-    let alert = msg(
-        3,
-        "DAVIbank",
-        "davibank.account.debit",
-        Kind::Expense,
-        Hint::Account("1".into()),
-        1,
-        None,
-    );
-    let movements = pair(
-        &[
-            funding_out(1, "davibank.sinpe.out", 0, "r1"),
-            davi_card_payment(2, 5),
-            alert,
-        ],
-        &[],
-        mapped,
-    );
-    assert!(matches!(
-        movements.as_slice(),
-        [Movement::Transfer { from, to, msgids, .. }] if *from == acct(2) && *to == acct(3) && msgids.len() == 3
-    ));
-}
-
-#[test]
-fn card_payment_without_own_card_evidence_waits_and_the_sinpe_stays_an_expense() {
-    let mut third_party = funding_out(1, "davibank.sinpe.out", 0, "r1");
-    third_party.txn.merchant = "Mitad mensualidad".into();
-    let movements = pair(&[third_party, davi_card_payment(2, 5)], &[], mapped);
-    assert!(movements.contains(&mirror_waits(2)));
-    assert_eq!(singles(&movements), 1);
-}
-
-#[test]
-fn card_payment_with_two_funding_candidates_waits() {
-    let movements = pair(
-        &[
-            funding_out(1, "davibank.sinpe.out", 0, "r1"),
-            funding_out(2, "davibank.sinpe.out", 3, "r2"),
-            davi_card_payment(3, 5),
-        ],
-        &[],
-        mapped,
-    );
-    assert!(movements.contains(&mirror_waits(3)));
-    assert_eq!(singles(&movements), 2);
-}
-
-#[test]
-fn card_payment_on_another_local_day_stays_separate() {
-    let movements = pair(
-        &[
-            funding_out(1, "davibank.sinpe.out", 0, "r1"),
-            davi_card_payment(2, 1440),
-        ],
-        &[],
-        mapped,
-    );
-    assert_eq!(singles(&movements), 2);
+fn empty_strings_and_extremes_do_not_panic() {
+    let a = msg_at(1, "", Kind::Expense, Hint::Account("".into()), 0, None);
+    assert_eq!(pair(&[a], &[], mapped).len(), 1);
+    let mut b = msg(2, Kind::Expense, Hint::Account("1".into()), None);
+    b.txn.amount = Decimal::MAX;
+    b.txn.merchant = "商店 🦀".into();
+    assert_eq!(pair(&[b], &[], mapped).len(), 1);
 }

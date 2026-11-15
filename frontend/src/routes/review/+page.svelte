@@ -93,18 +93,20 @@
 		return done;
 	}
 	const groups = $derived(Object.values(Object.groupBy(queues.unmapped.filter((i) => !fxItems.includes(i)), (i) => `${i.bank}|${i.hint}|${i.digits}|${i.currency}`)) as Item[][]);
-	const IGNORED = new Set(['advisory', 'otp', 'receipt', 'security', 'statement', 'wallet', 'rejected', 'sinpe_rejected', 'mirror', 'servicing', 'service', 'upsell', 'card_payment']);
+	const IGNORED = new Set(['advisory', 'otp', 'receipt', 'security', 'statement', 'wallet', 'rejected', 'sinpe_rejected', 'mirror', 'servicing', 'service', 'upsell']);
+	// Ids of removed templates (stored rows keep them); live ids without a label here, and user patterns, stay 'other'.
+	const RETIRED = new Set(['sinpe_in', 'sinpe_out', 'transfer_in', 'transfer_out', 'account', 'account_credit', 'account_debit', 'card_payment']);
 	// The API returns the template id ("bac.sinpe.rejected"); the words live here so they are translated.
 	const ign = (item: Item) => {
 		const k = (item.template ?? '').split('.').slice(1).join('_');
-		return IGNORED.has(k) ? k : 'other';
+		return IGNORED.has(k) ? k : RETIRED.has(k) ? 'retired' : 'other';
 	};
 	const ignTitle = (item: Item) => `${item.bank ?? ''} · ${t(`rq.ign.${ign(item)}.t` as Key)}`.replace(/^ · /, '');
 	const ignReason = (item: Item) => t('rq.reason', { reason: t(`rq.ign.${ign(item)}.r` as Key) });
 	const hintName = (i: Item) => `${i.hint === 'account' ? t('bank.acc.account') : t('bank.acc.card')} ····${i.digits}`;
 	const amountOf = (i: Item) => (i.amount && i.currency ? formatMoney(i.amount, i.currency, i18n.lang) : '');
 	const day = (d?: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : '');
-	const directionOf = (i: Item) => (i.direction ? `${t(`rq.dir.${i.direction}` as Key)}${i.sinpe ? ` · ${t(`rq.dir.sinpe_${i.sinpe}` as Key)}` : ''}` : '');
+	const directionOf = (i: Item) => (i.direction ? t(`rq.dir.${i.direction}` as Key) : '');
 	// Mails of one group share a currency; the sum is exact, in BigInt units.
 	const totalOf = (g: Item[]) => (g[0].currency ? formatMoney(fromUnits(g.reduce((n, i) => n + units(i.amount ?? '0'), 0n)), g[0].currency, i18n.lang) : '');
 	// Newest first, as the queue is ordered.

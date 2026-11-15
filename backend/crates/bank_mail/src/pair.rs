@@ -74,10 +74,8 @@ pub fn movement_key(txn: &ParsedTxn, msgid: u64) -> String {
 /// treated as recent (overlap rerun). Unmapped (or currency-mismatched) new mails are `Waiting` and link to nothing;
 /// releasing them later means pairing them again as new.
 ///
-/// Links: (1) same bare reference between SINPE/transfer notices; (2) a DAVIbank account alert and a DAVIbank
-/// SINPE or card payment in the alert's direction; (3) a BAC transfer/SINPE out and a Promerica card payment on the same local day; (4) a DAVIbank card payment and the SINPE/transfer out that funds it, same local day. Every link needs
-/// the same amount and currency inside the window; (2) to (4) have no reference, so they need exactly one
-/// candidate on each side. Bare tails are never compared across banks. A cluster whose same-direction mails
+/// Links require a same bare reference, amount, currency, and time window. At least one leg must be a user
+/// internal-transfer or card-payment pattern. A cluster whose same-direction mails
 /// map to different accounts is `Waiting` "ambiguous_accounts" for its new mails, never several entries.
 /// `recent` must be the mails around the new mails' own times (a released Waiting mail may be old).
 pub fn pair<F>(new: &[Msg], recent: &[Msg], map: F) -> Vec<Movement>
@@ -114,7 +112,7 @@ where
             });
         }
     }
-    let (links, mirrors) = links(&pool);
+    let links = links(&pool);
     for cluster in clusters(pool.len(), &links) {
         let fresh: Vec<u64> = cluster
             .iter()
@@ -122,16 +120,6 @@ where
             .map(|&i| pool[i].msg.msgid)
             .collect();
         if fresh.is_empty() {
-            continue;
-        }
-        if let [i] = cluster[..]
-            && mirrors.contains(&i)
-        {
-            result.push(Movement::Waiting {
-                msgid: pool[i].msg.msgid,
-                reason: "ambiguous_mirror",
-                related: Vec::new(),
-            });
             continue;
         }
         let Some(movement) = resolve(&pool, &cluster) else {
@@ -227,60 +215,17 @@ fn clusters(n: usize, links: &[(usize, usize)]) -> Vec<Vec<usize>> {
     clusters
 }
 
-/// Evidence-free links count only when they are the one candidate on both sides. Also returns the alerts left
-/// unlinked although they have a candidate: they may mirror a booked movement, so they must not book their own.
-fn links(pool: &[Member]) -> (Vec<(usize, usize)>, Vec<usize>) {
+/// Exact-reference links for user transfer and card-payment patterns.
+fn links(pool: &[Member]) -> Vec<(usize, usize)> {
     let mut links = Vec::new();
-    let weak: Vec<Vec<usize>> = (0..pool.len())
-        .map(|i| {
-            (0..pool.len())
-                .filter(|&j| j != i && weak_link(pool[i].msg, pool[j].msg))
-                .collect()
-        })
-        .collect();
-    // a SINPE the bank itself labels "Pago de tarjeta por DTR" is the evidence it went to the paid card
-    let funds: Vec<Vec<usize>> = (0..pool.len())
-        .map(|i| {
-            (0..pool.len())
-                .filter(|&j| {
-                    funds_payment(pool[i].msg, pool[j].msg)
-                        || funds_payment(pool[j].msg, pool[i].msg)
-                })
-                .collect()
-        })
-        .collect();
     for i in 0..pool.len() {
         for j in i + 1..pool.len() {
-            if reference_link(pool[i].msg, pool[j].msg)
-                || (weak[i] == [j] && weak[j] == [i])
-                || (funds[i] == [j] && funds[j] == [i])
-            {
+            if reference_link(pool[i].msg, pool[j].msg) {
                 links.push((i, j));
             }
         }
     }
-    // an alert that fits the several mails of one already-linked movement (SINPE out + card payment) joins it
-    let groups = clusters(pool.len(), &links);
-    for i in 0..pool.len() {
-        let unlinked = !links.iter().any(|&(a, b)| a == i || b == i);
-        let one_group = weak[i].iter().all(|j| {
-            groups
-                .iter()
-                .any(|g| g.contains(j) && g.contains(&weak[i][0]))
-        });
-        if is_alert(pool[i].msg) && unlinked && weak[i].len() > 1 && one_group {
-            links.push((i, weak[i][0]));
-        }
-    }
-    let mirrors = (0..pool.len())
-        .filter(|&i| {
-            (is_alert(pool[i].msg) && !weak[i].is_empty())
-                || (pool[i].msg.txn.template == "davibank.card_payment"
-                    && pool.iter().any(|o| funds_candidate(o.msg, pool[i].msg)))
-        })
-        .filter(|&i| !links.iter().any(|&(a, b)| a == i || b == i))
-        .collect();
-    (links, mirrors)
+    links
 }
 
 /// All outflow mails must sit on one account and all inflow mails on one account: one direction is a Single,
@@ -288,8 +233,8 @@ fn links(pool: &[Member]) -> (Vec<(usize, usize)>, Vec<usize>) {
 fn resolve(pool: &[Member], cluster: &[usize]) -> Option<Movement> {
     let (mut outs, mut ins) = (Vec::new(), Vec::new());
     for &i in cluster {
-        // shortcut: every non-Expense kind is inflow; no linkable Refund/InternalTransfer template exists yet, give
-        // one an explicit side when it does
+        // shortcut: every non-Expense kind is inflow, so a user InternalTransfer/CardPayment pattern is the
+        // destination side; give a pattern an explicit side if one ever needs to be the source
         let side = if pool[i].msg.txn.kind == Kind::Expense {
             &mut outs
         } else {
@@ -320,12 +265,11 @@ fn resolve(pool: &[Member], cluster: &[usize]) -> Option<Movement> {
     }
 }
 
-/// The SINPE / card-payment notice names the counterpart and reference; the alert does not.
 fn best<'a>(pool: &[Member<'a>], members: &[usize]) -> &'a Msg {
     members
         .iter()
         .map(|&i| pool[i].msg)
-        .min_by_key(|msg| (is_alert(msg), msg.txn.occurred_at, msg.msgid))
+        .min_by_key(|msg| (msg.txn.occurred_at, msg.msgid))
         .expect("clusters are never empty")
 }
 
@@ -346,89 +290,26 @@ fn reference_link(a: &Msg, b: &Msg) -> bool {
         && bare_reference(a) == bare_reference(b)
         && same_money(a, b)
         && within_window(a, b)
+        && matches!(
+            (a.txn.kind, b.txn.kind),
+            (Kind::InternalTransfer | Kind::CardPayment, _)
+                | (_, Kind::InternalTransfer | Kind::CardPayment)
+        )
 }
 
-/// `ref:`-prefixed keys are bank-internal ids, not the reference both ends of a SINPE print.
+/// `ref:`-prefixed keys are bank-internal ids, not transfer references.
 fn bare_reference(msg: &Msg) -> Option<&str> {
     msg.txn
         .txn_key
         .as_deref()
-        .filter(|key| !key.starts_with("ref:") && carries_reference(msg))
-}
-
-/// Two mails that may be one movement without sharing a reference (account alert and SINPE/card payment, BAC out
-/// and Promerica card payment). The caller flags a mail with several such candidates: `pair` leaves them unlinked.
-pub fn may_mirror(a: &Msg, b: &Msg) -> bool {
-    weak_link(a, b)
-}
-
-fn weak_link(a: &Msg, b: &Msg) -> bool {
-    same_money(a, b)
-        && (alert_link(a, b) || alert_link(b, a) || bac_promerica(a, b) || bac_promerica(b, a))
-}
-
-fn alert_link(alert: &Msg, other: &Msg) -> bool {
-    if !is_alert(alert) || alert.txn.bank != other.txn.bank || !within_window(alert, other) {
-        return false;
-    }
-    let debit = alert.txn.kind == Kind::Expense;
-    let sinpe = if debit {
-        other.txn.template.ends_with(".sinpe.out")
-    } else {
-        other.txn.template.ends_with(".sinpe.in")
-    };
-    // no digits compared: alerts print the account in another numbering than the SINPE notice, and the
-    // card-payment notice names the card
-    sinpe || (debit && other.txn.kind == Kind::CardPayment)
-}
-
-fn bac_promerica(out: &Msg, payment: &Msg) -> bool {
-    matches!(&*out.txn.template, "bac.sinpe.out" | "bac.transfer.out")
-        && payment.txn.template == "promerica.card_payment"
-        && same_local_day(out, payment)
-}
-
-/// A DAVIbank card-payment mail names only the card; the out that funds it is a DAVIbank SINPE out of the same
-/// amount on the same local day. A BAC out of the same amount is the leg that topped up the DAVIbank account (real
-/// data: BAC out -> DAVIbank in -> DAVIbank out -> card), so it is not a candidate.
-fn funds_candidate(out: &Msg, payment: &Msg) -> bool {
-    payment.txn.template == "davibank.card_payment"
-        && out.txn.kind == Kind::Expense
-        && out.txn.template == "davibank.sinpe.out"
-        && same_money(out, payment)
-        && same_local_day(out, payment)
-}
-
-/// A candidate is not enough (a SINPE to a third party of the same amount would hide a real expense): the out's
-/// concept must be the bank's own card-payment marker. Without it the payment waits as `ambiguous_mirror`.
-fn funds_payment(out: &Msg, payment: &Msg) -> bool {
-    funds_candidate(out, payment)
-        && out
-            .txn
-            .merchant
-            .to_lowercase()
-            .starts_with("pago de tarjeta por dtr")
-}
-
-fn is_alert(msg: &Msg) -> bool {
-    msg.txn.template.starts_with("davibank.account.")
-}
-
-fn carries_reference(msg: &Msg) -> bool {
-    msg.txn.template.ends_with(".sinpe.out")
-        || msg.txn.template.ends_with(".sinpe.in")
-        || matches!(
-            &*msg.txn.template,
-            "bac.transfer.in" | "bac.transfer.out" | "promerica.card_payment"
-        )
+        .filter(|key| !key.starts_with("ref:"))
 }
 
 /// Templates whose time is the mail's Date header, not the bank's: only the local day is known.
 fn dated_by_header(msg: &Msg) -> bool {
     matches!(
         &*msg.txn.template,
-        "davibank.card_payment"
-            | "davibank.service"
+        "davibank.service"
             | "promerica.apply.card"
             | "promerica.apply.service"
             | "promerica.service"
@@ -488,12 +369,12 @@ mod tests {
     }
 
     #[test]
-    fn sinpe_legs_make_one_transfer() {
+    fn user_internal_transfer_legs_make_one_transfer() {
         let a = Msg {
             msgid: 1,
             txn: txn(
-                "DAVIbank",
-                "davibank.sinpe.out",
+                "Example",
+                "user:example.test:out",
                 Kind::Expense,
                 Hint::Account("1111".into()),
                 "1",
@@ -505,9 +386,9 @@ mod tests {
         let b = Msg {
             msgid: 2,
             txn: txn(
-                "DAVIbank",
-                "davibank.sinpe.in",
-                Kind::Income,
+                "Example",
+                "user:example.test:in",
+                Kind::InternalTransfer,
                 Hint::Account("2222".into()),
                 "1",
                 "CRC",
@@ -527,8 +408,8 @@ mod tests {
         let a = Msg {
             msgid: 1,
             txn: txn(
-                "DAVIbank",
-                "davibank.account.credit",
+                "Example",
+                "user:example.test:income",
                 Kind::Income,
                 Hint::Account("1111".into()),
                 "1",
@@ -540,8 +421,8 @@ mod tests {
         let b = Msg {
             msgid: 2,
             txn: txn(
-                "DAVIbank",
-                "davibank.sinpe.in",
+                "Example",
+                "user:example.test:income",
                 Kind::Income,
                 Hint::Account("2222".into()),
                 "1",
@@ -580,8 +461,8 @@ mod tests {
         let a = Msg {
             msgid: 1,
             txn: txn(
-                "DAVIbank",
-                "davibank.account.credit",
+                "Example",
+                "user:example.test:income",
                 Kind::Income,
                 Hint::Account("1111".into()),
                 "1",

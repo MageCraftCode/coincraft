@@ -1,9 +1,1 @@
-template = "bac.sinpe.in"
-kind = "Income"
-bank = "BAC"
-hint = "account:5551"
-amount = "575948.02"
-currency = "CRC"
-occurred_at = "2023-11-17T17:24:00Z"
-merchant = "CompraVenta de divisas"
-txn_key = "3483348125818108239312038"
+unparsed = true

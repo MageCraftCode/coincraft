@@ -1,10 +1,1 @@
-template = "davibank.sinpe.in"
-kind = "Income"
-bank = "DAVIbank"
-hint = "account:5551"
-amount = "92192.09"
-currency = "CRC"
-occurred_at = "2024-01-14T01:09:00Z"
-merchant = "Pago de tarjeta por DTR"
-payer = "TITULAR PRUEBA"
-txn_key = "5553287063405262246833707"
+unparsed = true

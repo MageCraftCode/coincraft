@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronDown, Info, Landmark, Layers, Lock, RotateCcw, Search, Sparkles } from '@lucide/svelte';
+	import { ChevronDown, Info, Landmark, Lock, RotateCcw, Search, Sparkles } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, t, type Key } from '#lib/i18n.svelte.ts';
 
@@ -192,21 +192,4 @@
 		<a href="/settings?tab=assistant" class="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-acct"><Sparkles class="size-4" aria-hidden="true" />{t('rules.pat.manage')}</a>
 	</section>
 
-	<details class="group {card} mt-4">
-		<summary class="flex min-h-11 cursor-pointer list-none items-center gap-3">
-			<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-surface2 text-acct"><Layers class="size-5" aria-hidden="true" /></span>
-			<span class="min-w-0 flex-1">
-				<span class="block text-lg font-semibold">{t('rules.join.title')}</span>
-				<span class="text-sm text-muted">{t('rules.join.lead')}</span>
-			</span>
-			<ChevronDown class="size-5 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
-		</summary>
-		<ol class="mt-3 list-decimal space-y-2 pl-5 text-sm">
-			<li>{t('rules.join.1')}</li>
-			<li>{t('rules.join.2')}</li>
-			<li>{t('rules.join.3')}</li>
-			<li>{t('rules.join.4')}</li>
-		</ol>
-		<p class="mt-3 flex gap-2 rounded-lg bg-surface2 px-3 py-2 text-xs text-muted"><Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t('rules.join.note')}</p>
-	</details>
 {/if}
