@@ -934,7 +934,7 @@ pub async fn update(
         // An occurrence the job has not passed yet is still owed by the rule: unlinked, it would be made again in the
         // old account (a duplicate), so it changes account on the recurrence instead.
         let e = sqlx::query!(
-            r#"SELECT e.installment_plan_id, e.currency,
+            r#"SELECT e.installment_plan_id, e.currency AS "currency!",
                       e.rule_id IS NOT NULL AND (r.done_through IS NULL OR e.occurrence_date > r.done_through) AS "owed!"
                FROM entry e LEFT JOIN recurrence_rule r ON r.id = e.rule_id WHERE e.id = $1"#,
             id
