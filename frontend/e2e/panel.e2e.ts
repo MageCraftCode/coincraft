@@ -4,7 +4,7 @@ import { ADMIN, makeUser, PW, crToday, crAt } from './helpers';
 const money = (amount: string, currency: string) =>
 	new Intl.NumberFormat('en-US', { style: 'currency', currencyDisplay: 'narrowSymbol', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount as unknown as number);
 
-async function post(page: Page, path: string, data: object, method: 'post' | 'put' = 'post') {
+async function post(page: Page, path: string, data: object, method: 'post' | 'put' | 'patch' = 'post') {
 	const response = await page.request[method](path, { data, headers: { origin: new URL(page.url() === 'about:blank' ? 'http://localhost:8088' : page.url()).origin } });
 	expect(response.ok(), await response.text()).toBe(true);
 	return response.json();
@@ -74,6 +74,11 @@ test('exclude_account_updates_totals', async ({ page }, info) => {
 	await page.reload();
 	await expect(expensesTotal(page)).toContainText(money('1000', 'CRC'));
 	await expect(toggleBtn(page)).toContainText('Custom');
+	// the set lives on the server: a browser with no local storage still has it
+	await page.evaluate(() => localStorage.clear());
+	await page.reload();
+	await expect(toggleBtn(page)).toContainText('Custom');
+	await expect(expensesTotal(page)).toContainText(money('1000', 'CRC'));
 });
 
 test('prev_next_month', async ({ page }, info) => {
@@ -161,7 +166,6 @@ test('transfer_retry_reuses_idempotency_key', async ({ page }, info) => {
 test('corrupt_stored_period_falls_back', async ({ page }, info) => {
 	await seed(page, info, 'corrupt');
 	const now = crToday().slice(0, 7);
-	const uuid = '123e4567-e89b-42d3-a456-426614174000';
 	const cases: [string, string][] = [
 		[JSON.stringify({ month: '2026-13', from: null, to: null, excluded: [] }), now],
 		[JSON.stringify({ month: 'abc', from: null, to: null, excluded: [] }), now],
@@ -169,8 +173,8 @@ test('corrupt_stored_period_falls_back', async ({ page }, info) => {
 		[JSON.stringify({ month: null, from: 'junk', to: '2026-10-01', excluded: [] }), now],
 		[JSON.stringify({ month: null, from: '2026-10-10', to: '2026-10-01', excluded: [] }), now],
 		[JSON.stringify({ month: null, from: '2024-01-01', to: '2026-01-01', excluded: [] }), now],
-		[JSON.stringify({ month: '2026-10', from: null, to: null, excluded: 'x' }), '2026-10'],
-		[JSON.stringify({ month: '2026-10', from: null, to: null, excluded: ['nope', 5, uuid] }), '2026-10'],
+		// excluded accounts used to be stored here: the leftover is dropped
+		[JSON.stringify({ month: '2026-10', from: null, to: null, excluded: ['nope', 5] }), '2026-10'],
 		['"junk"', now],
 		['not json', now]
 	];
@@ -183,7 +187,7 @@ test('corrupt_stored_period_falls_back', async ({ page }, info) => {
 		await expect(page.getByText('Internal Error')).toHaveCount(0);
 		const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('pw.period')!));
 		expect(stored.month, raw).toBe(month);
-		expect(stored.excluded.every((x: string) => x === uuid)).toBe(true);
+		expect(stored.excluded).toBeUndefined();
 	}
 });
 
@@ -221,7 +225,7 @@ test('failed_summary_never_shows_old_totals', async ({ page }, info) => {
 
 test('stale_excluded_ids_are_pruned', async ({ page }, info) => {
 	await seed(page, info, 'prune');
-	await page.addInitScript(() => localStorage.setItem('pw.period', JSON.stringify({ month: null, from: null, to: null, excluded: ['123e4567-e89b-42d3-a456-426614174000'] })));
+	await post(page, '/api/me', { hidden_accounts: ['123e4567-e89b-42d3-a456-426614174000'] }, 'patch');
 	await page.goto('/expenses');
 	await expect(toggleBtn(page)).toContainText('All accounts');
 });

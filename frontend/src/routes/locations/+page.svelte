@@ -3,7 +3,7 @@
 	import { Info } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, t } from '#lib/i18n.svelte.ts';
-	import { period } from '#lib/period.svelte.ts';
+	import { excludeQuery, period } from '#lib/period.svelte.ts';
 	import Shell from '#lib/ui/Shell.svelte';
 	import LocationRow from './LocationRow.svelte';
 	import LocationMap from './Map.svelte';
@@ -21,7 +21,7 @@
 		const mine = ++latest;
 		loading = true;
 		try {
-			const data = await ok(client.GET('/locations', { params: { query: period.excluded.length ? { exclude: period.excluded.join(',') } : {} } }));
+			const data = await ok(client.GET('/locations', { params: { query: excludeQuery() } }));
 			if (mine !== latest) return;
 			entries = data;
 			error = '';

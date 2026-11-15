@@ -144,6 +144,23 @@ async fn session_and_every_read_tool(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn summary_tool_leaves_out_the_accounts_the_user_switched_off(pool: PgPool) {
+    let (app, fx, t, _) = setup(pool.clone()).await;
+    sqlx::query("UPDATE app_user SET hidden_accounts = ARRAY[$2]::uuid[] WHERE id = $1")
+        .bind(fx.owner)
+        .bind(fx.acc)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (_, s) = call(&app, &t, "summary", json!({"month":"2026-10"})).await;
+    assert_eq!(s["expenses"], "0.00");
+    let (_, s) = call(&app, &t, "summary", json!({"month":"2026-10","exclude":""})).await;
+    assert_eq!(s["expenses"], "1000.00");
+    let (_, a) = call(&app, &t, "accounts", json!({})).await;
+    assert_eq!(a[0]["hidden"], true);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn fx_rate_reads_the_rate_table(pool: PgPool) {
     let (app, _, t, _) = setup(pool.clone()).await;
     // test-only seed: rates are written by the admin/job paths

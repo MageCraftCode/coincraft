@@ -67,8 +67,8 @@ pub async fn locations(
         )?;
         (Some(f), Some(t))
     };
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
     // shortcut: loads every visible entry, then keeps the located ones; push a
     // `latitude IS NOT NULL` filter into `entries_where` if this gets slow.
     let mut entries = sharing::entries_where(

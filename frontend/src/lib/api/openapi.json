@@ -6397,7 +6397,8 @@
           "archived",
           "sort_order",
           "access",
-          "shared"
+          "shared",
+          "hidden"
         ],
         "properties": {
           "access": {
@@ -6427,6 +6428,10 @@
           },
           "currency": {
             "type": "string"
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Switched off by the viewer: left out of totals and graphs unless `exclude` says otherwise."
           },
           "id": {
             "type": "string",
@@ -9660,6 +9665,7 @@
           "monthly_report",
           "notify_entries",
           "month_start_day",
+          "hidden_accounts",
           "commit"
         ],
         "properties": {
@@ -9673,6 +9679,14 @@
           },
           "email": {
             "type": "string"
+          },
+          "hidden_accounts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Accounts switched off: left out of totals, graphs and planning unless a request passes `exclude`."
           },
           "id": {
             "type": "string",
@@ -9727,6 +9741,17 @@
               "string",
               "null"
             ]
+          },
+          "hidden_accounts": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Replaces the whole set."
           },
           "language": {
             "type": [

@@ -25,6 +25,7 @@
 	let latest = 0,
 		shownRange = '';
 	const expense = $derived(kind === 'expense');
+	const NIL_ID = '00000000-0000-0000-0000-000000000000';
 	const catById = $derived(new Map(categories.map((category) => [category.id, category])));
 	const colors = $derived.by(() => {
 		const slices = graph?.categories ?? [];
@@ -32,7 +33,8 @@
 		return new Map(slices.map((c, i) => [c.id ?? null, list[i]]));
 	});
 	const colorOf = (id: string | null | undefined) => colors.get(id ?? null) ?? sliceColors([{ id }])[0];
-	const nameOf = (slice: Schemas['SliceOut'], tag = false) => (slice.id ? slice.name : t(tag ? 'graphs.no_tag' : 'entries.no_category'));
+	// The backend's nil-id slice holds transfers counted through a switched-off account.
+	const nameOf = (slice: Schemas['SliceOut'], tag = false) => (slice.id === NIL_ID ? t('graphs.transfers') : slice.id ? slice.name : t(tag ? 'graphs.no_tag' : 'entries.no_category'));
 	const money = (amount: string) => formatMoney(amount, graph?.currency ?? 'CRC', i18n.lang);
 	const selectedSlice = $derived(selected ? (graph?.categories.find((category) => category.id === selected) ?? null) : null);
 	const detailName = $derived(selectedSlice ? nameOf(selectedSlice) : t('graphs.all_categories'));

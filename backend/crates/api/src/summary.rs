@@ -45,7 +45,7 @@ pub enum Count {
 }
 
 /// Two-sided transfers, adjustments and split parents are skipped (the parts count); a
-/// one-sided transfer counts by its sign. `amount` is the positive magnitude in the main
+/// one-sided transfer, or one whose other leg is in an excluded account, counts by its sign. `amount` is the positive magnitude in the main
 /// currency, rounded to 2 dp per entry so a total equals the sum of its rows.
 pub fn count(e: &ViewEntry, zone: &chrono_tz::Tz, now: DateTime<Utc>) -> Count {
     // Future-dated entries are planned, not spent .
@@ -55,7 +55,7 @@ pub fn count(e: &ViewEntry, zone: &chrono_tz::Tz, now: DateTime<Utc>) -> Count {
     let expense = match e.kind.as_str() {
         "expense" => true,
         "income" => false,
-        "transfer" if e.one_sided_transfer => e.amount.is_sign_negative(),
+        "transfer" if e.one_sided_transfer || e.pair_excluded => e.amount.is_sign_negative(),
         _ => return Count::Skip,
     };
     if e.is_split_parent {
@@ -193,6 +193,7 @@ mod tests {
             created_by_me: true,
             shared: false,
             one_sided_transfer: false,
+            pair_excluded: false,
             source: None,
             original: None,
             installment: None,
@@ -302,6 +303,17 @@ mod tests {
         t.one_sided_transfer = true;
         let s = summarize(&[t], d("2026-10-01"), d("2026-11-01"), TZ, NOW);
         assert_eq!(s.expenses, dd("20"));
+    }
+
+    #[test]
+    fn pair_excluded_transfer_counts_by_sign() {
+        let at = "2026-10-05T12:00:00-06:00";
+        let mut out = ve("transfer", dd("-20"), "CRC", None, at, None);
+        let mut back = ve("transfer", dd("5"), "CRC", None, at, None);
+        out.pair_excluded = true;
+        back.pair_excluded = true;
+        let s = summarize(&[out, back], d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        assert_eq!((s.expenses, s.incomes), (dd("20"), dd("5")));
     }
 
     #[test]

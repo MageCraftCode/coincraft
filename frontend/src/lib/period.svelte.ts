@@ -1,15 +1,15 @@
+import { client } from './api';
 import { localInputNow } from './date';
 import { me } from './me.svelte';
 import * as math from './periodMath';
 import type { Lang } from './i18n.svelte';
 
 const KEY = 'pw.period';
-type Stored = { month: string | null; from: string | null; to: string | null; excluded: string[] };
+type Stored = { month: string | null; from: string | null; to: string | null };
 
 export const MAX_DAYS = 400; // the API's limit for a range
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const validDate = (v: unknown): v is string => typeof v === 'string' && DATE.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
 const spanDays = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 864e5;
 
@@ -48,16 +48,22 @@ function read(): Stored {
 	const out: Stored = {
 		month,
 		from: range ? (s.from as string) : null,
-		to: range ? (s.to as string) : null,
-		excluded: Array.isArray(s.excluded) ? s.excluded.filter((x): x is string => typeof x === 'string' && UUID.test(x)) : []
+		to: range ? (s.to as string) : null
 	};
 	if (raw !== null && raw !== JSON.stringify(out)) store(JSON.stringify(out));
 	return out;
 }
 
-/** The viewed range and the accounts left out of it; no amounts are stored. */
-export const period: Stored = $state(read());
-const save = () => store(JSON.stringify(period));
+/**
+ * The viewed range (kept in localStorage) and the accounts switched off, which live on the server
+ * (`me.hidden_accounts`) so every device and the MCP agent see the same set. Until /me
+ * has answered, queries omit `exclude` and the server applies the stored set itself. `synced` is
+ * deliberately not reactive: flipping it must not refetch what the server already answered.
+ */
+export const period: Stored & { excluded: string[] } = $state({ ...read(), excluded: [] });
+let synced = false;
+let earlyListed: string[] | null = null;
+const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to }));
 const day = (iso: string, delta = 0) => new Date(Date.parse(`${iso}T00:00:00Z`) + delta * 864e5);
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -104,21 +110,40 @@ export function setRange(from: string, to: string): void {
 	save();
 }
 
+/** The server's set, from `GET /me`. */
+export function loadExcluded(ids: string[]): void {
+	if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
+	synced = true;
+	const l = earlyListed;
+	earlyListed = null; // once: a later /me refresh must not prune with a stale account list
+	if (l) pruneExcluded(l);
+}
+
+/** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
 export function setExcluded(ids: string[]): void {
+	const before = period.excluded;
 	period.excluded = ids;
-	save();
+	client.PATCH('/me', { body: { hidden_accounts: ids } }).then(({ error }) => {
+		if (error) period.excluded = before;
+	}, () => (period.excluded = before));
 }
 
 /** Forget excluded ids that are no longer listed (archived or unshared accounts). */
 export function pruneExcluded(listed: string[]): void {
+	if (!synced) {
+		earlyListed = listed; // the accounts can arrive before /me: prune once the set is known
+		return;
+	}
 	const kept = period.excluded.filter((id) => listed.includes(id));
 	if (kept.length !== period.excluded.length) setExcluded(kept);
 }
 
 export function toggleAccount(id: string): void {
-	period.excluded = period.excluded.includes(id) ? period.excluded.filter((x) => x !== id) : [...period.excluded, id];
-	save();
+	setExcluded(period.excluded.includes(id) ? period.excluded.filter((x) => x !== id) : [...period.excluded, id]);
 }
+
+/** `exclude` for a query; an explicit empty one overrides the server's stored set. */
+export const excludeQuery = (): { exclude?: string } => (synced ? { exclude: period.excluded.join(',') } : {});
 
 /** Bounds of the viewed range as local dates, `to` exclusive. */
 export function bounds(): { from: string; to: string } {
@@ -128,7 +153,7 @@ export function bounds(): { from: string; to: string } {
 
 export function rangeQuery(): { month?: string; from?: string; to?: string; exclude?: string } {
 	const q = period.month ? { month: period.month } : { from: period.from!, to: period.to! };
-	return period.excluded.length ? { ...q, exclude: period.excluded.join(',') } : q;
+	return { ...q, ...excludeQuery() };
 }
 
 const locale = (lang: Lang) => (lang === 'es' ? 'es-CR' : 'en-US');

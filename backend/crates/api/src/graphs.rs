@@ -55,6 +55,17 @@ fn sorted<T>(m: HashMap<Option<Uuid>, T>, key: impl Fn(&T) -> (Decimal, &str)) -
     v
 }
 
+/// Slice id of transfers counted through an excluded account; the UI shows its own label.
+pub const TRANSFERS_SLICE: Uuid = Uuid::nil();
+
+/// The category an entry is charted under; such transfers get their own slice, not "uncategorized".
+fn cat_key(e: &ViewEntry) -> Option<Uuid> {
+    if e.pair_excluded {
+        return Some(TRANSFERS_SLICE);
+    }
+    e.category.as_ref().map(|c| c.id)
+}
+
 /// `entries` must reach back to `months_from` (first day of a financial period); only
 /// `[from, to)` local days feed the totals, categories and tags, while `months` (one row per
 /// period, labelled `YYYY-MM` by its start month) runs from `months_from` to the period of the
@@ -102,14 +113,17 @@ pub fn chart(
             } if expense == (kind == Kind::Expense) => (day, amount),
             Count::Counted { .. } => continue,
         };
-        let id = e.category.as_ref().map(|c| c.id);
+        let id = cat_key(e);
         if day >= from && day < to {
             let c = cats.entry(id).or_insert_with(|| CatSlice {
                 id,
-                name: e
-                    .category
-                    .as_ref()
-                    .map_or(String::new(), |c| c.name.clone()),
+                name: if e.pair_excluded {
+                    "Transfers".into()
+                } else {
+                    e.category
+                        .as_ref()
+                        .map_or(String::new(), |c| c.name.clone())
+                },
                 sum: Decimal::ZERO,
                 count: 0,
             });
@@ -207,7 +221,7 @@ pub fn movements(
         if expense != (kind == Kind::Expense)
             || day < from
             || day >= to
-            || (category.is_some() && category != e.category.as_ref().map(|c| c.id))
+            || (category.is_some() && category != cat_key(&e))
             || (tag.is_some_and(|t| !e.tags.iter().any(|x| x.id == t)))
         {
             continue;
@@ -288,6 +302,7 @@ mod tests {
             created_by_me: true,
             shared: false,
             one_sided_transfer: false,
+            pair_excluded: false,
             source: None,
             original: None,
             installment: None,
@@ -342,6 +357,27 @@ mod tests {
             .collect();
         assert_eq!(got, [("C1", dd("20.02"), 2), ("C2", dd("5"), 1)]);
         assert_eq!((ch.total, ch.count), (dd("25.02"), 3));
+    }
+
+    #[test]
+    fn chart_puts_pair_excluded_transfer_in_its_own_slice() {
+        let mut t = ve("transfer", "-30", AT, None, &[]);
+        t.pair_excluded = true;
+        let u = ve("expense", "-5", AT, None, &[]);
+        let ch = run(&[t, u], None);
+        let got: Vec<_> = ch
+            .categories
+            .iter()
+            .map(|c| (c.id, c.name.as_str(), c.sum))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (Some(TRANSFERS_SLICE), "Transfers", dd("30")),
+                (None, "", dd("5"))
+            ]
+        );
+        assert_eq!(run(&[ve("transfer", "-30", AT, None, &[])], None).count, 0);
     }
 
     #[test]

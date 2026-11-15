@@ -52,6 +52,9 @@ pub struct ViewEntry {
     pub created_by_me: bool,
     pub shared: bool,
     pub one_sided_transfer: bool,
+    /// A transfer whose other leg is in an account the request excludes (a switched-off savings
+    /// envelope): counted as an expense or income by its sign, like a one-sided one.
+    pub pair_excluded: bool,
     pub category: Option<ViewCategory>,
     pub tags: Vec<ViewTag>,
     /// `mcp:<token name>` for entries an agent wrote.
@@ -118,6 +121,7 @@ pub async fn entries_where(
                e.created_by IS NOT DISTINCT FROM pw_uid() AS "by_me!",
                a.owner_id = pw_uid() AS "own!",
                (e.kind = 'transfer' AND p.id IS NULL) AS "one_sided!",
+               COALESCE(e.kind = 'transfer' AND p.account_id = ANY($5), false) AS "pair_excluded!",
                oc.id AS "oc_id?", oc.name AS "oc_name?", oc.is_system AS "oc_system?",
                mc.id AS "mc_id?", mc.name AS "mc_name?",
                sc.id AS "sc_id?",
@@ -307,6 +311,7 @@ pub async fn entries_where(
                 created_by_me: r.by_me,
                 shared: !r.own,
                 one_sided_transfer: one_sided,
+                pair_excluded: r.pair_excluded,
                 source: r.source,
                 original: r.original_amount.zip(r.original_currency),
                 rule: r.rule_id.zip(r.occurrence_date),

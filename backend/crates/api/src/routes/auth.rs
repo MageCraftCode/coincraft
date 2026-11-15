@@ -167,6 +167,8 @@ pub struct MeOut {
     notify_entries: bool,
     /// Day (1..=28) the financial month starts on; 1 = calendar month.
     month_start_day: i16,
+    /// Accounts switched off: left out of totals, graphs and planning unless a request passes `exclude`.
+    hidden_accounts: Vec<Uuid>,
     /// Build commit (`git describe` at build time, or `dev`); signed-in users only.
     commit: &'static str,
 }
@@ -174,7 +176,7 @@ pub struct MeOut {
 #[utoipa::path(get, path = "/me", responses((status = 200, body = MeOut)))]
 pub async fn me(State(st): State<AppState>, u: AuthUser) -> Result<Json<MeOut>, AppError> {
     let r = sqlx::query!(
-        "SELECT display_name, language, theme, timezone, main_currency, monthly_report, notify_entries, month_start_day FROM app_user WHERE id = $1",
+        "SELECT display_name, language, theme, timezone, main_currency, monthly_report, notify_entries, month_start_day, hidden_accounts FROM app_user WHERE id = $1",
         u.id
     )
     .fetch_one(&st.pool)
@@ -211,6 +213,7 @@ pub async fn me(State(st): State<AppState>, u: AuthUser) -> Result<Json<MeOut>, 
         monthly_report: r.monthly_report,
         notify_entries: r.notify_entries,
         month_start_day: r.month_start_day,
+        hidden_accounts: r.hidden_accounts,
         commit: crate::COMMIT,
     }))
 }
@@ -242,6 +245,8 @@ pub struct MePatch {
     notify_entries: Option<Option<bool>>,
     #[serde(default, deserialize_with = "crate::util::double_option")]
     month_start_day: Option<Option<i16>>,
+    /// Replaces the whole set.
+    hidden_accounts: Option<Vec<Uuid>>,
 }
 
 /// `PATCH /api/me`: the caller's own settings (currency, language, theme, timezone); answers like `GET`.
@@ -283,6 +288,9 @@ pub async fn update_me(
     if month_start_day.is_some_and(|d| !(1..=28).contains(&d)) {
         return Err(AppError::Validation("invalid_month_start_day"));
     }
+    if r.hidden_accounts.as_ref().is_some_and(|h| h.len() > 500) {
+        return Err(AppError::Validation("invalid_hidden_accounts"));
+    }
     let display_name = match crate::util::present(r.display_name)? {
         Some(n) => {
             let n = n.trim().to_owned();
@@ -300,7 +308,8 @@ pub async fn update_me(
                 timezone = COALESCE($5, timezone),
                 monthly_report = COALESCE($6, monthly_report),
                 notify_entries = COALESCE($8, notify_entries),
-                month_start_day = COALESCE($9, month_start_day)
+                month_start_day = COALESCE($9, month_start_day),
+                hidden_accounts = COALESCE($10, hidden_accounts)
          WHERE id = $1",
         u.id,
         currency,
@@ -310,7 +319,8 @@ pub async fn update_me(
         crate::util::present(r.monthly_report)?,
         display_name,
         crate::util::present(r.notify_entries)?,
-        month_start_day
+        month_start_day,
+        r.hidden_accounts.as_deref()
     )
     .execute(&st.pool)
     .await?;
@@ -1203,6 +1213,10 @@ mod tests {
             (Some("light"), Some("en"))
         );
         for (body, code) in [
+            (
+                json!({"hidden_accounts": vec![uuid::Uuid::nil(); 501]}),
+                "invalid_hidden_accounts",
+            ),
             (json!({"language": "pt"}), "invalid_language"),
             (json!({"theme": "blue"}), "invalid_theme"),
             (json!({"timezone": "Mars/Base"}), "invalid_timezone"),

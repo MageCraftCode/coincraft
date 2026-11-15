@@ -13,7 +13,7 @@
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { formatMoney, parseKeypad } from '#lib/money.ts';
-	import { currentLabel, labelOf, period } from '#lib/period.svelte.ts';
+	import { currentLabel, excludeQuery, labelOf, period } from '#lib/period.svelte.ts';
 	import Shell from '#lib/ui/Shell.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 
@@ -79,7 +79,7 @@
 		if (!start) return;
 		const mine = ++latest; loading = true;
 		try {
-			const query = { from: start, months: span, estimates, ...(period.excluded.length ? { exclude: period.excluded.join(',') } : {}) };
+			const query = { from: start, months: span, estimates, ...excludeQuery() };
 			const result = await ok(client.GET('/planning', { params: { query } }));
 			if (mine !== latest) return;
 			data = result; error = '';

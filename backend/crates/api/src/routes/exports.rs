@@ -140,6 +140,7 @@ pub async fn create(
         &Filter {
             from: Some(from),
             to: Some(to),
+            // The explicit list only: the UI always sends it, so the stored switched-off set must not apply.
             exclude: Some(r.exclude).filter(|x| !x.is_empty()),
             ..Filter::default()
         },

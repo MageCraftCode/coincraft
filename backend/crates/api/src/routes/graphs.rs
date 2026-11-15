@@ -98,7 +98,6 @@ pub async fn graphs(
         tz,
         u.month_start_day,
     )?;
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let (from_day, to_day) = (local_date(from, tz), local_date(to, tz));
     let last = to_day.pred_opt().unwrap_or(to_day);
     let months_from = label_of(last, u.month_start_day)
@@ -107,6 +106,7 @@ pub async fn graphs(
         .ok_or(AppError::Validation("invalid_date"))?;
     let fetch_from = local_midnight(months_from, tz).ok_or(AppError::Validation("invalid_date"))?;
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
     let entries = sharing::entries_where(
         &mut tx,
         &Filter {
@@ -236,8 +236,8 @@ pub async fn graph_entries(
         tz,
         u.month_start_day,
     )?;
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
     let entries = sharing::entries_where(
         &mut tx,
         &Filter {

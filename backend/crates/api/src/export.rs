@@ -103,7 +103,14 @@ pub fn rows(
     sorted
         .into_iter()
         .filter_map(|e| {
-            let kind = ExportKind::from_str(&e.kind).filter(|k| kinds.contains(k))?;
+            // Only the request's explicit `exclude` applies here (the UI always sends it), never the stored set.
+            // Like the totals: a transfer into an excluded account is an expense or income.
+            let kind = match (e.pair_excluded, e.amount.is_sign_negative()) {
+                (true, true) => "expense",
+                (true, false) => "income",
+                _ => e.kind.as_str(),
+            };
+            let kind = ExportKind::from_str(kind).filter(|k| kinds.contains(k))?;
             Some(Row {
                 kind,
                 local: tz
@@ -367,6 +374,7 @@ mod tests {
             created_by_me: true,
             shared: false,
             one_sided_transfer: false,
+            pair_excluded: false,
             source: None,
             original: None,
             installment: None,

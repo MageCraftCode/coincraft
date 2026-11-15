@@ -12,7 +12,7 @@
 	import { me } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { BRAND } from '#lib/brand.ts';
-	import { initPeriod, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
+	import { initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
 	import { loadSummary, summary } from '#lib/summary.svelte.ts';
 	import { applyTheme } from '#lib/theme.ts';
 	import AccountsPanel from './AccountsPanel.svelte';
@@ -49,6 +49,7 @@
 				me.timezone = m.timezone;
 				me.monthStartDay = m.month_start_day;
 				initPeriod(m.timezone, m.month_start_day);
+				loadExcluded(m.hidden_accounts);
 			})
 			.catch((error) => {
 				if (error instanceof TypeError) offline = true;

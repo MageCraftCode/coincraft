@@ -505,15 +505,38 @@ pub struct ListQuery {
     exclude: Option<String>,
 }
 
-/// `exclude=<uuid>,<uuid>`; a bad id is a 400.
-pub(crate) fn parse_exclude(s: Option<&str>) -> Result<Option<Vec<Uuid>>, AppError> {
-    s.filter(|s| !s.is_empty())
-        .map(|s| {
-            s.split(',')
-                .map(|i| i.parse().map_err(|_| AppError::Validation("bad_request")))
-                .collect()
-        })
-        .transpose()
+/// `exclude=<uuid>,<uuid>`; a bad id is a 400. Absent = the caller's switched-off accounts
+/// (`app_user.hidden_accounts`); present but empty = none. `tx` must come from `db::as_user`.
+pub(crate) async fn parse_exclude(
+    tx: &mut sqlx::PgConnection,
+    s: Option<&str>,
+) -> Result<Option<Vec<Uuid>>, AppError> {
+    let Some(s) = s else {
+        let h = sqlx::query_scalar!(
+            r#"SELECT hidden_accounts AS "h!" FROM app_user WHERE id = pw_uid()"#
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        return Ok(Some(h).filter(|h| !h.is_empty()));
+    };
+    if s.is_empty() {
+        return Ok(None);
+    }
+    s.split(',')
+        .map(|i| i.parse().map_err(|_| AppError::Validation("bad_request")))
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
+/// An account asked for by id is shown even when the user switched it off.
+async fn default_exclude(
+    tx: &mut sqlx::PgConnection,
+    q: &ListQuery,
+) -> Result<Option<Vec<Uuid>>, AppError> {
+    match (q.account, &q.exclude) {
+        (Some(_), None) => Ok(None),
+        _ => parse_exclude(tx, q.exclude.as_deref()).await,
+    }
 }
 
 /// RFC 3339, or `YYYY-MM-DD` = start of that day in the caller's timezone.
@@ -565,8 +588,8 @@ pub async fn list(
         &u.timezone,
         u.month_start_day,
     )?;
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = default_exclude(&mut tx, &q).await?;
     if let Some(acc) = q.account {
         sqlx::query_scalar!("SELECT pw_account_access($1)", acc)
             .fetch_one(&mut *tx)
@@ -623,8 +646,8 @@ pub async fn projected(
         &u.timezone,
         u.month_start_day,
     )?;
-    let exclude = parse_exclude(q.exclude.as_deref())?;
     let mut tx = as_user(&st.pool, u.id).await?;
+    let exclude = default_exclude(&mut tx, &q).await?;
     if let Some(acc) = q.account {
         sqlx::query_scalar!("SELECT pw_account_access($1)", acc)
             .fetch_one(&mut *tx)
@@ -934,7 +957,7 @@ pub async fn update(
         // An occurrence the job has not passed yet is still owed by the rule: unlinked, it would be made again in the
         // old account (a duplicate), so it changes account on the recurrence instead.
         let e = sqlx::query!(
-            r#"SELECT e.installment_plan_id, e.currency,
+            r#"SELECT e.installment_plan_id, e.currency AS "currency!",
                       e.rule_id IS NOT NULL AND (r.done_through IS NULL OR e.occurrence_date > r.done_through) AS "owed!"
                FROM entry e LEFT JOIN recurrence_rule r ON r.id = e.rule_id WHERE e.id = $1"#,
             id
@@ -2581,6 +2604,29 @@ mod tests {
             (s, e["code"].as_str()),
             (StatusCode::BAD_REQUEST, Some("split_sum")),
             "checked against the amount committed meanwhile"
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn asking_for_a_switched_off_account_by_id_lists_it(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        sqlx::query("UPDATE app_user SET hidden_accounts = ARRAY[$2]::uuid[] WHERE id = $1")
+            .bind(fx.owner)
+            .bind(fx.acc)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(list(&app, &o, "month=2026-10").await.len(), 0);
+        let by_id = format!("month=2026-10&account={}", fx.acc);
+        assert_eq!(list(&app, &o, &by_id).await.len(), 1);
+        assert_eq!(
+            list(&app, &o, &format!("{by_id}&exclude={}", fx.acc))
+                .await
+                .len(),
+            0
         );
     }
 

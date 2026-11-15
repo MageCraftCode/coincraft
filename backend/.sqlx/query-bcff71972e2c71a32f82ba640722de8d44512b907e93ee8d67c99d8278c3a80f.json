@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT main_currency, hidden_accounts FROM app_user WHERE id = pw_uid()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "main_currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "main_currency"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "hidden_accounts",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "hidden_accounts"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bcff71972e2c71a32f82ba640722de8d44512b907e93ee8d67c99d8278c3a80f"
+}
