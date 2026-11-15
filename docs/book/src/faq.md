@@ -14,6 +14,8 @@
 
 **Can I add currencies or banks?** Currencies: no. Banks: via the AI assistant or a parser contribution ([how](contributing-banks.md)).
 
+**Why is a SINPE, transfer, account-movement or card-payment email in Review?** Those emails are no longer read automatically. They appear in **Not understood**; create the movement by hand or build a private pattern for the bank's domain.
+
 **Is there a mobile app?** It is an installable PWA (browser menu, Add to Home Screen; needs https). iOS push works only for an installed PWA.
 
 **Can I export my data?** Yes: CSV and XLSX, and everything lives in a standard PostgreSQL database you control.
