@@ -2753,7 +2753,10 @@ export interface components {
             caddy_cidrs: string[];
             /** @description The IP this server derived for the request (what throttling and the audit trail see). */
             client_ip: string;
-            /** @description `/mcp` answers 404 to this request: the peer is the public tunnel, or the MCP switch is off. */
+            /**
+             * @description `/mcp` answers 404 to this request: the peer is the public tunnel and OAuth is off (`PUBLIC_URL` unset), or the MCP switch is off.
+             *     With OAuth on, the tunnel reaches `/mcp` only with an OAuth-issued token.
+             */
             mcp_refused: boolean;
             /** @description The TCP peer, before any forwarded header; `none` when unknown. */
             peer: string;

@@ -38,18 +38,26 @@ async fn form(app: &Router, pairs: &[(&str, &str)]) -> (StatusCode, HeaderMap, V
     (s, h, serde_json::from_slice(&b).unwrap_or(Value::Null))
 }
 async fn mcp(app: &Router, token: &str) -> (StatusCode, HeaderMap) {
+    mcp_from(app, Some(token), "192.0.2.9").await
+}
+async fn mcp_from(app: &Router, token: Option<&str>, peer: &str) -> (StatusCode, HeaderMap) {
     let mut req = Request::builder()
         .method(Method::POST)
         .uri("/mcp")
         .header("host", "localhost")
-        .header("authorization", format!("Bearer {token}"))
         .header("content-type", "application/json")
         .body(Body::from(
             json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}).to_string(),
         ))
         .unwrap();
+    if let Some(t) = token {
+        req.headers_mut().insert(
+            header::AUTHORIZATION,
+            format!("Bearer {t}").parse().unwrap(),
+        );
+    }
     req.extensions_mut().insert(ConnectInfo(
-        "192.0.2.9:5".parse::<std::net::SocketAddr>().unwrap(),
+        format!("{peer}:5").parse::<std::net::SocketAddr>().unwrap(),
     ));
     let res = app.clone().oneshot(req).await.unwrap();
     (res.status(), res.headers().clone())
@@ -627,4 +635,82 @@ async fn consent_page_cannot_be_framed(pool: PgPool) {
         res.headers()[header::CONTENT_SECURITY_POLICY],
         "frame-ancestors 'none'"
     );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn tunnel_peers_reach_mcp_only_with_an_oauth_token(pool: PgPool) {
+    const TUNNEL: &str = "172.30.0.2";
+    let mut st = state(pool);
+    st.public_url = Some(ISS.into());
+    st.proxies.tunnel_peers = vec!["172.30.0.0/24".parse().unwrap()];
+    make_user(&st, "a@x.io", PW, false).await;
+    let app = crate::app(st.clone(), "/nonexistent");
+    let c = login(app.clone(), "a@x.io", PW).await;
+    let (_, b) = tokens(&app, &c, json!([])).await;
+    let oauth = str_of(&b, "access_token");
+    let (_, _, plain) = call(
+        app.clone(),
+        Method::POST,
+        "/api/me/tokens",
+        Some(&c),
+        Some(json!({"name": "agent", "scopes": ["read"], "days": 30})),
+    )
+    .await;
+    let plain = str_of(&plain, "token");
+    let challenge =
+        format!("Bearer resource_metadata=\"{ISS}/.well-known/oauth-protected-resource\"");
+
+    let (s, _) = mcp_from(&app, Some(&oauth), TUNNEL).await;
+    assert_eq!(s, StatusCode::OK, "OAuth token over the tunnel");
+    let (s, _) = mcp_from(&app, Some(&plain), TUNNEL).await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "plain API token over the tunnel");
+    for t in [None, Some("cc_bogus")] {
+        let (s, h) = mcp_from(&app, t, TUNNEL).await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED, "{t:?}");
+        assert_eq!(h[header::WWW_AUTHENTICATE], challenge.as_str());
+    }
+    // LAN is unchanged: both kinds work.
+    assert_eq!(
+        mcp_from(&app, Some(&oauth), "192.0.2.9").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        mcp_from(&app, Some(&plain), "192.0.2.9").await.0,
+        StatusCode::OK
+    );
+    // A revoked grant is dead over the tunnel too.
+    sqlx::query!("DELETE FROM api_token WHERE grant_id IS NOT NULL")
+        .execute(&st.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        mcp_from(&app, Some(&oauth), TUNNEL).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    // The instance switch still applies everywhere.
+    let (_, b) = tokens(&app, &c, json!([])).await;
+    sqlx::query!("UPDATE instance_setting SET mcp_enabled = false")
+        .execute(&st.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        mcp_from(&app, Some(&str_of(&b, "access_token")), TUNNEL)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn tunnel_stays_closed_without_public_url(pool: PgPool) {
+    let mut st = state(pool);
+    st.proxies.tunnel_peers = vec!["172.30.0.0/24".parse().unwrap()];
+    make_user(&st, "a@x.io", PW, false).await;
+    let app = crate::app(st, "/nonexistent");
+    for t in [None, Some("cc_bogus")] {
+        assert_eq!(
+            mcp_from(&app, t, "172.30.0.2").await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
 }

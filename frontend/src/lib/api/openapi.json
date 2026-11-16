@@ -8218,7 +8218,7 @@
           },
           "mcp_refused": {
             "type": "boolean",
-            "description": "`/mcp` answers 404 to this request: the peer is the public tunnel, or the MCP switch is off."
+            "description": "`/mcp` answers 404 to this request: the peer is the public tunnel and OAuth is off (`PUBLIC_URL` unset), or the MCP switch is off.\nWith OAuth on, the tunnel reaches `/mcp` only with an OAuth-issued token."
           },
           "peer": {
             "type": "string",

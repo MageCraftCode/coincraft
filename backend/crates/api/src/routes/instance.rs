@@ -28,7 +28,8 @@ pub struct Diagnostics {
     caddy_cidrs: Vec<String>,
     /// `COINCRAFT_TUNNEL_CIDR`, as parsed.
     tunnel_cidrs: Vec<String>,
-    /// `/mcp` answers 404 to this request: the peer is the public tunnel, or the MCP switch is off.
+    /// `/mcp` answers 404 to this request: the peer is the public tunnel and OAuth is off (`PUBLIC_URL` unset), or the MCP switch is off.
+    /// With OAuth on, the tunnel reaches `/mcp` only with an OAuth-issued token.
     mcp_refused: bool,
 }
 
@@ -57,7 +58,8 @@ pub async fn diagnostics(
         },
         caddy_cidrs: cidrs(&p.caddy),
         tunnel_cidrs: cidrs(&p.tunnel_peers),
-        mcp_refused: crate::mcp::peer_is_public(&st, ci) || !crate::mcp::enabled(&st).await,
+        mcp_refused: (crate::mcp::peer_is_public(&st, ci) && st.public_url.is_none())
+            || !crate::mcp::enabled(&st).await,
     })
 }
 

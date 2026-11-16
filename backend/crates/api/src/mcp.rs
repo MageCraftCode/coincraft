@@ -1,4 +1,4 @@
-//! MCP server at `/mcp`: Streamable HTTP, JSON-RPC 2.0, bearer API tokens only, local network only.
+//! MCP server at `/mcp`: Streamable HTTP, JSON-RPC 2.0, bearer API tokens only. The public tunnel reaches it only with an OAuth-issued token (and `PUBLIC_URL` set).
 //! Hand-written (initialize, tools/list, tools/call; no resources/prompts) instead of `rmcp`: the
 //! protocol surface is three methods, and rmcp would add a large dependency tree plus its own
 //! auth and session layers beside ours. Most read tools call the existing `/api` routes in-process
@@ -545,6 +545,18 @@ fn is_public(st: &AppState, req: &Request) -> bool {
     peer_is_public(st, req.extensions().get::<ConnectInfo<SocketAddr>>())
 }
 
+async fn is_oauth_token(st: &AppState, token: &str) -> bool {
+    sqlx::query_scalar!(
+        r#"SELECT grant_id IS NOT NULL AS "g!" FROM api_token WHERE token_hash = $1"#,
+        auth::hash_token(token)
+    )
+    .fetch_optional(&st.pool)
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or(false)
+}
+
 /// Also what the admin diagnostics report.
 pub(crate) fn peer_is_public(st: &AppState, peer: Option<&ConnectInfo<SocketAddr>>) -> bool {
     // No peer address (never in production) is treated as public: fail closed.
@@ -578,7 +590,9 @@ fn unauthorized(st: &AppState) -> Response {
 
 async fn handle(State(m): State<Mcp>, req: Request) -> Response {
     // The tunnel check needs no DB; then the instance switch (Administración): a failed read answers like "off".
-    if is_public(&m.st, &req) || !enabled(&m.st).await {
+    // The tunnel is closed unless OAuth is on; with it, only OAuth-issued tokens pass (checked after auth).
+    let public = is_public(&m.st, &req);
+    if (public && m.st.public_url.is_none()) || !enabled(&m.st).await {
         return StatusCode::NOT_FOUND.into_response();
     }
     if req.method() != Method::POST {
@@ -618,6 +632,10 @@ async fn handle(State(m): State<Mcp>, req: Request) -> Response {
         Err(AppError::Unauthorized) => return unauthorized(&m.st),
         Err(e) => return e.into_response(),
     };
+    // Anything else over the tunnel answers 404, like the closed tunnel, so a stolen API token learns nothing.
+    if public && !is_oauth_token(&m.st, &token).await {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     let key = hex::encode(&auth::hash_token(&token)[..8]);
     if !m.st.rate_allowed(user.id, &format!("mcp:{key}"), RATE) {
         return AppError::TooManyAttempts.into_response();
