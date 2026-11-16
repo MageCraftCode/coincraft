@@ -1,12 +1,284 @@
 //! Telegram Bot API transport. The bot token sits in the request URL, so a `reqwest::Error`
 //! (its Display and Debug print the URL) is never formatted, logged or returned: every failure
 //! is mapped to a fixed code.
-use super::{Outgoing, SendError};
+use super::{Kind, Outgoing, SendError, templates};
 use crate::AppState;
 use serde_json::{Value, json};
 use std::time::Duration;
 
 const MAX_BODY: usize = 1 << 20;
+
+/// Telegram's HTML body, rebuilt from the plain `render()` text so the other channels stay as they
+/// are. Every text is escaped; the amount appears only for entry kinds (it is already in their text).
+fn visual(out: &Outgoing) -> String {
+    let es = out.lang == "es";
+    let t = |e: &'static str, n: &'static str| if es { e } else { n };
+    let text = out.text.as_str();
+    let inner = |p: &str, s: &str| {
+        text.strip_prefix(p)
+            .and_then(|x| x.strip_suffix(s))
+            .unwrap_or(text)
+            .to_owned()
+    };
+    let none = || text.to_owned();
+    let mut account = None;
+    let (icon, title, detail, label): (&str, String, String, Option<&str>) = match out.kind {
+        Kind::EntryCreated => {
+            let (icon, title, detail, acc, label) = entry(text, es);
+            account = acc;
+            (icon, title, detail, label)
+        }
+        Kind::Reminder => (
+            "🔔",
+            t("CoinCraft te recuerda", "CoinCraft reminds you").into(),
+            inner(t("Recordatorio: ", "Reminder: "), ""),
+            Some(t("Abrir movimientos", "Open entries")),
+        ),
+        Kind::RecurringCreated => (
+            "⚪",
+            t(
+                "CoinCraft registró un movimiento recurrente",
+                "CoinCraft recorded a recurring entry",
+            )
+            .into(),
+            none(),
+            Some(t("Abrir movimientos", "Open entries")),
+        ),
+        Kind::AccountBelowLimit => (
+            "⚠️",
+            t(
+                "CoinCraft avisa: cuenta bajo su límite",
+                "CoinCraft warns: account below its limit",
+            )
+            .into(),
+            inner(
+                t("Cuenta bajo su límite: ", "Account below its limit: "),
+                "",
+            ),
+            Some(t("Abrir cuentas", "Open accounts")),
+        ),
+        Kind::Budget80 => (
+            "⚠️",
+            t(
+                "CoinCraft avisa: presupuesto al 80 %",
+                "CoinCraft warns: budget at 80%",
+            )
+            .into(),
+            format!(
+                "{}{}",
+                inner(
+                    "",
+                    t(
+                        " llegó al 80 % del presupuesto",
+                        " reached 80% of its budget"
+                    )
+                ),
+                t(" se acerca al límite", " is nearing its limit")
+            ),
+            Some(t("Abrir presupuesto", "Open budget")),
+        ),
+        Kind::Budget100 => (
+            "‼️",
+            t(
+                "CoinCraft avisa: presupuesto al 100 %",
+                "CoinCraft warns: budget at 100%",
+            )
+            .into(),
+            format!(
+                "{}{}",
+                inner(
+                    "",
+                    t(
+                        " llegó al 100 % del presupuesto",
+                        " reached 100% of its budget"
+                    )
+                ),
+                t(" llegó al límite", " reached its limit")
+            ),
+            Some(t("Abrir presupuesto", "Open budget")),
+        ),
+        Kind::JobPaused => (
+            "⏸️",
+            format!(
+                "{} {}",
+                t("CoinCraft avisa:", "CoinCraft warns:"),
+                inner(
+                    "",
+                    t(
+                        " en pausa: credencial rechazada",
+                        " paused: credential rejected"
+                    )
+                ) + t(" en pausa", " paused")
+            ),
+            t("Credencial rechazada", "Credential rejected").into(),
+            Some(t("Abrir", "Open")),
+        ),
+        Kind::ReportReady => (
+            "📊",
+            t("CoinCraft: informe listo", "CoinCraft: report ready").into(),
+            if es {
+                inner("Tu informe de ", " está listo")
+            } else {
+                inner("Your ", " report is ready")
+            },
+            Some(t("Abrir informe", "Open report")),
+        ),
+        Kind::FxFailing => (
+            "🟡",
+            t(
+                "CoinCraft avisa: sin tipo de cambio",
+                "CoinCraft warns: no exchange rate",
+            )
+            .into(),
+            t(
+                "No se pudo obtener el de hoy",
+                "Today's rate could not be fetched",
+            )
+            .into(),
+            Some(t("Abrir administración", "Open administration")),
+        ),
+        Kind::MailPaused => (
+            "⏸️",
+            t(
+                "CoinCraft avisa: lectura de correo en pausa",
+                "CoinCraft warns: mail reading paused",
+            )
+            .into(),
+            "–".into(),
+            Some(t("Abrir importación bancaria", "Open bank import")),
+        ),
+        Kind::PasswordReset | Kind::EmailChanged | Kind::TotpDisabled => (
+            "🟣",
+            t("CoinCraft avisa: seguridad", "CoinCraft warns: security").into(),
+            none(),
+            Some(t("Revisar seguridad", "Review security")),
+        ),
+        Kind::AccountsReceived | Kind::AccountsMoved => (
+            "👥",
+            t("CoinCraft avisa: cuentas", "CoinCraft warns: accounts").into(),
+            none(),
+            Some(t("Abrir cuentas", "Open accounts")),
+        ),
+        Kind::Test => (
+            "✅",
+            t("CoinCraft confirma: prueba", "CoinCraft confirms: test").into(),
+            t("Telegram está conectado", "Telegram is connected").into(),
+            None,
+        ),
+    };
+    let link = out
+        .url
+        .as_deref()
+        .zip(label)
+        .map(|(u, l)| format!("<a href=\"{}\">{l}</a>", templates::esc(u)));
+    let last = match (account, link) {
+        (Some(a), Some(l)) => Some(format!("{} · {l}", templates::esc(&a))),
+        (Some(a), None) => Some(templates::esc(&a)),
+        (None, l) => l,
+    };
+    let mut body = format!(
+        "<b>{icon} {}</b>\n{}",
+        templates::esc(&title),
+        templates::esc(&detail)
+    );
+    if let Some(l) = last {
+        body.push('\n');
+        body.push_str(&l);
+    }
+    body
+}
+
+type Parts = (
+    &'static str,
+    String,
+    String,
+    Option<String>,
+    Option<&'static str>,
+);
+
+/// Entry text is "<head> · <desc> · <accounts>" (desc may be missing); a bulk-import summary is
+/// "<n> imported · <accounts>". Anything that does not fit still goes out, as raw text.
+fn entry(text: &str, es: bool) -> Parts {
+    let t = |e: &'static str, n: &'static str| if es { e } else { n };
+    let parts: Vec<&str> = text.split(" · ").collect();
+    let open = Some(t("Abrir movimiento", "Open entry"));
+    if parts.len() < 2 {
+        let icon = if text.starts_with('+') {
+            "🟢"
+        } else {
+            "🔴"
+        };
+        return (icon, "CoinCraft".into(), text.into(), None, None);
+    }
+    let (head, accounts) = (parts[0], parts[parts.len() - 1]);
+    let desc = parts[1..parts.len() - 1].join(" · ");
+    if parts.len() == 2
+        && (head.ends_with("movimientos importados") || head.ends_with("transactions imported"))
+    {
+        return (
+            "⚪",
+            t(
+                "CoinCraft terminó una importación",
+                "CoinCraft finished an import",
+            )
+            .into(),
+            text.into(),
+            None,
+            Some(t("Revisar importación", "Review import")),
+        );
+    }
+    let acc = Some(format!("{} {accounts}", t("Cuenta", "Account")));
+    let with = |head: &str, prep: &str| {
+        if desc.is_empty() {
+            head.to_owned()
+        } else {
+            format!("{head} {prep} {desc}")
+        }
+    };
+    let (icon, title, detail, acc) =
+        if let Some(rest) = head.strip_prefix(t("Compra a plazos ", "Installment purchase ")) {
+            (
+                "🔴",
+                t(
+                    "CoinCraft registró una compra a plazos",
+                    "CoinCraft recorded an installment purchase",
+                ),
+                with(rest, t("en", "at")),
+                acc,
+            )
+        } else if let Some(amount) = head.strip_prefix('+') {
+            (
+                "🟢",
+                t(
+                    "CoinCraft registró un ingreso",
+                    "CoinCraft recorded an income",
+                ),
+                with(&format!("+{amount}"), t("de", "from")),
+                acc,
+            )
+        } else if head.starts_with('\u{2212}') {
+            (
+                "🔴",
+                t(
+                    "CoinCraft registró un gasto",
+                    "CoinCraft recorded an expense",
+                ),
+                with(head, t("en", "at")),
+                acc,
+            )
+        } else {
+            (
+                "🔵",
+                t(
+                    "CoinCraft registró una transferencia",
+                    "CoinCraft recorded a transfer",
+                ),
+                format!("{head} · {accounts}"),
+                None,
+            )
+        };
+    (icon, title.into(), detail, acc, open)
+}
 
 pub struct Detected {
     pub chat_id: String,
@@ -47,11 +319,7 @@ pub async fn send(
     chat_id: &str,
     out: &Outgoing,
 ) -> Result<(), SendError> {
-    let text = match &out.url {
-        Some(u) => format!("{}\n{u}", out.text),
-        None => out.text.clone(),
-    };
-    let body = json!({"chat_id": chat_id, "text": text, "disable_web_page_preview": true});
+    let body = json!({"chat_id": chat_id, "text": visual(out), "parse_mode": "HTML", "disable_web_page_preview": true});
     let res = client()?
         .post(url(st, token, "sendMessage")?)
         .header("content-type", "application/json")
@@ -100,4 +368,365 @@ pub async fn detect(st: &AppState, token: &[u8]) -> Result<Option<Detected>, Sen
             })
         });
     Ok(found.filter(|d| !d.chat_id.is_empty()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::notify::message::{self, entry_name, review_name};
+
+    const U: Option<&str> = Some("https://app.example");
+
+    fn v(kind: Kind, name: &str, lang: &str, url: Option<&str>) -> String {
+        visual(&message::outgoing(kind, name, lang, url))
+    }
+
+    fn a(path: &str, label: &str) -> String {
+        format!("<a href=\"https://app.example{path}\">{label}</a>")
+    }
+
+    #[test]
+    fn every_kind_es_and_en() {
+        let id = uuid::Uuid::nil();
+        let e = |p: &str| a(&format!("/{p}?entry={id}"), "Abrir movimiento");
+        let o = |p: &str| a(&format!("/{p}?entry={id}"), "Open entry");
+        let ex = entry_name(false, id, "−₡12 300 · Auto Mercado · BAC");
+        let inc = entry_name(true, id, "+₡850 000 · Salario · BAC");
+        let tr = entry_name(false, id, "₡50 000 · BAC → Promerica");
+        let ins = entry_name(false, id, "Compra a plazos 6 × ₡20 000 · Laptop · BAC");
+        let ins_en = entry_name(false, id, "Installment purchase 6 × ₡20 000 · Laptop · BAC");
+        let imp = review_name(id, "12 movimientos importados · BAC, Promerica");
+        let cases = [
+            (
+                Kind::EntryCreated,
+                ex.as_str(),
+                "es",
+                format!(
+                    "<b>🔴 CoinCraft registró un gasto</b>\n−₡12 300 en Auto Mercado\nCuenta BAC · {}",
+                    e("expenses")
+                ),
+            ),
+            (
+                Kind::EntryCreated,
+                ex.as_str(),
+                "en",
+                format!(
+                    "<b>🔴 CoinCraft recorded an expense</b>\n−₡12 300 at Auto Mercado\nAccount BAC · {}",
+                    o("expenses")
+                ),
+            ),
+            (
+                Kind::EntryCreated,
+                inc.as_str(),
+                "es",
+                format!(
+                    "<b>🟢 CoinCraft registró un ingreso</b>\n+₡850 000 de Salario\nCuenta BAC · {}",
+                    e("incomes")
+                ),
+            ),
+            (
+                Kind::EntryCreated,
+                inc.as_str(),
+                "en",
+                format!(
+                    "<b>🟢 CoinCraft recorded an income</b>\n+₡850 000 from Salario\nAccount BAC · {}",
+                    o("incomes")
+                ),
+            ),
+            (
+                Kind::EntryCreated,
+                tr.as_str(),
+                "es",
+                format!(
+                    "<b>🔵 CoinCraft registró una transferencia</b>\n₡50 000 · BAC → Promerica\n{}",
+                    e("expenses")
+                ),
+            ),
+            (
+                Kind::EntryCreated,
+                tr.as_str(),
+                "en",
+                format!(
+                    "<b>🔵 CoinCraft recorded a transfer</b>\n₡50 000 · BAC → Promerica\n{}",
+                    o("expenses")
+                ),
+            ),
+            (
+                Kind::EntryCreated,
+                ins.as_str(),
+                "es",
+                format!(
+                    "<b>🔴 CoinCraft registró una compra a plazos</b>\n6 × ₡20 000 en Laptop\nCuenta BAC · {}",
+                    e("expenses")
+                ),
+            ),
+            (
+                Kind::EntryCreated,
+                ins_en.as_str(),
+                "en",
+                "<b>🔴 CoinCraft recorded an installment purchase</b>\n".to_owned()
+                    + &format!("6 × ₡20 000 at Laptop\nAccount BAC · {}", o("expenses")),
+            ),
+            (
+                Kind::EntryCreated,
+                imp.as_str(),
+                "es",
+                format!(
+                    "<b>⚪ CoinCraft terminó una importación</b>\n12 movimientos importados · BAC, Promerica\n{}",
+                    a("/review", "Revisar importación")
+                ),
+            ),
+            (
+                Kind::EntryCreated,
+                imp.as_str(),
+                "en",
+                format!(
+                    "<b>⚪ CoinCraft finished an import</b>\n12 movimientos importados · BAC, Promerica\n{}",
+                    a("/review", "Review import")
+                ),
+            ),
+            (
+                Kind::Budget80,
+                "Casa",
+                "es",
+                format!(
+                    "<b>⚠️ CoinCraft avisa: presupuesto al 80 %</b>\nCasa se acerca al límite\n{}",
+                    a("/budgets", "Abrir presupuesto")
+                ),
+            ),
+            (
+                Kind::Budget80,
+                "Home",
+                "en",
+                format!(
+                    "<b>⚠️ CoinCraft warns: budget at 80%</b>\nHome is nearing its limit\n{}",
+                    a("/budgets", "Open budget")
+                ),
+            ),
+            (
+                Kind::Budget100,
+                "Casa",
+                "es",
+                format!(
+                    "<b>‼️ CoinCraft avisa: presupuesto al 100 %</b>\nCasa llegó al límite\n{}",
+                    a("/budgets", "Abrir presupuesto")
+                ),
+            ),
+            (
+                Kind::Budget100,
+                "Home",
+                "en",
+                format!(
+                    "<b>‼️ CoinCraft warns: budget at 100%</b>\nHome reached its limit\n{}",
+                    a("/budgets", "Open budget")
+                ),
+            ),
+            (
+                Kind::Reminder,
+                "Comida",
+                "es",
+                format!(
+                    "<b>🔔 CoinCraft te recuerda</b>\nComida\n{}",
+                    a("/expenses", "Abrir movimientos")
+                ),
+            ),
+            (
+                Kind::Reminder,
+                "",
+                "en",
+                format!(
+                    "<b>🔔 CoinCraft reminds you</b>\nNo category\n{}",
+                    a("/expenses", "Open entries")
+                ),
+            ),
+            (
+                Kind::AccountBelowLimit,
+                "BAC",
+                "es",
+                format!(
+                    "<b>⚠️ CoinCraft avisa: cuenta bajo su límite</b>\nBAC\n{}",
+                    a("/settings?tab=accounts", "Abrir cuentas")
+                ),
+            ),
+            (
+                Kind::AccountBelowLimit,
+                "BAC",
+                "en",
+                format!(
+                    "<b>⚠️ CoinCraft warns: account below its limit</b>\nBAC\n{}",
+                    a("/settings?tab=accounts", "Open accounts")
+                ),
+            ),
+            (
+                Kind::ReportReady,
+                "2026-10",
+                "es",
+                format!(
+                    "<b>📊 CoinCraft: informe listo</b>\noctubre\n{}",
+                    a("/?month=2026-10", "Abrir informe")
+                ),
+            ),
+            (
+                Kind::ReportReady,
+                "2026-10",
+                "en",
+                format!(
+                    "<b>📊 CoinCraft: report ready</b>\nOctober\n{}",
+                    a("/?month=2026-10", "Open report")
+                ),
+            ),
+            (
+                Kind::JobPaused,
+                "import",
+                "es",
+                format!(
+                    "<b>⏸️ CoinCraft avisa: Importación en pausa</b>\nCredencial rechazada\n{}",
+                    a("/import", "Abrir")
+                ),
+            ),
+            (
+                Kind::JobPaused,
+                "import",
+                "en",
+                format!(
+                    "<b>⏸️ CoinCraft warns: Import paused</b>\nCredential rejected\n{}",
+                    a("/import", "Open")
+                ),
+            ),
+            (
+                Kind::MailPaused,
+                "",
+                "es",
+                format!(
+                    "<b>⏸️ CoinCraft avisa: lectura de correo en pausa</b>\n–\n{}",
+                    a("/settings?tab=bank-import", "Abrir importación bancaria")
+                ),
+            ),
+            (
+                Kind::MailPaused,
+                "",
+                "en",
+                format!(
+                    "<b>⏸️ CoinCraft warns: mail reading paused</b>\n–\n{}",
+                    a("/settings?tab=bank-import", "Open bank import")
+                ),
+            ),
+            (
+                Kind::FxFailing,
+                "",
+                "es",
+                format!(
+                    "<b>🟡 CoinCraft avisa: sin tipo de cambio</b>\nNo se pudo obtener el de hoy\n{}",
+                    a("/settings?tab=admin", "Abrir administración")
+                ),
+            ),
+            (
+                Kind::FxFailing,
+                "",
+                "en",
+                format!(
+                    "<b>🟡 CoinCraft warns: no exchange rate</b>\nToday&#39;s rate could not be fetched\n{}",
+                    a("/settings?tab=admin", "Open administration")
+                ),
+            ),
+            (
+                Kind::PasswordReset,
+                "",
+                "es",
+                format!(
+                    "<b>🟣 CoinCraft avisa: seguridad</b>\nSe restableció tu contraseña\n{}",
+                    a("/settings?tab=security", "Revisar seguridad")
+                ),
+            ),
+            (
+                Kind::TotpDisabled,
+                "",
+                "en",
+                format!(
+                    "<b>🟣 CoinCraft warns: security</b>\nTwo-step verification was turned off by the server administrator\n{}",
+                    a("/settings?tab=security", "Review security")
+                ),
+            ),
+            (
+                Kind::EmailChanged,
+                "",
+                "en",
+                format!(
+                    "<b>🟣 CoinCraft warns: security</b>\nYour account email was changed\n{}",
+                    a("/settings?tab=profile", "Review security")
+                ),
+            ),
+            (
+                Kind::AccountsReceived,
+                "2",
+                "es",
+                format!(
+                    "<b>👥 CoinCraft avisa: cuentas</b>\nSe te transfirieron 2 cuentas\n{}",
+                    a("/settings?tab=accounts", "Abrir cuentas")
+                ),
+            ),
+            (
+                Kind::AccountsMoved,
+                "1",
+                "en",
+                format!(
+                    "<b>👥 CoinCraft warns: accounts</b>\n1 of your accounts was moved to another person\n{}",
+                    a("/settings?tab=accounts", "Open accounts")
+                ),
+            ),
+            (
+                Kind::Test,
+                "",
+                "es",
+                "<b>✅ CoinCraft confirma: prueba</b>\nTelegram está conectado".into(),
+            ),
+            (
+                Kind::Test,
+                "",
+                "en",
+                "<b>✅ CoinCraft confirms: test</b>\nTelegram is connected".into(),
+            ),
+        ];
+        for (kind, name, lang, want) in cases {
+            assert_eq!(v(kind, name, lang, U), want, "{kind:?} {lang}");
+        }
+    }
+
+    #[test]
+    fn escapes_omits_link_and_stays_short() {
+        // The name is user text: markup in it must arrive as text, the href is escaped too.
+        let out = Outgoing {
+            text: "Reminder: <b>x</b> & y".into(),
+            url: Some("https://app.example/?x=\"&y='".into()),
+            kind: Kind::Reminder,
+            lang: "en".into(),
+        };
+        assert_eq!(
+            visual(&out),
+            "<b>🔔 CoinCraft reminds you</b>\n&lt;b&gt;x&lt;/b&gt; &amp; y\n<a href=\"https://app.example/?x=&quot;&amp;y=&#39;\">Open entries</a>"
+        );
+        // No public base URL: no link text at all (the account stays on the entry's third line).
+        let ex = entry_name(false, uuid::Uuid::nil(), "−₡1 · Café · BAC");
+        assert_eq!(
+            v(Kind::EntryCreated, &ex, "es", None),
+            "<b>🔴 CoinCraft registró un gasto</b>\n−₡1 en Café\nCuenta BAC"
+        );
+        assert_eq!(
+            v(Kind::Budget80, "Casa", "es", None),
+            "<b>⚠️ CoinCraft avisa: presupuesto al 80 %</b>\nCasa se acerca al límite"
+        );
+        // An expense without description, and an unparsable entry: the alert is never dropped.
+        let nodesc = entry_name(false, uuid::Uuid::nil(), "−₡1 · BAC");
+        assert_eq!(
+            v(Kind::EntryCreated, &nodesc, "en", None),
+            "<b>🔴 CoinCraft recorded an expense</b>\n−₡1\nAccount BAC"
+        );
+        let bad = entry_name(true, uuid::Uuid::nil(), "a & <b>");
+        assert_eq!(
+            v(Kind::EntryCreated, &bad, "en", None),
+            "<b>🔴 CoinCraft</b>\na &amp; &lt;b&gt;"
+        );
+        let long = v(Kind::Reminder, &"&".repeat(200), "en", U);
+        assert!(long.chars().count() <= 4096);
+    }
 }
