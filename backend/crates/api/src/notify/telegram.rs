@@ -914,4 +914,27 @@ mod tests {
             "<b>⚠️ CoinCraft avisa: presupuesto al 80 %</b>\nCasa se acerca al límite"
         );
     }
+
+    #[test]
+    fn oversized_detail_is_trimmed_on_an_entity_boundary() {
+        let out = Outgoing {
+            text: "Reminder: ".to_owned() + &"&".repeat(2000), // escaped: 10 000 chars
+            url: U.map(Into::into),
+            kind: Kind::Reminder,
+            lang: "en".into(),
+            page: None,
+        };
+        let body = visual(&out);
+        let link = a("/", "Open entries").replace("app.example/", "app.example");
+        assert!(body.chars().count() <= 4096, "{}", body.chars().count());
+        assert!(body.chars().count() > 4000, "detail was cut too early");
+        assert!(body.starts_with("<b>🔔 CoinCraft reminds you</b>\n"));
+        assert!(body.ends_with(&link));
+        assert_eq!(body.matches("<b>").count(), body.matches("</b>").count());
+        assert_eq!(body.matches("<a ").count(), body.matches("</a>").count());
+        let detail = body.lines().nth(1).unwrap();
+        assert!(detail.len().is_multiple_of("&amp;".len()));
+        assert!(detail.ends_with("&amp;"));
+        assert_eq!(detail.matches('&').count(), detail.matches("&amp;").count());
+    }
 }

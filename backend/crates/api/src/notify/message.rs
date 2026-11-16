@@ -280,7 +280,7 @@ fn entry_split(name: &str) -> Option<(&str, uuid::Uuid, &str)> {
 pub struct Outgoing {
     pub text: String,
     pub url: Option<String>,
-    /// Only the email channel reads these two, to pick its HTML template and language.
+    /// Read by the email channel (HTML template, language) and Telegram (HTML layout, language).
     pub kind: Kind,
     pub lang: String,
     /// `entry_created` only: the page from the notification name (expenses/incomes/review).
