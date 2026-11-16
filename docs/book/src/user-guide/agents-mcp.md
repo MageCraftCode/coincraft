@@ -26,6 +26,18 @@ location /mcp { return 404; }
 ```
 Do not use Tailscale Funnel for this service: it has no per-path deny rule that this documentation can verify, so it would publish `/mcp` too. For a host-run tunnel, use one that lets you reject the path, or put the Caddy/nginx block above in front of it, and run the same outside check as in [Install](../install.md#mandatory-check-after-the-proxy-is-live). A token is still required, but there is no reason to leave the endpoint reachable.
 
+## Connect the Claude app (OAuth)
+
+The Claude app (web and mobile) connects from Anthropic's servers and cannot send a static `Authorization` header, so CoinCraft also speaks OAuth 2.1 for `/mcp`. It is on only when `PUBLIC_URL` is set (see [Configuration](../configuration.md)); without it the OAuth endpoints answer `404` and `/mcp` takes API tokens only. The Claude app reaches `/mcp` from the internet, so this setup is the opposite of the local-only advice above: the path must be reachable publicly, which means the tunnel it comes through must not be inside `COINCRAFT_TUNNEL_CIDR` (the built-in guard answers `404` to that peer), and you should not block `/mcp` at the proxy. Every call still needs a token you granted.
+
+1. In the Claude app: Settings, Connectors, **Add custom connector**, and enter `<PUBLIC_URL>/mcp` (for example `https://coincraft.example.com/mcp`).
+2. Claude registers itself and opens CoinCraft's consent page. Sign in as usual (password and, if you use it, the two-factor code).
+3. **Choose the permissions** the app gets. `Read` is always granted; nothing else is ticked for you. Press **Allow**, or **Cancel** to refuse.
+
+The app then holds a short-lived access token (1 hour) and a refresh token (30 days, rotated on every use). The consent page names the app as it registered itself plus the host it will return to, so check that it says `claude.ai`.
+
+Revoke any time in Settings, API tokens, **Connected apps**. Revoking stops the app at once. The same happens to every connected app when you change your password or email, turn two-factor off, use a recovery code, or an admin disables or resets your account. These tokens are not listed under your API tokens. Connecting and revoking appear in the admin audit log.
+
 ## Create a token
 
 1. Settings, API tokens, create a token. Use **one token per agent**, so each can be revoked alone.

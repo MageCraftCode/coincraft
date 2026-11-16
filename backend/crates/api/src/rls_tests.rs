@@ -1109,6 +1109,66 @@ async fn trusted_device_rls_is_owner_only(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn oauth_grant_and_code_rls_is_owner_only(pool: PgPool) {
+    let st = testutil::state(pool);
+    let fx = testutil::shared_fixture(&st).await;
+    sqlx::query!(
+        "INSERT INTO oauth_client (id, name, redirect_uris) VALUES ('c', 'Claude', '{u}')"
+    )
+    .execute(&st.pool)
+    .await
+    .unwrap();
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let grant = sqlx::query_scalar!(
+        "INSERT INTO oauth_grant (user_id, client_id, scopes, refresh_hash, expires_at)
+         VALUES ($1, 'c', '{read}', '\\x01', now() + interval '1 day') RETURNING id",
+        fx.owner
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO oauth_code (code_hash, user_id, client_id, redirect_uri, code_challenge, scopes, expires_at)
+         VALUES ('\\x01', $1, 'c', 'u', 'x', '{read}', now() + interval '1 day')",
+        fx.owner
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    for (w, n) in [(fx.owner, 1), (fx.editor, 0), (fx.stranger, 0)] {
+        let mut tx = as_user(&st.pool, w).await.unwrap();
+        let seen = sqlx::query_scalar!(
+            r#"SELECT (SELECT count(*) FROM oauth_grant) + (SELECT count(*) FROM oauth_code) AS "n!""#
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(seen, 2 * n, "{w}");
+        let del = sqlx::query!("DELETE FROM oauth_grant WHERE id = $1", grant)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(del.rows_affected(), n as u64, "{w}");
+        tx.rollback().await.unwrap();
+    }
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    let e = sqlx::query!(
+        "INSERT INTO oauth_grant (user_id, client_id, scopes, refresh_hash, expires_at)
+         VALUES ($1, 'c', '{read}', '\\x02', now())",
+        fx.owner
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        code(&e).as_deref(),
+        Some("42501"),
+        "cannot insert for another user"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn convert_rules(pool: PgPool) {
     use rust_decimal::Decimal;
     let st = testutil::state(pool);

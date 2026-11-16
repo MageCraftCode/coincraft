@@ -6,6 +6,7 @@
 	import Busy from '#lib/ui/Busy.svelte';
 	import { busyKey } from '#lib/busy.svelte.ts';
 	import TokenDialog from './TokenDialog.svelte';
+	import ConnectedApps from './ConnectedApps.svelte';
 	const bz = busyKey();
 
 	type Tk = Schemas['TokenOut'];
@@ -161,6 +162,8 @@
 			<button class="{btn} w-full bg-acc text-white sm:w-auto" aria-busy={bz.is('new')} disabled={bz.is('new')}><Busy busy={bz.is('new')} label={t('common.working')}><Plus class="size-4" aria-hidden="true" />{t('settings.tokens.new')}</Busy></button>
 		</form>
 	</div>
+
+	<ConnectedApps />
 </section>
 
 {#if created}

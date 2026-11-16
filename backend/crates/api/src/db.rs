@@ -61,6 +61,7 @@ mod tests {
                 "invite",
                 "job",
                 "login_throttle",
+                "oauth_client",
                 "password_reset",
                 "recovery_code",
                 "secret",

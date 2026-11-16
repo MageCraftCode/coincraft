@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE oauth_grant SET prev_refresh_hash = refresh_hash, refresh_hash = $2,\n           expires_at = now() + interval '30 days', last_used_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "385c7357855f80021db8d28fbbd3c4b93aea2aa09268521ebefc024a20e638a2"
+}

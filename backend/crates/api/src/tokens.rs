@@ -139,7 +139,7 @@ pub async fn list(
 ) -> Result<Json<Vec<TokenOut>>, AppError> {
     let rows = sqlx::query!(
         "SELECT id, name, scopes, created_at, expires_at, last_used_at FROM api_token
-         WHERE user_id = $1 ORDER BY created_at DESC",
+         WHERE user_id = $1 AND grant_id IS NULL ORDER BY created_at DESC",
         u.id
     )
     .fetch_all(&st.pool)
@@ -171,7 +171,7 @@ pub async fn revoke(
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<OkOut>, AppError> {
     let name = sqlx::query_scalar!(
-        "DELETE FROM api_token WHERE id = $1 AND user_id = $2 RETURNING name",
+        "DELETE FROM api_token WHERE id = $1 AND user_id = $2 AND grant_id IS NULL RETURNING name",
         id,
         u.id
     )

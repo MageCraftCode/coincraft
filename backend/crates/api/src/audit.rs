@@ -50,6 +50,8 @@ kinds! {
     BankImportConnected => "bank_import_connected",
     BankImportDisconnected => "bank_import_disconnected",
     McpWrite => "mcp_write",
+    OauthGrantCreated => "oauth_grant_created",
+    OauthGrantRevoked => "oauth_grant_revoked",
 }
 
 pub struct Event {

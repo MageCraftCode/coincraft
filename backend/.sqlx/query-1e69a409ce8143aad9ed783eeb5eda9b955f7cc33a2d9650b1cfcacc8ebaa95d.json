@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM api_token WHERE id = $1 AND user_id = $2 RETURNING name",
+  "query": "DELETE FROM api_token WHERE id = $1 AND user_id = $2 AND grant_id IS NULL RETURNING name",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "9c689378d73e8f78b9d4f41585711026439c6cfc154dda81668dfff597b115db"
+  "hash": "1e69a409ce8143aad9ed783eeb5eda9b955f7cc33a2d9650b1cfcacc8ebaa95d"
 }

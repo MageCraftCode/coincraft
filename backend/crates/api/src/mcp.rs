@@ -559,10 +559,20 @@ pub(crate) async fn enabled(st: &AppState) -> bool {
         .unwrap_or(false)
 }
 
-fn unauthorized() -> Response {
+/// With `PUBLIC_URL` set the challenge points OAuth clients at the protected-resource metadata (RFC 9728).
+fn unauthorized(st: &AppState) -> Response {
+    let challenge = st
+        .public_url
+        .as_ref()
+        .and_then(|u| {
+            HeaderValue::from_str(&format!(
+                "Bearer resource_metadata=\"{u}/.well-known/oauth-protected-resource\""
+            ))
+            .ok()
+        })
+        .unwrap_or_else(|| HeaderValue::from_static("Bearer"));
     let mut r = AppError::Unauthorized.into_response();
-    r.headers_mut()
-        .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+    r.headers_mut().insert(header::WWW_AUTHENTICATE, challenge);
     r
 }
 
@@ -601,11 +611,11 @@ async fn handle(State(m): State<Mcp>, req: Request) -> Response {
         &m.st,
     );
     let Some(token) = bearer(req.headers()) else {
-        return unauthorized();
+        return unauthorized(&m.st);
     };
     let user = match tokens::authenticate(&m.st, &token).await {
         Ok(u) => u,
-        Err(AppError::Unauthorized) => return unauthorized(),
+        Err(AppError::Unauthorized) => return unauthorized(&m.st),
         Err(e) => return e.into_response(),
     };
     let key = hex::encode(&auth::hash_token(&token)[..8]);

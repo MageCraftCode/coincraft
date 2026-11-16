@@ -1,6 +1,6 @@
 //! The OpenAPI spec, collected from the router itself (utoipa-axum): the committed
 //! `frontend/src/lib/api/openapi.json` is generated from it, and the TS client from that.
-use crate::{AppState, error, files, routes, secrets, tokens};
+use crate::{AppState, error, files, oauth, routes, secrets, tokens};
 use axum::extract::DefaultBodyLimit;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -43,6 +43,9 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(channels::unsubscribe))
         .routes(r!(tokens::list, tokens::create))
         .routes(r!(tokens::revoke))
+        .routes(r!(oauth::authorize_info, oauth::authorize))
+        .routes(r!(oauth::grants))
+        .routes(r!(oauth::revoke_grant))
         .routes(r!(accounts::list, accounts::create))
         .routes(r!(accounts::update, accounts::delete))
         .routes(r!(accounts::adjust))
@@ -394,6 +397,10 @@ mod tests {
             ("post", "/me/purge/movements"),
             ("post", "/me/purge/user"),
             ("post", "/accounts/{id}/purge"),
+            ("get", "/oauth/authorize"),
+            ("post", "/oauth/authorize"),
+            ("get", "/me/oauth-grants"),
+            ("delete", "/me/oauth-grants/{id}"),
         ]
         .into();
         let spec = spec();
