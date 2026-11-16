@@ -2,6 +2,16 @@
 # One-command upgrade of a running stack: build HEAD of main, dump the DB, migrate, switch, roll back on failure.
 # Docs: docs/book/src/install.md ("Upgrades"). Run from the repo root (`just deploy`).
 set -euo pipefail
+
+# `just` loads the repo's dev .env into our environment and compose prefers the environment over the stack's
+# .env, so restart with only the variables this script needs.
+if [ -z "${COINCRAFT_DEPLOY_CLEAN:-}" ]; then
+  keep=(PATH HOME USER LANG COINCRAFT_STACK COINCRAFT_IMAGE_REPO COINCRAFT_DEPLOY_KEEP)
+  while IFS= read -r v; do keep+=("$v"); done < <(compgen -e | grep '^DOCKER_' || true)
+  args=()
+  for v in "${keep[@]}"; do [ -z "${!v+x}" ] || args+=("$v=${!v}"); done
+  exec env -i "${args[@]}" COINCRAFT_DEPLOY_CLEAN=1 bash "$0" "$@"
+fi
 umask 077
 
 REPO=${COINCRAFT_IMAGE_REPO:-coincraft}
@@ -30,13 +40,31 @@ migration_version() { dc exec -T db psql -U coincraft_owner -d coincraft -Atc 's
 image_id() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
 short() { local s=${1#sha256:}; echo "${s:0:12}"; }
 
+new_tag="" new_id="" prev_id="" ver_before="" ts="" dump_dir="" dump_partial=""
+
+# On any failed exit: drop a half-written dump and the new image's deploy tag (unless it is what latest points to).
+cleanup() {
+  local rc=$?
+  trap - EXIT
+  if [ "$rc" -ne 0 ]; then
+    [ -z "$dump_partial" ] || rm -rf "$dump_partial"
+    if [ -n "$new_tag" ] && [ "$(image_id "$REPO:latest")" != "$new_id" ]; then
+      docker rmi "$new_tag" > /dev/null 2>&1 || true
+    fi
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
+trap 'echo "Interrupted before the switch: nothing was changed." >&2; exit 1' INT TERM HUP
+
 start=$SECONDS
 rev=$(git describe --always)
 sha=$(git rev-parse --short HEAD)
 
 # 3. Build from the commit, not the working tree.
-git archive HEAD | docker build -f deploy/Dockerfile --build-arg "COINCRAFT_COMMIT=$rev" -t "$REPO:deploy-$sha" -
-new_id=$(image_id "$REPO:deploy-$sha")
+new_tag="$REPO:deploy-$sha"
+git archive HEAD | docker build -f deploy/Dockerfile --build-arg "COINCRAFT_COMMIT=$rev" -t "$new_tag" -
+new_id=$(image_id "$new_tag")
 
 # 4. Previous state.
 ts=$(date -u +%Y%m%d-%H%M%S)
@@ -51,24 +79,22 @@ ver_before=$(migration_version)
 
 # 5. Dump before anything is switched.
 dump_dir="$STACK/backups/$ts"
+dump_partial=$dump_dir
 mkdir -p "$dump_dir"
 chmod 700 "$STACK/backups" "$dump_dir"
 if ! dc exec -T db pg_dump -U coincraft_owner -Fc coincraft > "$dump_dir/db.dump" || [ ! -s "$dump_dir/db.dump" ]; then
-  echo "Database dump failed. Nothing was switched: the app and database are unchanged ($REPO:deploy-$sha is built but not live)." >&2
+  echo "Database dump failed. Nothing was switched: the app and database are unchanged." >&2
   exit 1
 fi
 echo "id: ${prev_id:-none}" > "$dump_dir/image.txt"
 [ -z "$prev_id" ] || echo "tag: $REPO:pre-$ts" >> "$dump_dir/image.txt"
 echo "$rev" > "$dump_dir/revision.txt"
+dump_partial=""
 
-# 6 + 7. Switch, then wait for the healthcheck (compose --wait fails on unhealthy or timeout).
-switch() {
-  docker tag "$new_id" "$REPO:latest" &&
-    dc stop app &&
-    dc run --rm migrate &&
-    dc up -d --wait --wait-timeout 120 app
-}
-if ! switch; then
+# Failure path of the switch (also run on a signal): roll back when no migration ran, else leave the app stopped.
+switch_failed() {
+  trap '' INT TERM HUP
+  local ver_now
   echo "Deploy failed while switching." >&2
   ver_now=$(migration_version)
   if [ -n "$ver_now" ] && [ "$ver_now" = "$ver_before" ] && [ -n "$prev_id" ]; then
@@ -84,7 +110,17 @@ if ! switch; then
   echo "Dump: $dump_dir/db.dump. Previous image: $([ -n "$prev_id" ] && echo "$REPO:pre-$ts ($(short "$prev_id"))" || echo none)." >&2
   echo "Restoring is a human decision: docs/book/src/operations.md#restore" >&2
   exit 1
+}
+
+# 6 + 7. Switch, then wait for the healthcheck (compose --wait fails on unhealthy or timeout).
+trap 'echo "Interrupted." >&2; switch_failed' INT TERM HUP
+if ! { docker tag "$new_id" "$REPO:latest" &&
+  dc stop app &&
+  dc run --rm migrate &&
+  dc up -d --wait --wait-timeout 120 app; }; then
+  switch_failed
 fi
+trap - INT TERM HUP
 
 # 9. Success.
 ver_after=$(migration_version)
@@ -94,7 +130,17 @@ echo "  migration: ${ver_before:-none} -> ${ver_after:-none}"
 echo "  dump:      $dump_dir"
 echo "  elapsed:   $((SECONDS - start)) s"
 
-# 10. Prune, only $REPO tags and $STACK/backups.
-docker image ls --format '{{.Tag}}' "$REPO" | { grep '^pre-' || true; } | sort -r | tail -n +$((KEEP + 1)) | while read -r t; do docker rmi "$REPO:$t" > /dev/null; done
-docker image ls --format '{{.Tag}}' "$REPO" | { grep '^deploy-' || true; } | { grep -vx "deploy-$sha" || true; } | while read -r t; do docker rmi "$REPO:$t" > /dev/null; done
-find "$STACK/backups" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*-[0-9]*' | sort -r | tail -n +$((KEEP + 1)) | while read -r d; do rm -rf "$d"; done
+# 10. Prune, only $REPO tags and $STACK/backups. A failed removal is a warning: the deploy already succeeded.
+prune() {
+  local t d
+  for t in $(docker image ls --format '{{.Tag}}' "$REPO" | grep '^pre-' | sort -r | tail -n +$((KEEP + 1))); do
+    docker rmi "$REPO:$t" > /dev/null || echo "warning: could not remove $REPO:$t" >&2
+  done
+  for t in $(docker image ls --format '{{.Tag}}' "$REPO" | grep '^deploy-' | grep -vx "deploy-$sha"); do
+    docker rmi "$REPO:$t" > /dev/null || echo "warning: could not remove $REPO:$t" >&2
+  done
+  for d in $(find "$STACK/backups" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*-[0-9]*' | sort -r | tail -n +$((KEEP + 1))); do
+    rm -rf "$d" || echo "warning: could not remove $d" >&2
+  done
+}
+prune || echo "warning: prune did not finish" >&2
