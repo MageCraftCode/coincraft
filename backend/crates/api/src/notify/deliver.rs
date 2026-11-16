@@ -605,7 +605,12 @@ mod tests {
         let url = out.url.clone().unwrap();
 
         let tg_text = seen.lock().unwrap()[0]["text"].as_str().unwrap().to_owned();
-        assert_eq!(tg_text, format!("{}\n{url}", out.text));
+        assert_eq!(
+            tg_text,
+            format!(
+                "<b>⚠️ CoinCraft avisa: cuenta bajo su límite</b>\nCaja\n<a href=\"{url}\">Abrir cuentas</a>"
+            )
+        );
 
         let mail = log
             .lock()

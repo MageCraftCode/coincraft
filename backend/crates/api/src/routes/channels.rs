@@ -641,10 +641,10 @@ mod tests {
         assert_eq!(seen[0].0, format!("/bot{TOKEN}/sendMessage"));
         assert_eq!(
             seen[0].1["text"],
-            "Prueba de CoinCraft: este canal funciona"
+            "<b>✅ CoinCraft confirma: prueba</b>\nTelegram está conectado"
         );
         assert_eq!(seen[0].1["chat_id"], "-100123");
-        assert!(seen[0].1.get("parse_mode").is_none());
+        assert_eq!(seen[0].1["parse_mode"], "HTML");
     }
 
     #[sqlx::test(migrations = "../../migrations")]
@@ -674,6 +674,7 @@ mod tests {
             url: None,
             kind: crate::notify::Kind::Test,
             lang: "en".into(),
+            page: None,
         };
         let tok = TOKEN.as_bytes();
         for (code, want) in [
@@ -712,6 +713,7 @@ mod tests {
             url: None,
             kind: crate::notify::Kind::Test,
             lang: "en".into(),
+            page: None,
         };
         assert_eq!(
             telegram::send(&st, TOKEN.as_bytes(), "1", &out).await,

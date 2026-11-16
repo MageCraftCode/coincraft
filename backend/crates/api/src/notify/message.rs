@@ -280,9 +280,11 @@ fn entry_split(name: &str) -> Option<(&str, uuid::Uuid, &str)> {
 pub struct Outgoing {
     pub text: String,
     pub url: Option<String>,
-    /// Only the email channel reads these two, to pick its HTML template and language.
+    /// Read by the email channel (HTML template, language) and Telegram (HTML layout, language).
     pub kind: Kind,
     pub lang: String,
+    /// `entry_created` only: the page from the notification name (expenses/incomes/review).
+    pub page: Option<&'static str>,
 }
 
 /// The one value channels send: the text, plus a link only when a public base URL is set.
@@ -296,6 +298,11 @@ pub fn outgoing(kind: Kind, name: &str, lang: &str, public_url: Option<&str>) ->
         url,
         kind,
         lang: lang.into(),
+        page: entry_split(name).map(|(p, ..)| match p {
+            "incomes" => "incomes",
+            "review" => "review",
+            _ => "expenses",
+        }),
     }
 }
 

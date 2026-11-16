@@ -193,6 +193,7 @@ mod tests {
             url: Some("https://w.example/expenses?entry=1&x=\"2".into()),
             kind: Kind::EntryCreated,
             lang: "es".into(),
+            page: None,
         };
         let m = raw(&out);
         assert!(m.contains("multipart/alternative"), "{m}");
