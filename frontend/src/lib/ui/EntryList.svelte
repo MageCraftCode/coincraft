@@ -40,6 +40,7 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 		withAttachments = $state(new Set<string>()),
 		selected = $state<Schemas['EntryOut'] | null>(null),
 		error = $state(''),
+		referenceError = $state(''),
 		loading = $state(true);
 
 	const catById = $derived(new Map(categories.map((c) => [c.id, c])));
@@ -69,7 +70,8 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 	const donutLabel = $derived(t(expense ? 'lists.donut_expenses' : 'lists.donut_incomes', { items: cats.slice(0, 5).map((c) => `${catName(c)} ${Math.round(pct(c.sum))}%`).join(', ') }));
 	const count = $derived(t(expense ? 'lists.expenses_count' : 'lists.incomes_count', { n: String(plainCount) }));
 
-	let latest = 0;
+	let latest = 0,
+		latestReferences = 0;
 	async function loadEntries() {
 		if (!period.month && !period.from) return;
 		const mine = ++latest;
@@ -89,15 +91,21 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 	$effect(() => {
 		void loadEntries();
 	});
-	$effect(() => {
-		Promise.all([ok(client.GET('/categories')), ok(client.GET('/accounts'))])
-			.then(([c, a]) => {
-				categories = c;
-				accounts = a;
-				pruneExcluded(a.filter((x) => !x.archived).map((x) => x.id)); // stored ids of vanished accounts must not hide everything
-			})
-			.catch((err) => (error = errorText(codeOf(err))));
-	});
+	async function loadReferences() {
+		const mine = ++latestReferences;
+		try {
+			const [c, a] = await Promise.all([ok(client.GET('/categories')), ok(client.GET('/accounts'))]);
+			if (mine !== latestReferences) return;
+			categories = c;
+			accounts = a;
+			referenceError = '';
+			pruneExcluded(a.filter((x) => !x.archived).map((x) => x.id)); // stored ids of vanished accounts must not hide everything
+		} catch (err) {
+			if (mine === latestReferences) referenceError = errorText(codeOf(err));
+		}
+	}
+	$effect(() => void loadReferences());
+	const reload = async () => void (await Promise.all([loadEntries(), loadReferences()]));
 	const saved = async () => void (await Promise.all([loadEntries(), loadSummary()]));
 	// shortcut: the paperclip only appears after the entry was opened once (no per-row attachment count in the API); add the count to EntryOut when lists need it.
 	function markAttachments(id: string, has: boolean) {
@@ -169,7 +177,7 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 		{/if}
 	</div>
 	<div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}">
-		{#if error}<p role="alert" class="p-4 text-exp">{error}</p>{/if}
+		{#if error || referenceError}<p role="alert" class="p-4 text-exp">{referenceError || error}</p>{/if}
 		{#if !data && summary.error}<p class="p-4 text-muted">{errorText(summary.error)}</p>
 		{:else if loading || !data}<Loader size="lg" label={t('common.loading')} />
 		{:else if query.trim() && !shown.length && !projectedShown.length}<p class="p-4 text-muted">{t('lists.no_results', { q: query.trim() })}</p>
@@ -216,7 +224,7 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 	<button type="button" class="grid size-11 place-items-center rounded-lg text-muted" aria-label={t('header.search')} aria-expanded={searching} onclick={() => ((searching = !searching), searching || (query = ''))}><Search class="size-5" aria-hidden="true" /></button>
 {/snippet}
 
-<Shell title={t(home ? 'nav.overview' : expense ? 'nav.expenses' : 'nav.incomes')} fab={kind} period {search} onwrite={loadEntries}>
+<Shell title={t(home ? 'nav.overview' : expense ? 'nav.expenses' : 'nav.incomes')} fab={kind} period {search} onwrite={reload}>
 	{#if home}
 		{@render home({ recent: groups.flatMap((g) => g.items).slice(0, 5), categories, open: openEntry, loading, error, retry: loadEntries })}
 	{:else if desktop.current}

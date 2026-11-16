@@ -7,7 +7,7 @@
 	import { onMount, tick } from 'svelte';
 	import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
-	import { client, ok } from '#lib/api.ts';
+	import { ApiError, client, ok } from '#lib/api.ts';
 	import { i18n, setLang, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
@@ -37,9 +37,14 @@
 		(next ? closeBtn : menuBtn)?.focus();
 	}
 	// A 401 here sends the visitor to /login (inside the client).
-	const loadMe = () =>
-		ok(client.GET('/me'))
-			.then((m) => {
+	type MeResult = 'loaded' | 'retry' | 'failed';
+	let meRequest: Promise<MeResult> | null = null;
+	const loadMe = () => {
+		if (meRequest) return meRequest;
+		let request!: Promise<MeResult>;
+		request = (async () => {
+			try {
+				const m = await ok(client.GET('/me'));
 				// The instance requires two-factor and this user has none: nothing else is offered.
 				if (m.two_factor_required) void goto('/setup-2fa');
 				setLang(m.language);
@@ -50,10 +55,16 @@
 				me.monthStartDay = m.month_start_day;
 				initPeriod(m.timezone, m.month_start_day);
 				loadExcluded(m.hidden_accounts);
-			})
-			.catch((error) => {
-				if (error instanceof TypeError) offline = true;
-			});
+				return 'loaded';
+			} catch (error) {
+				return error instanceof TypeError || (error instanceof ApiError && error.status >= 500) ? 'retry' : 'failed';
+			} finally {
+				if (meRequest === request) meRequest = null;
+			}
+		})();
+		meRequest = request;
+		return request;
+	};
 	// Only real pages mount a Shell, so the 404 page never calls /me.
 	$effect(() => {
 		if (me.loaded) return;
@@ -79,27 +90,94 @@
 	}
 	// Every page mounts its own Shell, so a drawer link remounts it: the flag carries "came from the drawer" over.
 	onMount(() => {
-		offline = !navigator.onLine;
-		const setOffline = () => (offline = !navigator.onLine);
+		let wasOnline = navigator.onLine;
+		offline = !wasOnline;
+		let recovery = 0;
+		let recovering = false;
+		let connectivityTimer: ReturnType<typeof setInterval> | undefined;
+		let retryTimer: ReturnType<typeof setTimeout> | undefined;
+		let cancelRetry: (() => void) | undefined;
+		const cancelRecovery = () => {
+			recovery++;
+			recovering = false;
+			cancelRetry?.();
+			if (retryTimer) clearTimeout(retryTimer);
+			retryTimer = undefined;
+			cancelRetry = undefined;
+		};
+		const waitForRetry = () =>
+			new Promise<void>((resolve) => {
+				const finish = () => {
+					if (retryTimer) clearTimeout(retryTimer);
+					retryTimer = undefined;
+					cancelRetry = undefined;
+					resolve();
+				};
+				retryTimer = setTimeout(finish, 300);
+				cancelRetry = finish;
+			});
+		const recover = async (mine: number) => {
+			try {
+				let result = await loadMe();
+				if (mine !== recovery || !navigator.onLine) return;
+				if (result === 'retry') {
+					await waitForRetry();
+					if (mine !== recovery || !navigator.onLine) return;
+					result = await loadMe();
+				}
+				if (mine !== recovery || !navigator.onLine || result !== 'loaded') return;
+				void loadSummary();
+				onwrite?.();
+			} finally {
+				if (mine === recovery) recovering = false;
+			}
+		};
 		// Loads that failed while offline would otherwise stay on their error until a manual Retry.
 		const reload = () => {
-			setOffline();
-			void loadSummary();
-			onwrite?.();
+			if (recovering) return;
+			recovering = true;
+			void recover(++recovery);
+		};
+		const sampleConnectivity = () => {
+			const online = navigator.onLine;
+			const reconnected = online && !wasOnline;
+			wasOnline = online;
+			offline = !online;
+			if (!online) cancelRecovery();
+			else if (reconnected) reload();
+		};
+		const stopConnectivitySampling = () => {
+			if (connectivityTimer) clearInterval(connectivityTimer);
+			connectivityTimer = undefined;
+		};
+		const startConnectivitySampling = () => {
+			if (!connectivityTimer && document.visibilityState === 'visible') {
+				connectivityTimer = setInterval(sampleConnectivity, 1000);
+			}
 		};
 		// A start day (or zone) changed on another device or tab: the period bounds shown here would be stale.
-		const refreshMe = () => document.visibilityState === 'visible' && void loadMe();
-		document.addEventListener('visibilitychange', refreshMe);
-		window.addEventListener('online', reload);
-		window.addEventListener('offline', setOffline);
+		const visibilityChanged = () => {
+			if (document.visibilityState === 'visible') {
+				sampleConnectivity();
+				if (navigator.onLine) reload();
+				else void loadMe();
+				startConnectivitySampling();
+			} else stopConnectivitySampling();
+		};
+		document.addEventListener('visibilitychange', visibilityChanged);
+		window.addEventListener('online', sampleConnectivity);
+		window.addEventListener('offline', sampleConnectivity);
 		if (fromDrawer) {
 			fromDrawer = false;
 			heading?.focus();
 		}
+		startConnectivitySampling();
 		return () => {
-			document.removeEventListener('visibilitychange', refreshMe);
-			window.removeEventListener('online', reload);
-			window.removeEventListener('offline', setOffline);
+			cancelRecovery();
+			stopConnectivitySampling();
+			document.removeEventListener('visibilitychange', visibilityChanged);
+			window.removeEventListener('online', sampleConnectivity);
+			window.removeEventListener('offline', sampleConnectivity);
 		};
 	});
 </script>
