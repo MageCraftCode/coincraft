@@ -172,13 +172,21 @@ fn visual(out: &Outgoing) -> String {
         .as_deref()
         .zip(label)
         .map(|(u, l)| format!("<a href=\"{}\">{l}</a>", templates::esc(u)));
-    let last = match (account, link) {
-        (Some(a), Some(l)) => Some(format!("{} · {l}", templates::esc(&a))),
-        (Some(a), None) => Some(templates::esc(&a)),
-        (None, l) => l,
-    };
     let head = format!("<b>{icon} {}</b>", templates::esc(&title));
-    let tail = last.map_or(String::new(), |l| format!("\n{l}"));
+    let acc = account.map(|a| templates::esc(&a));
+    let line = |link: Option<&String>| {
+        let parts: Vec<&str> = acc.iter().chain(link).map(String::as_str).collect();
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!("\n{}", parts.join(" · "))
+        }
+    };
+    let mut tail = line(link.as_ref());
+    // A huge public URL must not push the alert past the limit: the link goes first.
+    if head.chars().count() + tail.chars().count() > MAX_MESSAGE {
+        tail = line(None);
+    }
     // Telegram caps a message at 4096 chars: trim the detail, one escaped char at a time so no
     // entity is cut, and keep the title and the link.
     let mut budget = MAX_MESSAGE.saturating_sub(head.chars().count() + tail.chars().count() + 1);
@@ -218,7 +226,12 @@ fn entry(out: &Outgoing, es: bool) -> Parts {
         } else {
             "🔴"
         };
-        (icon, "CoinCraft".into(), text.into(), None, None)
+        let label = match out.page {
+            Some("review") => Some(t("Revisar importación", "Review import")),
+            Some(_) => Some(t("Abrir movimiento", "Open entry")),
+            None => None,
+        };
+        (icon, "CoinCraft".into(), text.into(), None, label)
     };
     let parts: Vec<&str> = text.split(" · ").collect();
     let (head, accounts) = (parts[0], parts[parts.len() - 1]);
@@ -699,6 +712,87 @@ mod tests {
                 ),
             ),
             (
+                Kind::PasswordReset,
+                "",
+                "en",
+                format!(
+                    "<b>🟣 CoinCraft warns: security</b>\nYour password was reset\n{}",
+                    a("/settings?tab=security", "Review security")
+                ),
+            ),
+            (
+                Kind::TotpDisabled,
+                "",
+                "es",
+                format!(
+                    "<b>🟣 CoinCraft avisa: seguridad</b>\nLa verificación en dos pasos fue desactivada por el administrador del servidor\n{}",
+                    a("/settings?tab=security", "Revisar seguridad")
+                ),
+            ),
+            (
+                Kind::EmailChanged,
+                "",
+                "es",
+                format!(
+                    "<b>🟣 CoinCraft avisa: seguridad</b>\nSe cambió el correo de tu cuenta\n{}",
+                    a("/settings?tab=profile", "Revisar seguridad")
+                ),
+            ),
+            (
+                Kind::AccountsReceived,
+                "2",
+                "en",
+                format!(
+                    "<b>👥 CoinCraft warns: accounts</b>\n2 accounts were transferred to you\n{}",
+                    a("/settings?tab=accounts", "Open accounts")
+                ),
+            ),
+            (
+                Kind::AccountsMoved,
+                "1",
+                "es",
+                format!(
+                    "<b>👥 CoinCraft avisa: cuentas</b>\n1 de tus cuentas pasó a otra persona\n{}",
+                    a("/settings?tab=accounts", "Abrir cuentas")
+                ),
+            ),
+            (
+                Kind::RecurringCreated,
+                "Netflix",
+                "es",
+                format!(
+                    "<b>⚪ CoinCraft registró un movimiento recurrente</b>\nSe registró Netflix\n{}",
+                    a("/expenses", "Abrir movimientos")
+                ),
+            ),
+            (
+                Kind::RecurringCreated,
+                "Netflix",
+                "en",
+                format!(
+                    "<b>⚪ CoinCraft recorded a recurring entry</b>\nRecorded Netflix\n{}",
+                    a("/expenses", "Open entries")
+                ),
+            ),
+            (
+                Kind::Reminder,
+                "",
+                "es",
+                format!(
+                    "<b>🔔 CoinCraft te recuerda</b>\nSin categoría\n{}",
+                    a("/expenses", "Abrir movimientos")
+                ),
+            ),
+            (
+                Kind::ReportReady,
+                "2026-01",
+                "es",
+                format!(
+                    "<b>📊 CoinCraft: informe listo</b>\nenero\n{}",
+                    a("/?month=2026-01", "Abrir informe")
+                ),
+            ),
+            (
                 Kind::Test,
                 "",
                 "es",
@@ -798,6 +892,26 @@ mod tests {
             detail.len().is_multiple_of(4)
                 && detail.starts_with("&lt;")
                 && detail.ends_with("&lt;")
+        );
+    }
+
+    #[test]
+    fn raw_fallback_keeps_the_link_and_huge_urls_drop_it() {
+        let id = uuid::Uuid::nil();
+        let name = entry_name(false, id, "−₡12 300 · Auto Mercado · BAC · Ahorros");
+        assert_eq!(
+            v(Kind::EntryCreated, &name, "es", U),
+            format!(
+                "<b>🔴 CoinCraft</b>\n−₡12 300 · Auto Mercado · BAC · Ahorros\n{}",
+                a(&format!("/expenses?entry={id}"), "Abrir movimiento")
+            )
+        );
+        // 5000-char base URL: the link is dropped, the alert stays valid and short.
+        let base = format!("https://app.example/{}", "&".repeat(5000));
+        let body = v(Kind::Budget80, "Casa", "es", Some(&base));
+        assert_eq!(
+            body,
+            "<b>⚠️ CoinCraft avisa: presupuesto al 80 %</b>\nCasa se acerca al límite"
         );
     }
 }
