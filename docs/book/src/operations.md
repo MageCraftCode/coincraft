@@ -71,7 +71,7 @@ Check afterwards: you can sign in, an attachment downloads intact, and, while si
 
 ## Upgrades and migrations
 See [Install](install.md#upgrades): back up, build, `docker compose run --rm migrate`, `docker compose up -d app`.
-Run `migrate` after every upgrade; it is idempotent.
+Run `migrate` after every upgrade; it is idempotent. `just deploy` does the whole sequence, with a fresh dump and an automatic rollback when no migration ran (see Install).
 See the [Changelog](changelog.md) for what changed in each release.
 
 ## Key rotation
