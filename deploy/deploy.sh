@@ -81,7 +81,7 @@ if ! switch; then
   # Migrations may have run (or the version is unknown): never start the old binary on a maybe-newer schema, never restore on its own.
   dc stop app || true
   echo "The app is left stopped. Migration version before: ${ver_before:-unknown}, now: ${ver_now:-unknown}." >&2
-  echo "Dump: $dump_dir/db.dump. Previous image: ${prev_id:+$REPO:pre-$ts ($(short "$prev_id"))}${prev_id:-none}." >&2
+  echo "Dump: $dump_dir/db.dump. Previous image: $([ -n "$prev_id" ] && echo "$REPO:pre-$ts ($(short "$prev_id"))" || echo none)." >&2
   echo "Restoring is a human decision: docs/book/src/operations.md#restore" >&2
   exit 1
 fi
