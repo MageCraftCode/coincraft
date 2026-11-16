@@ -34,7 +34,7 @@ export default defineConfig({
 			// The EUR source is unreachable on purpose: the real Hacienda rate (today's date) would outrank the manual 2026-10-18 EUR row the admin e2e checks.
 			// The import source is the local mock; private addresses are allowed only here. The bank mailbox is a fake built from committed
 			// fixtures: it exists only in a binary built with the `e2e-fake-mail` cargo feature (see bank_import/importer.rs).
-			env: { COINCRAFT_ATTACHMENT_DIR: '../.data/e2e-attachments', COINCRAFT_IMPORT_URL: 'http://127.0.0.1:18099', COINCRAFT_FX_ALLOW_PRIVATE: '1', COINCRAFT_FX_HACIENDA_URL: 'http://127.0.0.1:1/euro', COINCRAFT_NOTIFY_TICK_SECS: '2', COINCRAFT_FAKE_MAIL_DIR: '../backend/crates/bank_mail/tests/fixtures' },
+			env: { COINCRAFT_ATTACHMENT_DIR: '../.data/e2e-attachments', PUBLIC_URL: 'http://localhost:8088', COINCRAFT_IMPORT_URL: 'http://127.0.0.1:18099', COINCRAFT_FX_ALLOW_PRIVATE: '1', COINCRAFT_FX_HACIENDA_URL: 'http://127.0.0.1:1/euro', COINCRAFT_NOTIFY_TICK_SECS: '2', COINCRAFT_FAKE_MAIL_DIR: '../backend/crates/bank_mail/tests/fixtures' },
 			url: 'http://localhost:8088/api/health',
 			timeout: 300_000,
 			reuseExistingServer: false

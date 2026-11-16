@@ -11,6 +11,7 @@ Two new migrations (0036, the two-factor-disabled notice; 0037, the instance MCP
 
 ### Added
 
+- Connect the Claude app to `/mcp` with OAuth 2.1 (needs `PUBLIC_URL`; migration 0050): sign in, choose the permissions on a consent page, and revoke the app in Settings, API tokens, Connected apps.
 - Sign-in: "Keep me signed in" (30 days idle / 90 absolute), "Don't ask for the code on this device for 30 days" (trusted devices, listed and removable in Settings, Security; migration 0049) and "Remember my username".
 - Require two-step verification (Administración → Política): users without it are sent to a forced setup screen on their next request and cannot do anything else; their API tokens and MCP are refused with `totp_required_by_policy` until it is on. The admin sees who still lacks it.
 - Administración → Usuarios: name, role, two-factor and last sign-in columns; delete a user (password, second factor and a typed word; optional transfer first; never the last admin) and transfer account ownership to another user (categories and tags are remapped by name; both people are notified). Every action is in the activity log.

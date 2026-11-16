@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, scopes, created_at, expires_at, last_used_at FROM api_token\n         WHERE user_id = $1 ORDER BY created_at DESC",
+  "query": "SELECT g.id, c.name, g.scopes, g.created_at,\n                GREATEST(g.last_used_at, (SELECT max(t.last_used_at) FROM api_token t WHERE t.grant_id = g.id)) AS last_used_at\n         FROM oauth_grant g JOIN oauth_client c ON c.id = g.client_id\n         WHERE g.user_id = $1 ORDER BY g.created_at DESC",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "api_token",
+            "table": "oauth_grant",
             "name": "id"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "api_token",
+            "table": "oauth_client",
             "name": "name"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "TextArray",
         "origin": {
           "Table": {
-            "table": "api_token",
+            "table": "oauth_grant",
             "name": "scopes"
           }
         }
@@ -42,32 +42,16 @@
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "api_token",
+            "table": "oauth_grant",
             "name": "created_at"
           }
         }
       },
       {
         "ordinal": 4,
-        "name": "expires_at",
-        "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "api_token",
-            "name": "expires_at"
-          }
-        }
-      },
-      {
-        "ordinal": 5,
         "name": "last_used_at",
         "type_info": "Timestamptz",
-        "origin": {
-          "Table": {
-            "table": "api_token",
-            "name": "last_used_at"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -80,9 +64,8 @@
       false,
       false,
       false,
-      false,
-      true
+      null
     ]
   },
-  "hash": "5b62372994a6919145a7f725bf9cb6ad857127f56ed65742dad41c5f2425c1db"
+  "hash": "3e6b4f2b8f7da96817240437d2331752bd6e80a05c9ce4596f73878a1b202cf5"
 }

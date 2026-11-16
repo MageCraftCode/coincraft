@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { client, codeOf } from '#lib/api.ts';
 	import { t, errorText } from '#lib/i18n.svelte.ts';
 	import Busy from '#lib/ui/Busy.svelte';
@@ -45,7 +46,9 @@
 		try {
 			await client.POST('/auth/login', { body: { email, password, remember: keep, ...(needTotp ? { totp, trust_device: trust } : {}) } });
 			saveEmail(rememberUser);
-			await goto('/');
+			// Back to where the sign-in was asked for (the OAuth consent page); same-site paths only.
+			const next = page.url.searchParams.get('next');
+			await goto(next?.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next : '/');
 		} catch (err) {
 			const code = codeOf(err);
 			if (code === 'totp_required') needTotp = true;

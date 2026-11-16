@@ -26,7 +26,7 @@ const errors: Middleware = {
 		const code = typeof data?.code === 'string' ? data.code : fallback;
 		// Only a dead session (`unauthorized`) leaves the page; a 401 `invalid_credentials`
 		// for a mistyped password must stay so the user sees the error.
-		if (response.status === 401 && code === 'unauthorized' && !new URL(request.url).pathname.startsWith('/api/auth/')) await goto('/login');
+		if (response.status === 401 && code === 'unauthorized' && !new URL(request.url).pathname.startsWith('/api/auth/')) await goto(location.pathname.startsWith('/oauth/') ? `/login?next=${encodeURIComponent(location.pathname + location.search)}` : '/login');
 		// The instance requires two-factor and this user has none: every other call is refused until it is set up.
 		if (response.status === 403 && code === 'totp_required_by_policy' && !location.pathname.startsWith('/setup-2fa')) await goto('/setup-2fa');
 		throw new ApiError(response.status, code);

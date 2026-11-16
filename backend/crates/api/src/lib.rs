@@ -18,6 +18,7 @@ pub mod llm;
 pub mod mcp;
 pub mod money;
 pub mod notify;
+pub mod oauth;
 pub mod openapi;
 pub mod period;
 pub mod planning;
@@ -175,6 +176,7 @@ pub fn app(state: AppState, static_dir: &str) -> Router {
         .method_not_allowed_fallback(|| async { error::AppError::MethodNotAllowed })
         .layer(axum::middleware::from_fn(session::same_origin))
         .with_state(state.clone());
+    let oauth = oauth::router(state.clone());
     let mcp = mcp::router(state, api.clone());
     // SPA: extension-less unknown paths get index.html so client-side routes work on reload;
     // missing files (anything with an extension, and all of /_app) are real 404s.
@@ -196,6 +198,15 @@ pub fn app(state: AppState, static_dir: &str) -> Router {
                         header::CACHE_CONTROL,
                         header::HeaderValue::from_static("no-cache"),
                     );
+                    // No page of the app is framed; the OAuth consent page must not be (a hidden "Allow" click).
+                    r.headers_mut().insert(
+                        header::CONTENT_SECURITY_POLICY,
+                        header::HeaderValue::from_static("frame-ancestors 'none'"),
+                    );
+                    r.headers_mut().insert(
+                        header::X_FRAME_OPTIONS,
+                        header::HeaderValue::from_static("DENY"),
+                    );
                 }
                 r
             },
@@ -203,6 +214,7 @@ pub fn app(state: AppState, static_dir: &str) -> Router {
     let r = Router::new()
         .nest("/api", api)
         .merge(mcp)
+        .merge(oauth)
         .nest_service("/_app", ServeDir::new(format!("{static_dir}/_app")))
         .fallback_service(spa);
     #[cfg(test)]

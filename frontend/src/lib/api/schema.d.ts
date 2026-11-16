@@ -1557,6 +1557,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/oauth-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_me_oauth_grants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/oauth-grants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete_me_oauth_grants_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/password": {
         parameters: {
             query?: never;
@@ -1894,6 +1926,22 @@ export interface paths {
         put?: never;
         /** `POST /api/notifications/{id}/read`: marks it read (the first time only). */
         post: operations["post_notifications_id_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_oauth_authorize"];
+        put?: never;
+        post: operations["post_oauth_authorize"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2340,6 +2388,22 @@ export interface components {
         };
         /** @enum {string} */
         Auth: "none" | "bearer" | "header";
+        AuthorizeInfo: {
+            client_name: string;
+            email: string;
+            /** @description Where the answer goes, shown so the user can tell who is asking. */
+            redirect_host: string;
+        };
+        /** @description What the client's authorization request carried. */
+        AuthorizeParams: {
+            client_id?: string | null;
+            code_challenge?: string | null;
+            code_challenge_method?: string | null;
+            redirect_uri?: string | null;
+            resource?: string | null;
+            response_type?: string | null;
+            state?: string | null;
+        };
         BankHintOut: {
             /**
              * Format: uuid
@@ -2655,6 +2719,12 @@ export interface components {
             expenses: string;
             incomes: string;
         };
+        Decision: {
+            allow: boolean;
+            request: components["schemas"]["AuthorizeParams"];
+            /** @description Chosen permissions; `read` is always added. */
+            scopes: string[];
+        };
         DeleteReq: {
             /** @description `ELIMINAR` or `DELETE`. */
             confirmation: string;
@@ -2683,7 +2753,10 @@ export interface components {
             caddy_cidrs: string[];
             /** @description The IP this server derived for the request (what throttling and the audit trail see). */
             client_ip: string;
-            /** @description `/mcp` answers 404 to this request: the peer is the public tunnel, or the MCP switch is off. */
+            /**
+             * @description `/mcp` answers 404 to this request: the peer is the public tunnel and OAuth is off (`PUBLIC_URL` unset), or the MCP switch is off.
+             *     With OAuth on, the tunnel reaches `/mcp` only with an OAuth-issued token.
+             */
             mcp_refused: boolean;
             /** @description The TCP peer, before any forwarded header; `none` when unknown. */
             peer: string;
@@ -2948,6 +3021,14 @@ export interface components {
             /** @description The candidate pattern (see the schema in the assistant's prompt); validate it before saving. */
             pattern: Record<string, never>;
             provider: string;
+        };
+        GrantOut: {
+            client_name: string;
+            created: string;
+            /** Format: uuid */
+            id: string;
+            last_used?: string | null;
+            scopes: string[];
         };
         GraphsEntriesOut: {
             /** Format: int64 */
@@ -3527,6 +3608,9 @@ export interface components {
         /** @description Shown once; only their hashes are stored. */
         RecoveryCodes: {
             recovery_codes: string[];
+        };
+        RedirectOut: {
+            redirect: string;
         };
         RegenReq: {
             password: string;
@@ -7892,6 +7976,64 @@ export interface operations {
             };
         };
     };
+    get_me_oauth_grants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrantOut"][];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_me_oauth_grants_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     put_me_password: {
         parameters: {
             query?: never;
@@ -8583,6 +8725,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_oauth_authorize: {
+        parameters: {
+            query?: {
+                response_type?: string;
+                client_id?: string;
+                redirect_uri?: string;
+                code_challenge?: string;
+                code_challenge_method?: string;
+                state?: string;
+                resource?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorizeInfo"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_oauth_authorize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedirectOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */

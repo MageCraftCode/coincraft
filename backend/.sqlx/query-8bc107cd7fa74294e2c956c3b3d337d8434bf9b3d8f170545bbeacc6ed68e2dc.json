@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO api_token (user_id, name, token_hash, scopes, expires_at, grant_id)\n         SELECT $1, name, $2, $3, now() + make_interval(secs => $5), $4 FROM oauth_client WHERE id = $6",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "TextArray",
+        "Uuid",
+        "Float8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8bc107cd7fa74294e2c956c3b3d337d8434bf9b3d8f170545bbeacc6ed68e2dc"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM oauth_client WHERE last_used_at IS NULL AND created_at < now() - interval '1 day'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7dc9048ecd57ad0445c75f9d57378f157bfc6b8cda5192040afecf05160192d9"
+}

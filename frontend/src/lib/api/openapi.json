@@ -4662,6 +4662,72 @@
         }
       }
     },
+    "/me/oauth-grants": {
+      "get": {
+        "operationId": "get_me_oauth_grants",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GrantOut"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/oauth-grants/{id}": {
+      "delete": {
+        "operationId": "delete_me_oauth_grants_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/password": {
       "put": {
         "summary": "New password ⇒ every session (this one too) and API token is revoked; a fresh cookie is returned.",
@@ -5446,6 +5512,124 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth/authorize": {
+      "get": {
+        "operationId": "get_oauth_authorize",
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizeInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_oauth_authorize",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RedirectOut"
                 }
               }
             }
@@ -6802,6 +6986,74 @@
           "header"
         ]
       },
+      "AuthorizeInfo": {
+        "type": "object",
+        "required": [
+          "client_name",
+          "redirect_host",
+          "email"
+        ],
+        "properties": {
+          "client_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "redirect_host": {
+            "type": "string",
+            "description": "Where the answer goes, shown so the user can tell who is asking."
+          }
+        }
+      },
+      "AuthorizeParams": {
+        "type": "object",
+        "description": "What the client's authorization request carried.",
+        "properties": {
+          "client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code_challenge": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "code_challenge_method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirect_uri": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resource": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "response_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "BankHintOut": {
         "type": "object",
         "required": [
@@ -7824,6 +8076,29 @@
           }
         }
       },
+      "Decision": {
+        "type": "object",
+        "required": [
+          "request",
+          "scopes",
+          "allow"
+        ],
+        "properties": {
+          "allow": {
+            "type": "boolean"
+          },
+          "request": {
+            "$ref": "#/components/schemas/AuthorizeParams"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Chosen permissions; `read` is always added."
+          }
+        }
+      },
       "DeleteReq": {
         "type": "object",
         "required": [
@@ -7943,7 +8218,7 @@
           },
           "mcp_refused": {
             "type": "boolean",
-            "description": "`/mcp` answers 404 to this request: the peer is the public tunnel, or the MCP switch is off."
+            "description": "`/mcp` answers 404 to this request: the peer is the public tunnel and OAuth is off (`PUBLIC_URL` unset), or the MCP switch is off.\nWith OAuth on, the tunnel reaches `/mcp` only with an OAuth-issued token."
           },
           "peer": {
             "type": "string",
@@ -8879,6 +9154,39 @@
           },
           "provider": {
             "type": "string"
+          }
+        }
+      },
+      "GrantOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "client_name",
+          "scopes",
+          "created"
+        ],
+        "properties": {
+          "client_name": {
+            "type": "string"
+          },
+          "created": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_used": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -10746,6 +11054,17 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "RedirectOut": {
+        "type": "object",
+        "required": [
+          "redirect"
+        ],
+        "properties": {
+          "redirect": {
+            "type": "string"
           }
         }
       },
