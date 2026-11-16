@@ -674,6 +674,7 @@ mod tests {
             url: None,
             kind: crate::notify::Kind::Test,
             lang: "en".into(),
+            page: None,
         };
         let tok = TOKEN.as_bytes();
         for (code, want) in [
@@ -712,6 +713,7 @@ mod tests {
             url: None,
             kind: crate::notify::Kind::Test,
             lang: "en".into(),
+            page: None,
         };
         assert_eq!(
             telegram::send(&st, TOKEN.as_bytes(), "1", &out).await,

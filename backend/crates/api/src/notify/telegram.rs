@@ -6,6 +6,7 @@ use crate::AppState;
 use serde_json::{Value, json};
 use std::time::Duration;
 
+const MAX_MESSAGE: usize = 4096;
 const MAX_BODY: usize = 1 << 20;
 
 /// Telegram's HTML body, rebuilt from the plain `render()` text so the other channels stay as they
@@ -24,7 +25,7 @@ fn visual(out: &Outgoing) -> String {
     let mut account = None;
     let (icon, title, detail, label): (&str, String, String, Option<&str>) = match out.kind {
         Kind::EntryCreated => {
-            let (icon, title, detail, acc, label) = entry(text, es);
+            let (icon, title, detail, acc, label) = entry(out, es);
             account = acc;
             (icon, title, detail, label)
         }
@@ -176,15 +177,24 @@ fn visual(out: &Outgoing) -> String {
         (Some(a), None) => Some(templates::esc(&a)),
         (None, l) => l,
     };
-    let mut body = format!(
-        "<b>{icon} {}</b>\n{}",
-        templates::esc(&title),
-        templates::esc(&detail)
-    );
-    if let Some(l) = last {
+    let head = format!("<b>{icon} {}</b>", templates::esc(&title));
+    let tail = last.map_or(String::new(), |l| format!("\n{l}"));
+    // Telegram caps a message at 4096 chars: trim the detail, one escaped char at a time so no
+    // entity is cut, and keep the title and the link.
+    let mut budget = MAX_MESSAGE.saturating_sub(head.chars().count() + tail.chars().count() + 1);
+    let mut body = head;
+    if !detail.is_empty() && budget > 0 {
         body.push('\n');
-        body.push_str(&l);
+        for c in detail.chars() {
+            let e = templates::esc(c.encode_utf8(&mut [0; 4]));
+            if e.chars().count() > budget {
+                break;
+            }
+            budget -= e.chars().count();
+            body.push_str(&e);
+        }
     }
+    body.push_str(&tail);
     body
 }
 
@@ -197,37 +207,42 @@ type Parts = (
 );
 
 /// Entry text is "<head> · <desc> · <accounts>" (desc may be missing); a bulk-import summary is
-/// "<n> imported · <accounts>". Anything that does not fit still goes out, as raw text.
-fn entry(text: &str, es: bool) -> Parts {
+/// "<n> imported · <accounts>". Anything ambiguous or unparsable goes out as raw text: the alert
+/// and the names are never dropped.
+fn entry(out: &Outgoing, es: bool) -> Parts {
     let t = |e: &'static str, n: &'static str| if es { e } else { n };
-    let parts: Vec<&str> = text.split(" · ").collect();
-    let open = Some(t("Abrir movimiento", "Open entry"));
-    if parts.len() < 2 {
-        let icon = if text.starts_with('+') {
+    let text = out.text.as_str();
+    let raw = || {
+        let icon = if out.page == Some("incomes") {
             "🟢"
         } else {
             "🔴"
         };
-        return (icon, "CoinCraft".into(), text.into(), None, None);
-    }
+        (icon, "CoinCraft".into(), text.into(), None, None)
+    };
+    let parts: Vec<&str> = text.split(" · ").collect();
     let (head, accounts) = (parts[0], parts[parts.len() - 1]);
-    let desc = parts[1..parts.len() - 1].join(" · ");
-    if parts.len() == 2
-        && (head.ends_with("movimientos importados") || head.ends_with("transactions imported"))
-    {
-        return (
-            "⚪",
-            t(
-                "CoinCraft terminó una importación",
-                "CoinCraft finished an import",
-            )
-            .into(),
-            text.into(),
-            None,
-            Some(t("Revisar importación", "Review import")),
-        );
+    let desc = if parts.len() == 3 { parts[1] } else { "" };
+    if parts.len() < 2 || parts.len() > 3 {
+        return raw();
     }
-    let acc = Some(format!("{} {accounts}", t("Cuenta", "Account")));
+    if out.page == Some("review") {
+        return if parts.len() == 2 {
+            (
+                "⚪",
+                t(
+                    "CoinCraft terminó una importación",
+                    "CoinCraft finished an import",
+                )
+                .into(),
+                text.into(),
+                None,
+                Some(t("Revisar importación", "Review import")),
+            )
+        } else {
+            raw()
+        };
+    }
     let with = |head: &str, prep: &str| {
         if desc.is_empty() {
             head.to_owned()
@@ -235,8 +250,12 @@ fn entry(text: &str, es: bool) -> Parts {
             format!("{head} {prep} {desc}")
         }
     };
-    let (icon, title, detail, acc) =
-        if let Some(rest) = head.strip_prefix(t("Compra a plazos ", "Installment purchase ")) {
+    let acc = Some(format!("{} {accounts}", t("Cuenta", "Account")));
+    let (icon, title, detail, acc) = match out.page {
+        Some("expenses")
+            if let Some(rest) =
+                head.strip_prefix(t("Compra a plazos ", "Installment purchase ")) =>
+        {
             (
                 "🔴",
                 t(
@@ -246,38 +265,43 @@ fn entry(text: &str, es: bool) -> Parts {
                 with(rest, t("en", "at")),
                 acc,
             )
-        } else if let Some(amount) = head.strip_prefix('+') {
-            (
-                "🟢",
-                t(
-                    "CoinCraft registró un ingreso",
-                    "CoinCraft recorded an income",
-                ),
-                with(&format!("+{amount}"), t("de", "from")),
-                acc,
-            )
-        } else if head.starts_with('\u{2212}') {
-            (
-                "🔴",
-                t(
-                    "CoinCraft registró un gasto",
-                    "CoinCraft recorded an expense",
-                ),
-                with(head, t("en", "at")),
-                acc,
-            )
-        } else {
-            (
-                "🔵",
-                t(
-                    "CoinCraft registró una transferencia",
-                    "CoinCraft recorded a transfer",
-                ),
-                format!("{head} · {accounts}"),
-                None,
-            )
-        };
-    (icon, title.into(), detail, acc, open)
+        }
+        Some("incomes") if head.starts_with('+') => (
+            "🟢",
+            t(
+                "CoinCraft registró un ingreso",
+                "CoinCraft recorded an income",
+            ),
+            with(head, t("de", "from")),
+            acc,
+        ),
+        Some("expenses") if head.starts_with('\u{2212}') => (
+            "🔴",
+            t(
+                "CoinCraft registró un gasto",
+                "CoinCraft recorded an expense",
+            ),
+            with(head, t("en", "at")),
+            acc,
+        ),
+        Some("expenses") if accounts.contains(" \u{2192} ") => (
+            "🔵",
+            t(
+                "CoinCraft registró una transferencia",
+                "CoinCraft recorded a transfer",
+            ),
+            format!("{head} · {accounts}"),
+            None,
+        ),
+        _ => return raw(),
+    };
+    (
+        icon,
+        title.into(),
+        detail,
+        acc,
+        Some(t("Abrir movimiento", "Open entry")),
+    )
 }
 
 pub struct Detected {
@@ -700,6 +724,7 @@ mod tests {
             url: Some("https://app.example/?x=\"&y='".into()),
             kind: Kind::Reminder,
             lang: "en".into(),
+            page: None,
         };
         assert_eq!(
             visual(&out),
@@ -724,9 +749,55 @@ mod tests {
         let bad = entry_name(true, uuid::Uuid::nil(), "a & <b>");
         assert_eq!(
             v(Kind::EntryCreated, &bad, "en", None),
-            "<b>🔴 CoinCraft</b>\na &amp; &lt;b&gt;"
+            "<b>🟢 CoinCraft</b>\na &amp; &lt;b&gt;"
         );
         let long = v(Kind::Reminder, &"&".repeat(200), "en", U);
         assert!(long.chars().count() <= 4096);
+        // Today's rate: the apostrophe is escaped exactly once.
+        let fx = v(Kind::FxFailing, "", "en", None);
+        assert!(fx.contains("Today&#39;s") && !fx.contains("&amp;"));
+    }
+
+    #[test]
+    fn entry_parser_failures_fall_back_to_raw_text() {
+        let id = uuid::Uuid::nil();
+        let es = |inc: bool, t: &str| v(Kind::EntryCreated, &entry_name(inc, id, t), "es", None);
+        // An account name holding " · " makes the split ambiguous.
+        assert_eq!(
+            es(false, "−₡1 · desc · Cta · X"),
+            "<b>🔴 CoinCraft</b>\n−₡1 · desc · Cta · X"
+        );
+        // No sign and no arrow: not a transfer.
+        assert_eq!(es(false, "₡5 · Casa"), "<b>🔴 CoinCraft</b>\n₡5 · Casa");
+        // The page decides: a "+" amount on the expenses page is not an income.
+        assert_eq!(es(false, "+₡5 · Casa"), "<b>🔴 CoinCraft</b>\n+₡5 · Casa");
+        assert_eq!(es(true, "solo"), "<b>🟢 CoinCraft</b>\nsolo");
+        // A review summary is only the two-part form.
+        let r = |t: &str| v(Kind::EntryCreated, &review_name(id, t), "es", None);
+        assert_eq!(r("a · b · c"), "<b>🔴 CoinCraft</b>\na · b · c");
+        // Empty raw text: no empty second line.
+        assert_eq!(es(true, ""), "<b>🟢 CoinCraft</b>");
+    }
+
+    #[test]
+    fn long_text_keeps_title_and_link() {
+        let url = format!("https://app.example/{}", "x".repeat(3000));
+        let out = Outgoing {
+            text: "Reminder: ".to_owned() + &"<".repeat(150),
+            url: Some(url.clone()),
+            kind: Kind::Reminder,
+            lang: "en".into(),
+            page: None,
+        };
+        let body = visual(&out);
+        assert!(body.chars().count() <= 4096);
+        assert!(body.starts_with("<b>🔔 CoinCraft reminds you</b>\n"));
+        assert!(body.ends_with(&format!("<a href=\"{url}\">Open entries</a>")));
+        let detail = body.lines().nth(1).unwrap();
+        assert!(
+            detail.len().is_multiple_of(4)
+                && detail.starts_with("&lt;")
+                && detail.ends_with("&lt;")
+        );
     }
 }
