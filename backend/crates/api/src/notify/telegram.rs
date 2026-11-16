@@ -758,19 +758,19 @@ mod tests {
             ),
             (
                 Kind::RecurringCreated,
-                "Netflix",
+                "Streamly",
                 "es",
                 format!(
-                    "<b>⚪ CoinCraft registró un movimiento recurrente</b>\nSe registró Netflix\n{}",
+                    "<b>⚪ CoinCraft registró un movimiento recurrente</b>\nSe registró Streamly\n{}",
                     a("/expenses", "Abrir movimientos")
                 ),
             ),
             (
                 Kind::RecurringCreated,
-                "Netflix",
+                "Streamly",
                 "en",
                 format!(
-                    "<b>⚪ CoinCraft recorded a recurring entry</b>\nRecorded Netflix\n{}",
+                    "<b>⚪ CoinCraft recorded a recurring entry</b>\nRecorded Streamly\n{}",
                     a("/expenses", "Open entries")
                 ),
             ),
