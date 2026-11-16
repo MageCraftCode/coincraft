@@ -192,10 +192,13 @@ pub fn app(state: AppState, static_dir: &str) -> Router {
             |req: axum::extract::Request, next: axum::middleware::Next| async move {
                 let last = req.uri().path().rsplit('/').next().unwrap_or_default();
                 let is_index = !last.contains('.') || last == "index.html";
-                // The consent page must not be framed: a hidden frame could click "Allow" for the user.
-                let consent = req.uri().path() == "/oauth/authorize";
                 let mut r = next.run(req).await;
-                if consent {
+                if is_index {
+                    r.headers_mut().insert(
+                        header::CACHE_CONTROL,
+                        header::HeaderValue::from_static("no-cache"),
+                    );
+                    // No page of the app is framed; the OAuth consent page must not be (a hidden "Allow" click).
                     r.headers_mut().insert(
                         header::CONTENT_SECURITY_POLICY,
                         header::HeaderValue::from_static("frame-ancestors 'none'"),
@@ -203,12 +206,6 @@ pub fn app(state: AppState, static_dir: &str) -> Router {
                     r.headers_mut().insert(
                         header::X_FRAME_OPTIONS,
                         header::HeaderValue::from_static("DENY"),
-                    );
-                }
-                if is_index {
-                    r.headers_mut().insert(
-                        header::CACHE_CONTROL,
-                        header::HeaderValue::from_static("no-cache"),
                     );
                 }
                 r

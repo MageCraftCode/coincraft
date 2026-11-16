@@ -592,6 +592,7 @@ async fn password_change_revokes_grants(pool: PgPool) {
     make_user(&st, "a@x.io", PW, false).await;
     let c = login(app.clone(), "a@x.io", PW).await;
     let (id, b) = tokens(&app, &c, json!([])).await;
+    let (pending_id, pending) = code(&app, &c, json!([])).await;
     let (s, _, _) = call(
         app.clone(),
         Method::PUT,
@@ -616,25 +617,69 @@ async fn password_change_revokes_grants(pool: PgPool) {
             .1["error"],
         "invalid_grant"
     );
+    let (s, _, e) = form(&app, &exchange(&pending_id, &pending, VERIFIER)).await;
+    assert_eq!(
+        (s, e["error"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("invalid_grant")),
+        "a pending code dies too"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn consent_page_cannot_be_framed(pool: PgPool) {
-    let (_, app) = enabled(pool);
-    let res = app
-        .oneshot(
-            Request::get("/oauth/authorize")
-                .header("host", "localhost")
-                .body(Body::empty())
-                .unwrap(),
-        )
+async fn concurrent_refresh_with_one_token_is_a_replay(pool: PgPool) {
+    let su = pool.clone();
+    let (st, app) = enabled(pool);
+    make_user(&st, "a@x.io", PW, false).await;
+    let c = login(app.clone(), "a@x.io", PW).await;
+    let (id, b) = tokens(&app, &c, json!([])).await;
+    let r0 = str_of(&b, "refresh_token");
+    let tasks: Vec<_> = (0..16)
+        .map(|_| {
+            let (app, id, r0) = (app.clone(), id.clone(), r0.clone());
+            tokio::spawn(async move { refresh_with(&app, &id, &r0).await })
+        })
+        .collect();
+    let mut results = vec![];
+    for t in tasks {
+        results.push(t.await.unwrap());
+    }
+    let won = results.iter().filter(|(s, _)| *s == StatusCode::OK).count();
+    assert_eq!(won, 1, "exactly one request wins: {results:?}");
+    assert!(results.iter().any(|(_, b)| b["error"] == "invalid_grant"));
+    let n = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM oauth_grant"#)
+        .fetch_one(&su)
         .await
         .unwrap();
-    assert_eq!(res.headers()[header::X_FRAME_OPTIONS], "DENY");
-    assert_eq!(
-        res.headers()[header::CONTENT_SECURITY_POLICY],
-        "frame-ancestors 'none'"
-    );
+    assert_eq!(n, 0, "the losers are replays and revoke the grant");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_app_cannot_be_framed(pool: PgPool) {
+    let (_, app) = enabled(pool);
+    for path in [
+        "/oauth/authorize",
+        "/oauth/authorize/",
+        "//oauth/authorize",
+        "/login",
+        "/",
+    ] {
+        let res = app
+            .clone()
+            .oneshot(
+                Request::get(path)
+                    .header("host", "localhost")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(res.headers()[header::X_FRAME_OPTIONS], "DENY", "{path}");
+        assert_eq!(
+            res.headers()[header::CONTENT_SECURITY_POLICY],
+            "frame-ancestors 'none'",
+            "{path}"
+        );
+    }
 }
 
 #[sqlx::test(migrations = "../../migrations")]

@@ -458,7 +458,13 @@ async fn exchange_code(
         Some(c) if !c.live || c.client_id != client_id || c.redirect_uri != redirect_uri => {
             Err(INVALID_GRANT)
         }
-        Some(c) if !(43..=128).contains(&verifier.len()) || s256(&verifier) != c.code_challenge => {
+        Some(c)
+            if !(43..=128).contains(&verifier.len())
+                || !verifier
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"-._~".contains(&c))
+                || s256(&verifier) != c.code_challenge =>
+        {
             Err(INVALID_GRANT)
         }
         Some(c)
@@ -520,9 +526,11 @@ async fn refresh(st: &AppState, ip: ClientIp, r: TokenReq) -> Result<TokenOut, O
     let uid = user_of(&old).ok_or(INVALID_GRANT)?;
     let old_hash = auth::hash_token(&old);
     let mut tx = db::as_user(&st.pool, uid).await?;
+    // FOR UPDATE: two requests with one refresh token queue up, so the second sees it already rotated (a replay).
     let g = sqlx::query!(
         r#"SELECT id, client_id, scopes, refresh_hash = $2 AS "current!", expires_at > now() AS "live!"
-           FROM oauth_grant WHERE user_id = $1 AND (refresh_hash = $2 OR prev_refresh_hash = $2)"#,
+           FROM oauth_grant WHERE user_id = $1 AND (refresh_hash = $2 OR prev_refresh_hash = $2)
+           FOR UPDATE"#,
         uid,
         old_hash
     )

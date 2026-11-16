@@ -81,7 +81,7 @@ pub fn trust_token(h: &HeaderMap) -> Option<String> {
     cookie_value(h, TRUST_COOKIE)
 }
 
-/// Drops every trusted device and OAuth grant (with its access tokens) of the user. Both tables are
+/// Drops every trusted device, OAuth grant (with its access tokens) and pending OAuth code of the user. Both tables are
 /// RLS-guarded, so the transaction is pointed at the user first; call it wherever sessions are revoked for security.
 pub async fn forget_trusted(tx: &mut sqlx::PgConnection, user: Uuid) -> Result<(), AppError> {
     crate::db::act_as(tx, user).await?;
@@ -89,6 +89,10 @@ pub async fn forget_trusted(tx: &mut sqlx::PgConnection, user: Uuid) -> Result<(
         .execute(&mut *tx)
         .await?;
     sqlx::query!("DELETE FROM oauth_grant WHERE user_id = $1", user)
+        .execute(&mut *tx)
+        .await?;
+    // A code minted from a stolen session must not be exchangeable after the revocation.
+    sqlx::query!("DELETE FROM oauth_code WHERE user_id = $1", user)
         .execute(tx)
         .await?;
     Ok(())

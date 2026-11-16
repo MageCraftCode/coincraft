@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, client_id, scopes, refresh_hash = $2 AS \"current!\", expires_at > now() AS \"live!\"\n           FROM oauth_grant WHERE user_id = $1 AND (refresh_hash = $2 OR prev_refresh_hash = $2)",
+  "query": "SELECT id, client_id, scopes, refresh_hash = $2 AS \"current!\", expires_at > now() AS \"live!\"\n           FROM oauth_grant WHERE user_id = $1 AND (refresh_hash = $2 OR prev_refresh_hash = $2)\n           FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -63,5 +63,5 @@
       null
     ]
   },
-  "hash": "92adfdd2c6332479a6d9ff8dfade4c8655c6a66a2788e7ebaed5b6163fe1e7b1"
+  "hash": "3e101fc7a9582a1ba7d09ed0b7eab0a450a5bee1bb3d2e3a4dca327ca54aba19"
 }
