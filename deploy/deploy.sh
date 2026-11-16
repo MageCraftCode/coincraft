@@ -133,7 +133,9 @@ echo "  elapsed:   $((SECONDS - start)) s"
 # 10. Prune, only $REPO tags and $STACK/backups. A failed removal is a warning: the deploy already succeeded.
 prune() {
   local t d
-  for t in $(docker image ls --format '{{.Tag}}' "$REPO" | grep '^pre-' | sort -r | tail -n +$((KEEP + 1))); do
+  # Hand-made pre-* tags exist, so rank by image creation time, not by name; this run's pre-$ts is never a candidate and counts as one kept.
+  for t in $(docker image ls --format '{{.Tag}}' "$REPO" | grep '^pre-' | grep -vx "pre-$ts" |
+    while read -r n; do echo "$(docker image inspect --format '{{.Created}}' "$REPO:$n") $n"; done | sort -r | tail -n +"$KEEP" | cut -d' ' -f2); do
     docker rmi "$REPO:$t" > /dev/null || echo "warning: could not remove $REPO:$t" >&2
   done
   for t in $(docker image ls --format '{{.Tag}}' "$REPO" | grep '^deploy-' | grep -vx "deploy-$sha"); do
