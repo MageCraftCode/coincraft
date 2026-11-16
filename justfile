@@ -73,3 +73,7 @@ docs:
 # Dev admin: `printf "%s\n" "$PW" | just dev-admin you@example.com` (password on stdin; just loads .env).
 dev-admin email:
     cd backend && cargo run -q --bin coincraft-cli -- create-admin --email {{email}} --if-missing
+
+# Safe upgrade of the running stack in $COINCRAFT_STACK: build main, dump, migrate, switch, roll back if it fails.
+deploy:
+    deploy/deploy.sh
