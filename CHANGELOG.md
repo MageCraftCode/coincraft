@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
-Two new migrations (0036, the two-factor-disabled notice; 0037, the instance MCP switch): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade.
+New migrations 0036 to 0050 (two-factor-disabled notice, instance settings, activity log, admin users, required two-step verification, bank-template overrides, rule matching, review undo, account idempotency, recurring transfers, hidden accounts, remembered sign-in, OAuth): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade.
 
 ### Added
 
