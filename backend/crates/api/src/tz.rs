@@ -84,7 +84,11 @@ pub fn local_midnight(d: Date, tz: &Tz) -> Option<OffsetDateTime> {
 
 /// `d` plus `n` months (negative goes back), clamping the day: 31 Jan + 1 = 28/29 Feb.
 pub fn add_months(d: Date, n: i32) -> Option<Date> {
-    let idx = d.year().checked_mul(12)? + i32::from(d.month() as u8) - 1 + n;
+    let idx = d
+        .year()
+        .checked_mul(12)?
+        .checked_add(i32::from(d.month() as u8) - 1)?
+        .checked_add(n)?;
     let (y, m) = (
         idx.div_euclid(12),
         Month::try_from(idx.rem_euclid(12) as u8 + 1).ok()?,
@@ -201,23 +205,90 @@ mod tests {
     }
 
     #[test]
-    fn month_start_day_1_15_31_over_february() {
-        // period start = start_day clamped to the month length, as the budget period code needs.
-        let start = |label: Date, day: u8| {
-            label
-                .replace_day(day.min(label.month().length(label.year())))
-                .unwrap()
-        };
-        let feb = |y| Date::from_calendar_date(y, Month::February, 1).unwrap();
-        assert_eq!(start(feb(2026), 1), date!(2026 - 02 - 01));
-        assert_eq!(start(feb(2026), 15), date!(2026 - 02 - 15));
-        assert_eq!(start(feb(2026), 31), date!(2026 - 02 - 28));
-        assert_eq!(start(feb(2028), 31), date!(2028 - 02 - 29));
-        // and add_months from a day-31 start walks month ends without drifting back to 28
+    fn add_months_from_a_day_31_walks_month_ends() {
         assert_eq!(
             add_months(date!(2026 - 01 - 31), 2),
             Some(date!(2026 - 03 - 31))
         );
+        assert_eq!(add_months(date!(2026 - 01 - 31), i32::MAX), None);
+    }
+
+    #[test]
+    fn zone_names_match_chrono_tz() {
+        // chrono-tz is case-sensitive and accepts the IANA links; probe jiff on the same inputs.
+        for name in [
+            "US/Pacific",
+            "Etc/UTC",
+            "GMT",
+            "Asia/Calcutta",
+            "EST",
+            "Nope/Zone",
+            "",
+        ] {
+            assert_eq!(
+                Tz::try_parse(name).is_some(),
+                name.parse::<chrono_tz::Tz>().is_ok(),
+                "{name:?}"
+            );
+        }
+        // Accepted widening: jiff matches names case-insensitively, chrono-tz does not.
+        assert!(Tz::try_parse("america/costa_rica").is_some());
+        assert!("america/costa_rica".parse::<chrono_tz::Tz>().is_err());
+    }
+
+    /// Wall times around every transition 2020..2032: same instant as chrono where chrono finds one; in a gap
+    /// (chrono None) ours is the transition instant, the documented difference.
+    #[test]
+    fn parity_around_dst_transitions() {
+        let wall = |c: jiff::civil::DateTime| {
+            PrimitiveDateTime::new(
+                Date::from_calendar_date(
+                    i32::from(c.year()),
+                    Month::try_from(c.month() as u8).unwrap(),
+                    c.day() as u8,
+                )
+                .unwrap(),
+                time::Time::from_hms(c.hour() as u8, c.minute() as u8, c.second() as u8).unwrap(),
+            )
+        };
+        let end: Timestamp = "2032-01-01T00:00:00Z".parse().unwrap();
+        let mut seen = 0;
+        for name in [
+            "America/New_York",
+            "Europe/London",
+            "Pacific/Auckland",
+            "Australia/Lord_Howe",
+            "America/Santiago",
+            "Asia/Tehran",
+        ] {
+            let tz = Tz::parse(name);
+            let start: Timestamp = "2020-01-01T00:00:00Z".parse().unwrap();
+            for tr in tz.0.following(start).take_while(|t| t.timestamp() < end) {
+                let after = tz.0.to_datetime(tr.timestamp());
+                for step in -8..=8i64 {
+                    let c = after
+                        .checked_add(jiff::SignedDuration::from_mins(step * 15))
+                        .unwrap();
+                    let w = wall(c);
+                    let nd = chrono::NaiveDate::from_ymd_opt(
+                        w.year(),
+                        w.month() as u32,
+                        u32::from(w.day()),
+                    )
+                    .unwrap();
+                    let nt = nd
+                        .and_hms_opt(w.hour().into(), w.minute().into(), 0)
+                        .unwrap();
+                    let ours = local_to_utc(w, &tz).unwrap().unix_timestamp();
+                    match crate::state::local_to_utc(nt, name) {
+                        Some(ch) => assert_eq!(ours, ch.timestamp(), "{name} {w}"),
+                        None => assert_eq!(ours, tr.timestamp().as_second(), "{name} gap {w}"),
+                    }
+                    seen += 1;
+                }
+            }
+        }
+        assert!(seen > 500);
     }
 
     #[test]
