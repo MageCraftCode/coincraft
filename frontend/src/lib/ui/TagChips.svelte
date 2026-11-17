@@ -24,8 +24,8 @@
 		busy = true;
 		error = '';
 		try {
-			const known = tags.find((tag) => sameName(tag.name, name)) ?? shown[0];
-			const tag = known ?? (await oncreate(name));
+			// Exact name or a new tag: fuzzy matches are picked by tapping, so a typo never selects the wrong tag.
+			const tag = tags.find((tag) => sameName(tag.name, name)) ?? (await oncreate(name));
 			if (!selected.includes(tag.id)) selected = [...selected, tag.id];
 			draft = '';
 		} catch (err) {

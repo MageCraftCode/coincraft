@@ -30,7 +30,8 @@ export interface paths {
         get?: never;
         /**
          * `PUT /api/accounts/order`: the caller's own display order of the accounts they can see; accounts
-         *     left out sort last. Never touches other users' order.
+         *     left out sort last, by `sort_order` and then name. `sort_order` stays only as that tiebreak. Never
+         *     touches other users' order.
          */
         put: operations["put_accounts_order"];
         post?: never;
@@ -2327,7 +2328,10 @@ export interface components {
             initial_balance: string;
             name: string;
             shared: boolean;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tiebreak for accounts the viewer has not placed; the list itself comes in the viewer's own order.
+             */
             sort_order: number;
             type: string;
         };
@@ -2337,7 +2341,10 @@ export interface components {
             currency?: string | null;
             initial_balance?: string | null;
             name?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tiebreak only; a user's own order is set with `PUT /accounts/order`.
+             */
             sort_order?: number | null;
             type?: string | null;
         };

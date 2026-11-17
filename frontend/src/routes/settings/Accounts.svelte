@@ -37,7 +37,10 @@
 	}
 
 	// Optimistic: show the new order now; the saver reloads the server's list if a save fails.
-	const save = orderSaver((ids) => client.PUT('/accounts/order', { body: { ids } }), async () => (accounts = await ok(client.GET('/accounts'))), (code) => (orderError = errorText(code)));
+	const save = orderSaver((ids) => client.PUT('/accounts/order', { body: { ids } }), async (isCurrent) => {
+		const fresh = await ok(client.GET('/accounts'));
+		if (isCurrent()) accounts = fresh;
+	}, (code) => (orderError = errorText(code)));
 	function reorder(next: Account[]) {
 		accounts = next;
 		orderError = '';

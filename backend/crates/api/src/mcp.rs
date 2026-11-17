@@ -179,7 +179,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "accounts",
-            "Visible accounts with balances (decimal strings).",
+            "Visible accounts with balances (decimal strings), in the order the user set.",
             none,
         ),
         (
@@ -385,7 +385,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "update_account",
-            "Change an account you own by id: `name`, `type` (cash, bank, card, savings, other), `initial_balance`, `balance_limit` (null clears it), `archived`, `sort_order`. The currency cannot change. Accounts shared with you are refused.",
+            "Change an account you own by id: `name`, `type` (cash, bank, card, savings, other), `initial_balance`, `balance_limit` (null clears it), `archived`, `sort_order` (only a tiebreak: each user sets their own order in the app). The currency cannot change. Accounts shared with you are refused.",
             props(&[
                 ("id", "string"),
                 ("name", "string"),

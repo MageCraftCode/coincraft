@@ -65,6 +65,29 @@ test('activity log: admin sees their sign-in and can filter; a user has no acces
 	await other.close();
 });
 
+test('activity log: a slow older response never overwrites the latest filter', async ({ page }) => {
+	await signIn(page);
+	await page.goto('/settings?tab=admin&sub=log');
+	const panel = page.getByRole('tabpanel', { name: 'Activity log' });
+	await expect(panel.getByText('Sign-in', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+	// The request without `to` (the From-only filter) answers late, after the final one, and its answer must have rows:
+	// otherwise a stale write would be invisible next to the empty final one.
+	let earlyTotal = 0;
+	await page.route('**/api/admin/audit?*', async (route) => {
+		if (new URL(route.request().url()).searchParams.has('to')) return route.continue();
+		const res = await route.fetch();
+		earlyTotal = ((await res.json()) as { total: number }).total;
+		await new Promise((r) => setTimeout(r, 1500));
+		return route.fulfill({ response: res });
+	});
+	await panel.getByLabel('From', { exact: true }).fill('2001-01-01');
+	await panel.getByLabel('To', { exact: true }).fill('2001-01-02');
+	await expect(panel.getByText('No events match these filters.')).toBeVisible();
+	await page.waitForTimeout(2500);
+	expect(earlyTotal).toBeGreaterThan(0);
+	await expect(panel.getByText('No events match these filters.')).toBeVisible();
+});
+
 const api = async (page: Page, method: 'post' | 'get', path: string, data?: object) => {
 	const res = await page.request[method](path, { data, headers: { origin: origin() } });
 	expect(res.ok(), await res.text()).toBe(true);
