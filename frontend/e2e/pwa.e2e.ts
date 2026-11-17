@@ -5,6 +5,7 @@ test.use({ serviceWorkers: 'allow' });
 
 const unique = () => `e2e-pwa-${test.info().project.name}-${Date.now() % 1e6}@example.test`;
 type FetchGateState = {
+	apiUnavailable: boolean;
 	profileRequests: number;
 	failProfileAt: number | null;
 	holdProfileAt: number | null;
@@ -21,12 +22,20 @@ type FetchGateState = {
 	holdReferences: boolean;
 	releaseReferences: () => void;
 };
-type FetchGateConfig = Partial<Pick<FetchGateState, 'profileRequests' | 'failProfileAt' | 'holdProfileAt' | 'summaryRequests' | 'failSummaryAt' | 'holdEntries' | 'holdReferences'>>;
+type FetchGateConfig = Partial<Pick<FetchGateState, 'apiUnavailable' | 'profileRequests' | 'failProfileAt' | 'holdProfileAt' | 'summaryRequests' | 'failSummaryAt' | 'entriesHeld' | 'holdEntries' | 'referenceRequests' | 'referencesHeld' | 'holdReferences'>>;
+
+declare global {
+	interface Window {
+		__pwaFetchGate: FetchGateState;
+		setTestVisibility: (state: DocumentVisibilityState) => void;
+	}
+}
 
 // Fetch gates also work when a service worker controls the page (WebKit page.route does not).
 async function installFetchGate(page: Page) {
 	await page.addInitScript(() => {
 		const state: FetchGateState = {
+			apiUnavailable: false,
 			profileRequests: 0,
 			failProfileAt: null,
 			holdProfileAt: null,
@@ -60,6 +69,7 @@ async function installFetchGate(page: Page) {
 		const nativeFetch = window.fetch.bind(window);
 		window.fetch = async (input, init) => {
 			const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+			if (path.startsWith('/api/') && state.apiUnavailable) throw new TypeError('Failed to fetch');
 			if (path === '/api/me') {
 				state.profileRequests++;
 				if (state.profileRequests === state.failProfileAt) {
@@ -164,6 +174,137 @@ test('api_not_cached', async ({ page }) => {
 	expect(fresh.fromServiceWorker()).toBe(false);
 });
 
+test('visible API outage recovers summary and new ledger row without navigator events or navigation', async ({ page }, info) => {
+	await installFetchGate(page);
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+		const add = EventTarget.prototype.addEventListener;
+		EventTarget.prototype.addEventListener = function (type, listener, options) {
+			if (this === window && (type === 'online' || type === 'offline')) return;
+			return add.call(this, type, listener, options);
+		};
+	});
+	const user = await makeUser(page, unique());
+	const origin = new URL(info.project.use.baseURL!).origin;
+	const accountResponse = await page.request.post('/api/accounts', {
+		data: { name: 'PWA API recovery', currency: 'CRC', type: 'bank', initial_balance: '0' },
+		headers: { origin }
+	});
+	expect(accountResponse.ok(), await accountResponse.text()).toBe(true);
+	const account = (await accountResponse.json()) as { id: string };
+	const categoryResponse = await page.request.post('/api/categories', {
+		data: { name: 'PWA API recovery expense', kind: 'expense' },
+		headers: { origin }
+	});
+	expect(categoryResponse.ok(), await categoryResponse.text()).toBe(true);
+	const category = (await categoryResponse.json()) as { id: string };
+
+	await page.goto('/');
+	const headline = page.getByTestId('headline');
+	await expect(headline).toHaveText('₡0.00 available');
+	await expect(page.getByRole('button', { name: 'Connection status: Online' })).toBeVisible();
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+	const originalUrl = page.url();
+
+	try {
+		await configureFetchGate(page, { apiUnavailable: true });
+		const outageStartedAt = Date.now();
+		await expect(page.getByRole('button', { name: 'Connection status: Offline' })).toBeVisible({ timeout: 15_000 });
+		expect(Date.now() - outageStartedAt).toBeLessThanOrEqual(15_000);
+		expect(page.url()).toBe(originalUrl);
+		expect(await page.evaluate(() => document.visibilityState)).toBe('visible');
+		expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+
+		const entryResponse = await page.request.post('/api/entries', {
+			data: {
+				kind: 'expense',
+				amount: '100',
+				account_id: account.id,
+				category_id: category.id,
+				occurred_at: crAt('00:10'),
+				description: 'PWA API recovery expense',
+				idempotency_key: crypto.randomUUID()
+			},
+			headers: { origin }
+		});
+		expect(entryResponse.ok(), await entryResponse.text()).toBe(true);
+		await configureFetchGate(page, { apiUnavailable: false });
+
+		await expect(page.getByRole('button', { name: 'Connection status: Online' })).toBeVisible({ timeout: 15_000 });
+		await expect(headline).toHaveText('₡100.00 over', { timeout: 15_000 });
+		await expect(page.getByRole('button', { name: /PWA API recovery expense/ })).toBeVisible();
+		expect(page.url()).toBe(originalUrl);
+		expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+	} finally {
+		await configureFetchGate(page, { apiUnavailable: false });
+	}
+});
+
+test('API-proven recovery refreshes content even while navigator reports offline', async ({ page }, info) => {
+	await installFetchGate(page);
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+		const add = EventTarget.prototype.addEventListener;
+		EventTarget.prototype.addEventListener = function (type, listener, options) {
+			if (this === window && (type === 'online' || type === 'offline')) return;
+			return add.call(this, type, listener, options);
+		};
+	});
+	const user = await makeUser(page, unique());
+	const origin = new URL(info.project.use.baseURL!).origin;
+	const accountResponse = await page.request.post('/api/accounts', {
+		data: { name: 'PWA navigator offline', currency: 'CRC', type: 'bank', initial_balance: '0' },
+		headers: { origin }
+	});
+	expect(accountResponse.ok(), await accountResponse.text()).toBe(true);
+	const account = (await accountResponse.json()) as { id: string };
+	const categoryResponse = await page.request.post('/api/categories', {
+		data: { name: 'PWA navigator offline expense', kind: 'expense' },
+		headers: { origin }
+	});
+	expect(categoryResponse.ok(), await categoryResponse.text()).toBe(true);
+	const category = (await categoryResponse.json()) as { id: string };
+
+	await page.goto('/');
+	const headline = page.getByTestId('headline');
+	await expect(headline).toHaveText('₡0.00 available');
+	await expect(page.getByRole('button', { name: 'Connection status: Online' })).toBeVisible();
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+	expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+	const originalUrl = page.url();
+
+	try {
+		await configureFetchGate(page, { apiUnavailable: true });
+		await expect(page.getByRole('button', { name: 'Connection status: Offline' })).toBeVisible({ timeout: 15_000 });
+		expect(page.url()).toBe(originalUrl);
+
+		const entryResponse = await page.request.post('/api/entries', {
+			data: {
+				kind: 'expense',
+				amount: '100',
+				account_id: account.id,
+				category_id: category.id,
+				occurred_at: crAt('00:10'),
+				description: 'PWA navigator offline expense',
+				idempotency_key: crypto.randomUUID()
+			},
+			headers: { origin }
+		});
+		expect(entryResponse.ok(), await entryResponse.text()).toBe(true);
+		await configureFetchGate(page, { apiUnavailable: false });
+
+		await expect(page.getByRole('button', { name: 'Connection status: Online' })).toBeVisible({ timeout: 15_000 });
+		await expect(headline).toHaveText('₡100.00 over', { timeout: 15_000 });
+		await expect(page.getByRole('button', { name: /PWA navigator offline expense/ })).toBeVisible();
+		expect(page.url()).toBe(originalUrl);
+		expect(await page.evaluate(() => navigator.onLine)).toBe(false);
+	} finally {
+		await configureFetchGate(page, { apiUnavailable: false });
+	}
+});
+
 test('offline_shell', async ({ page, context, browserName }) => {
 	await page.addInitScript(
 		(suppressAppOnline) => {
@@ -188,14 +329,30 @@ test('offline_shell', async ({ page, context, browserName }) => {
 	await context.setOffline(true);
 	await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
 	await page.reload();
-	await expect(page.getByText('Offline — showing the last loaded page')).toBeVisible();
+	await expect(page.getByText('Offline — live data is unavailable')).toBeVisible();
 	await expect(page.getByText(/This site can’t be reached|Unable to connect/i)).toHaveCount(0);
 	await page.evaluate(() => sessionStorage.setItem('pwa.onlineEvents', '0'));
 	await context.setOffline(false);
 	await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
 	if (browserName === 'firefox') await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('pwa.onlineEvents')))).toBe(0);
 	if (browserName === 'chromium') await expect.poll(() => page.evaluate(() => Number(sessionStorage.getItem('pwa.onlineEvents')))).toBe(1);
-	await expect(page.getByText('Offline — showing the last loaded page')).toHaveCount(0);
+	await expect(page.getByText('Offline — live data is unavailable')).toHaveCount(0);
+});
+
+test('prepared_shell_navigation_offline_reports_unavailable_live_data', async ({ page, context }) => {
+	await makeUser(page, unique());
+	await page.goto('/expenses');
+	await expect(page.getByRole('heading', { name: 'Expenses' })).toBeVisible();
+	await page.evaluate(() => navigator.serviceWorker.ready);
+	await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+
+	await context.setOffline(true);
+	await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+	await page.goto('/incomes');
+	await expect(page.getByRole('heading', { name: 'Incomes' })).toBeVisible();
+	await expect(page.getByText('Offline — live data is unavailable')).toBeVisible();
+	await expect(page.getByRole('alert')).toBeVisible();
+	await expect(page.getByText(/last loaded page|cached financial data|last sync/i)).toHaveCount(0);
 });
 
 test('foreground_recovery_keeps_successful_summary_without_duplicate_fetch', async ({ page }, info) => {
@@ -337,12 +494,12 @@ test('offline_reload_reconnect_restores_summary_and_list', async ({ page, contex
 	await page.evaluate(() => localStorage.removeItem('pw.period'));
 	await context.setOffline(true);
 	await page.reload();
-	await expect(page.getByText('Offline — showing the last loaded page')).toBeVisible();
+	await expect(page.getByText('Offline — live data is unavailable')).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
 	await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
 	await context.setOffline(false);
 
-	await expect(page.getByText('Offline — showing the last loaded page')).toHaveCount(0);
+	await expect(page.getByText('Offline — live data is unavailable')).toHaveCount(0);
 	await expect(headline).toHaveText('₡4,000.00 available');
 	await expect(page.getByTestId('resumen-period')).toHaveText(period);
 	await expect(entry).toBeVisible();
@@ -369,7 +526,7 @@ test('reconnect_refresh_survives_concurrent_visibility_profile_request', async (
 
 	await context.setOffline(true);
 	await page.reload();
-	await expect(page.getByText('Offline — showing the last loaded page')).toBeVisible();
+	await expect(page.getByText('Offline — live data is unavailable')).toBeVisible();
 	await configureFetchGate(page, { profileRequests: 0, holdProfileAt: 1 });
 
 	try {
@@ -382,7 +539,7 @@ test('reconnect_refresh_survives_concurrent_visibility_profile_request', async (
 
 	await expect(page.getByTestId('headline')).toHaveText('₡100.00 over');
 	await expect(entry).toBeVisible();
-	await expect(page.getByText('Offline — showing the last loaded page')).toHaveCount(0);
+	await expect(page.getByText('Offline — live data is unavailable')).toHaveCount(0);
 });
 
 test('reconnect_retries_transient_profile_failure_once_online', async ({ page, context }) => {
@@ -396,7 +553,7 @@ test('reconnect_retries_transient_profile_failure_once_online', async ({ page, c
 
 	await context.setOffline(true);
 	await page.reload();
-	await expect(page.getByText('Offline — showing the last loaded page')).toBeVisible();
+	await expect(page.getByText('Offline — live data is unavailable')).toBeVisible();
 	await configureFetchGate(page, { profileRequests: 0, failProfileAt: 1, holdProfileAt: 2 });
 
 	const recoveredProfile = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/me' && response.ok());
@@ -406,7 +563,7 @@ test('reconnect_retries_transient_profile_failure_once_online', async ({ page, c
 		await page.evaluate(() => (window as Window & { __pwaFetchGate: FetchGateState }).__pwaFetchGate.releaseProfile());
 		await recoveredProfile;
 		await expect(page.getByTestId('headline')).toHaveText('₡0.00 available');
-		await expect(page.getByText('Offline — showing the last loaded page')).toHaveCount(0);
+		await expect(page.getByText('Offline — live data is unavailable')).toHaveCount(0);
 		expect(await page.evaluate(() => (window as Window & { __pwaFetchGate: FetchGateState }).__pwaFetchGate.profileRequests)).toBe(2);
 	} finally {
 		await page.evaluate(() => (window as Window & { __pwaFetchGate: FetchGateState }).__pwaFetchGate.releaseProfile());
@@ -433,7 +590,7 @@ test('reconnect_reloads_reference_data_after_offline_entry_page_reload', async (
 
 	await context.setOffline(true);
 	await page.reload();
-	await expect(page.getByText('Offline — showing the last loaded page')).toBeVisible();
+	await expect(page.getByText('Offline — live data is unavailable')).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Expenses' })).toBeVisible();
 
 	await configureFetchGate(page, { referenceRequests: 0, referencesHeld: 0, holdReferences: true });

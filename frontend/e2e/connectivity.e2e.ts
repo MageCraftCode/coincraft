@@ -1,5 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, makeUser, PW, signIn, uniq } from './helpers';
+import { ADMIN, crAt, makeUser, PW, signIn, uniq } from './helpers';
+
+declare global {
+	interface Window {
+		setTestOnline: (next: boolean) => void;
+	}
+}
 
 const statusButton = (page: Page) => page.getByRole('button', { name: /Connection status:/ });
 const statusDialog = (page: Page) => page.getByRole('dialog', { name: 'Connection status' });
@@ -94,7 +100,7 @@ test('a non-auth health response is unconfirmed after bounded retries and manual
 	expect(profileRequests).toBe(1);
 });
 
-for (const [status, code] of [[401, 'unauthorized'], [403, 'totp_required_by_policy']] as const) {
+for (const [status, code] of [[401, 'unauthorized'], [403, 'totp_required_by_policy'], [429, 'rate_limited']] as const) {
 	test(`health ${status} does not redirect an authenticated session`, async ({ page }) => {
 		await signIn(page);
 		await expectStatus(page, 'Online');
@@ -105,6 +111,94 @@ for (const [status, code] of [[401, 'unauthorized'], [403, 'totp_required_by_pol
 		expect(new URL(page.url()).pathname).not.toMatch(/^\/(login|setup-2fa)/);
 	});
 }
+
+test('health 404 reports server unavailable without redirecting', async ({ page }) => {
+	await signIn(page);
+	const originalUrl = page.url();
+	await page.route('**/api/health', (route) =>
+		route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ code: 'not_found' }) })
+	);
+	await statusButton(page).click();
+	await statusDialog(page).getByRole('button', { name: 'Retry' }).click();
+	await expectStatus(page, 'Server unavailable');
+	await expect(page).toHaveURL(originalUrl);
+});
+
+test('API outage recovers visible content without navigator events', async ({ page }, info) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+		const add = EventTarget.prototype.addEventListener;
+		EventTarget.prototype.addEventListener = function (type, listener, options) {
+			if (this === window && (type === 'online' || type === 'offline')) return;
+			return add.call(this, type, listener, options);
+		};
+	});
+	const user = await makeUser(page, uniq(`e2e-connectivity-recovery-${info.project.name}@example.test`));
+	const origin = new URL(info.project.use.baseURL!).origin;
+	const accountResponse = await page.request.post('/api/accounts', {
+		data: { name: 'Connectivity recovery', currency: 'CRC', type: 'bank', initial_balance: '0' },
+		headers: { origin }
+	});
+	expect(accountResponse.ok(), await accountResponse.text()).toBe(true);
+	const account = (await accountResponse.json()) as { id: string };
+	const categoryResponse = await page.request.post('/api/categories', {
+		data: { name: 'Connectivity recovery expense', kind: 'expense' },
+		headers: { origin }
+	});
+	expect(categoryResponse.ok(), await categoryResponse.text()).toBe(true);
+	const category = (await categoryResponse.json()) as { id: string };
+	await signIn(page, user.email, user.password);
+	const headline = page.getByTestId('headline');
+	await expect(headline).toBeVisible();
+	await expect(headline).toHaveText('₡0.00 available');
+	await expectStatus(page, 'Online');
+	const originalUrl = page.url();
+	let outage = false;
+	let blockedRequests = 0;
+	await page.route('**/api/**', (route) => {
+		if (!outage) return route.continue();
+		blockedRequests++;
+		return route.abort('failed');
+	});
+
+	try {
+		const outageStartedAt = Date.now();
+		outage = true;
+		await expect.poll(() => statusButton(page).getAttribute('aria-label'), {
+			timeout: 15_000,
+			intervals: [100, 250, 500, 1000]
+		}).toBe('Connection status: Offline');
+		expect(Date.now() - outageStartedAt).toBeLessThanOrEqual(15_000);
+		expect(blockedRequests).toBeGreaterThan(0);
+		expect(page.url()).toBe(originalUrl);
+		expect(await page.evaluate(() => document.visibilityState)).toBe('visible');
+		expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+
+		const entryResponse = await page.request.post('/api/entries', {
+			data: {
+				kind: 'expense',
+				amount: '100',
+				account_id: account.id,
+				category_id: category.id,
+				occurred_at: crAt('00:10'),
+				description: 'Connectivity recovery expense',
+				idempotency_key: crypto.randomUUID()
+			},
+			headers: { origin }
+		});
+		expect(entryResponse.ok(), await entryResponse.text()).toBe(true);
+		outage = false;
+
+		await expect(statusButton(page)).toHaveAccessibleName('Connection status: Online', { timeout: 15_000 });
+		await expect(headline).toHaveText('₡100.00 over', { timeout: 15_000 });
+		await expect(page.getByRole('button', { name: /Connectivity recovery expense/ })).toBeVisible();
+		expect(page.url()).toBe(originalUrl);
+		expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+	} finally {
+		outage = false;
+		await page.unroute('**/api/**');
+	}
+});
 
 test('a missed offline event schedules a reachability probe', async ({ page }) => {
 	await page.addInitScript(() => {

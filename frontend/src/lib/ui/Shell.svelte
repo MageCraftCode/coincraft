@@ -8,7 +8,7 @@
 	import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { ApiError, ok, readShellProfile } from '#lib/api.ts';
-	import { currentSessionEpoch, hintConnectivity, isCurrentSession, registerSessionCancellation, reportAuthentication, type AuthReachability } from '#lib/connectivity.svelte.ts';
+	import { canContinueRecovery, currentSessionEpoch, hintConnectivity, isCurrentSession, registerApiRecovery, registerSessionCancellation, reportAuthentication, type AuthReachability } from '#lib/connectivity.svelte.ts';
 	import { i18n, setLang, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
@@ -147,16 +147,16 @@
 				retryTimer = setTimeout(finish, 300);
 				cancelRetry = finish;
 			});
-		const recover = async (mine: number) => {
+		const recover = async (mine: number, apiProven: boolean, epoch: number, profileLoaded = false) => {
 			try {
-				let result = await loadMe();
-				if (mine !== recovery || !navigator.onLine) return;
+				let result: MeResult = profileLoaded ? 'loaded' : await loadMe();
+				if (mine !== recovery || !canContinueRecovery(epoch, apiProven, navigator.onLine)) return;
 				if (result === 'offline' || result === 'serverUnavailable') {
 					await waitForRetry();
-					if (mine !== recovery || !navigator.onLine) return;
+					if (mine !== recovery || !canContinueRecovery(epoch, apiProven, navigator.onLine)) return;
 					result = await loadMe();
 				}
-				if (mine !== recovery || !navigator.onLine || result !== 'loaded') return;
+				if (mine !== recovery || !canContinueRecovery(epoch, apiProven, navigator.onLine) || result !== 'loaded') return;
 				void loadSummary();
 				onwrite?.();
 			} finally {
@@ -164,11 +164,14 @@
 			}
 		};
 		// Loads that failed while offline would otherwise stay on their error until a manual Retry.
-		const reload = () => {
+		const reload = (apiProven = false, epoch = currentSessionEpoch(), profileLoaded = false) => {
 			if (recovering) return;
 			recovering = true;
-			void recover(++recovery);
+			void recover(++recovery, apiProven, epoch, profileLoaded);
 		};
+		const unregisterApiRecovery = registerApiRecovery((epoch, profileLoaded) => {
+			if (isCurrentSession(epoch)) reload(true, epoch, profileLoaded);
+		});
 		const sampleConnectivity = () => {
 			const online = navigator.onLine;
 			const changed = online !== wasOnline;
@@ -207,6 +210,7 @@
 		startConnectivitySampling();
 		return () => {
 			cancelRecovery();
+			unregisterApiRecovery();
 			if (meRequest) {
 				meController?.abort();
 				me.loaded = false;

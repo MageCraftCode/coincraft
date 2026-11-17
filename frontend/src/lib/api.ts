@@ -1,6 +1,7 @@
 // Every API call goes through `client`, typed from the OpenAPI spec (`pnpm gen:api`).
 import createClient, { type Middleware } from 'openapi-fetch';
 import { goto } from '$app/navigation';
+import { publishApiObservation, trackApiRequest } from './api-observations.ts';
 import type { components, paths } from './api/schema';
 
 export type Schemas = components['schemas'];
@@ -16,7 +17,12 @@ export class ApiError extends Error {
 
 /** Non-OK answers throw `ApiError`, so callers only ever see `data`. */
 const errors = (deferProfileReadRedirects = false): Middleware => ({
+	onRequest({ request }) {
+		trackApiRequest(request);
+	},
 	async onResponse({ request, response }) {
+		const healthProbe = request.method === 'GET' && new URL(request.url).pathname === '/api/health';
+		if (!healthProbe || !response.ok) publishApiObservation(request, response.ok ? 'success' : 'httpError', response.status);
 		if (response.ok) return;
 		// Error bodies are {code, message}; an empty or non-JSON body (proxy page, dropped
 		// connection) must still end up as a known code.
@@ -33,6 +39,10 @@ const errors = (deferProfileReadRedirects = false): Middleware => ({
 		// The instance requires two-factor and this user has none: every other call is refused until it is set up.
 		if (!deferRedirect && response.status === 403 && code === 'totp_required_by_policy' && !location.pathname.startsWith('/setup-2fa')) await goto('/setup-2fa');
 		throw new ApiError(response.status, code);
+	},
+	onError({ request, error }) {
+		if (error instanceof Error && error.name === 'AbortError') return;
+		publishApiObservation(request, 'transportError');
 	}
 });
 

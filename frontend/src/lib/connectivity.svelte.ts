@@ -1,4 +1,5 @@
 import { ApiError, client, ok } from './api.ts';
+import { setApiObservationEpoch, subscribeApiObservations, type ApiObservation } from './api-observations.ts';
 
 export type ConnectionState = 'checking' | 'online' | 'offline' | 'serverUnavailable' | 'signInRequired' | 'unconfirmed';
 export type AuthReachability = 'loaded' | 'unconfirmed' | 'offline' | 'serverUnavailable' | 'signInRequired';
@@ -12,8 +13,10 @@ export const connectivity = $state({
 
 const retryDelays = [500, 1500];
 const timeoutMs = 3500;
+const visiblePollMs = 10_000;
 let healthState: 'checking' | 'online' | 'offline' | 'serverUnavailable' | 'unconfirmed' = 'checking';
 let authState: AuthReachability | 'checking' = 'checking';
+let transportState: 'offline' | 'serverUnavailable' | null = null;
 let activeCheck: Promise<void> | null = null;
 let controller: AbortController | null = null;
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
@@ -25,12 +28,15 @@ let generation = 0;
 let dialogOpener: HTMLElement | null = null;
 let sessionEpoch = 0;
 const sessionCancellations = new Set<() => void>();
+const connectivityCleanups = new Set<() => void>();
+const apiRecoveryOwners = new Set<{ epoch: number; recover: (epoch: number, profileLoaded: boolean) => void }>();
+setApiObservationEpoch(sessionEpoch);
 
 function updateStatus() {
-	if (healthState === 'serverUnavailable' || authState === 'serverUnavailable') connectivity.status = 'serverUnavailable';
+	if (healthState === 'serverUnavailable' || authState === 'serverUnavailable' || transportState === 'serverUnavailable') connectivity.status = 'serverUnavailable';
 	else if (authState === 'signInRequired') connectivity.status = 'signInRequired';
 	else if (authState === 'unconfirmed' || healthState === 'unconfirmed') connectivity.status = 'unconfirmed';
-	else if (healthState === 'offline' || authState === 'offline') connectivity.status = 'offline';
+	else if (healthState === 'offline' || authState === 'offline' || transportState === 'offline') connectivity.status = 'offline';
 	else if (healthState === 'online' && authState === 'loaded') connectivity.status = 'online';
 	else connectivity.status = 'checking';
 }
@@ -43,13 +49,25 @@ export function isCurrentSession(epoch: number) {
 	return sessionEpoch === epoch;
 }
 
+export function canContinueRecovery(epoch: number, apiProven: boolean, navigatorOnline: boolean) {
+	return isCurrentSession(epoch) && (apiProven || navigatorOnline);
+}
+
 export function registerSessionCancellation(cancel: () => void) {
 	sessionCancellations.add(cancel);
 	return () => sessionCancellations.delete(cancel);
 }
 
+export function registerApiRecovery(recover: (epoch: number, profileLoaded: boolean) => void) {
+	const owner = { epoch: sessionEpoch, recover };
+	apiRecoveryOwners.add(owner);
+	return () => apiRecoveryOwners.delete(owner);
+}
+
 export function invalidateConnectionSession() {
 	sessionEpoch++;
+	setApiObservationEpoch(sessionEpoch);
+	for (const stop of [...connectivityCleanups]) stop();
 	for (const cancel of sessionCancellations) cancel();
 	sessionCancellations.clear();
 	generation++;
@@ -62,11 +80,49 @@ export function invalidateConnectionSession() {
 	retryCount = 0;
 	healthState = 'checking';
 	authState = 'checking';
+	transportState = null;
 	lastCheckAt = 0;
 	lastAuthCheckAt = 0;
 	connectivity.status = 'checking';
 	connectivity.checking = false;
 	resetConnectionDialog();
+}
+
+function observeApi(observation: ApiObservation) {
+	if (!isCurrentSession(observation.epoch)) return;
+	const isHealthGet = observation.method === 'GET' && observation.path === '/api/health';
+	if (observation.outcome === 'transportError') {
+		transportState = 'offline';
+		updateStatus();
+		return;
+	}
+	if (observation.outcome === 'httpError') {
+		if (isHealthGet && observation.status !== undefined && (observation.status >= 500 || observation.status === 404)) {
+			healthState = 'serverUnavailable';
+			updateStatus();
+		} else if (isHealthGet && observation.status !== undefined && observation.status >= 400) {
+			healthState = 'unconfirmed';
+			updateStatus();
+		} else if (!isHealthGet && observation.status !== undefined && observation.status >= 500) {
+			transportState = 'serverUnavailable';
+			updateStatus();
+		}
+		return;
+	}
+	if (isHealthGet) return;
+	const wasUnavailable = transportState !== null;
+	transportState = null;
+	updateStatus();
+	if (wasUnavailable && connectivity.status === 'online') {
+		for (const owner of apiRecoveryOwners) {
+			if (!isCurrentSession(owner.epoch)) continue;
+			try {
+				owner.recover(owner.epoch, false);
+			} catch (error) {
+				console.error('API recovery handler failed', error);
+			}
+		}
+	}
 }
 
 function stateForError(error: unknown): AuthReachability {
@@ -77,17 +133,18 @@ function stateForError(error: unknown): AuthReachability {
 }
 
 function healthStateForError(error: unknown): Exclude<typeof healthState, 'checking' | 'online'> {
+	if (error instanceof ApiError && error.status === 404) return 'serverUnavailable';
 	if (error instanceof ApiError && error.status >= 500) return 'serverUnavailable';
 	if (error instanceof ApiError && error.status >= 400) return 'unconfirmed';
 	return 'offline';
 }
 
-function scheduleRetry(authCheck: AuthCheck) {
-	if (retryCount >= retryDelays.length || retryTimer) return;
+function scheduleRetry(authCheck: AuthCheck, silent = false) {
+	if (document.visibilityState !== 'visible' || retryCount >= retryDelays.length || retryTimer) return;
 	const delay = retryDelays[retryCount++];
 	retryTimer = setTimeout(() => {
 		retryTimer = undefined;
-		void probe(authCheck);
+		void probe(authCheck, false, silent);
 	}, delay);
 }
 
@@ -104,11 +161,11 @@ export function reportAuthentication(result: AuthReachability) {
 	if (result === 'loaded' && healthState === 'online') cancelRetry();
 }
 
-function scheduleProbe(authCheck: AuthCheck) {
+function scheduleProbe(authCheck: AuthCheck, silent = false) {
 	if (hintTimer) clearTimeout(hintTimer);
 	hintTimer = setTimeout(() => {
 		hintTimer = undefined;
-		void probe(authCheck);
+		void probe(authCheck, false, silent);
 	}, 150);
 }
 
@@ -116,10 +173,12 @@ export function hintConnectivity(authCheck: AuthCheck) {
 	scheduleProbe(authCheck);
 }
 
-export function probe(authCheck: AuthCheck, manual = false): Promise<void> {
+export function probe(authCheck: AuthCheck, manual = false, silent = false): Promise<void> {
 	if (activeCheck) return activeCheck;
 	const recentAuth: AuthReachability | null = authState === 'checking' ? null : authState;
-	const useRecentAuth = recentAuth === 'loaded' && Date.now() - lastAuthCheckAt < 5000 && (!manual || connectivity.status === 'unconfirmed');
+	const useRecentAuth =
+		(silent && recentAuth !== null && recentAuth !== 'offline' && recentAuth !== 'serverUnavailable') ||
+		(recentAuth === 'loaded' && Date.now() - lastAuthCheckAt < 5000 && (!manual || connectivity.status === 'unconfirmed'));
 	if (manual) cancelRetry();
 	else if (retryTimer) {
 		clearTimeout(retryTimer);
@@ -129,10 +188,12 @@ export function probe(authCheck: AuthCheck, manual = false): Promise<void> {
 	const run = ++generation;
 	const abortController = new AbortController();
 	controller = abortController;
-	healthState = 'checking';
+	const healthWasUnavailable =
+		healthState === 'offline' || healthState === 'serverUnavailable' || transportState !== null;
+	if (!silent) healthState = 'checking';
 	if (!useRecentAuth) authState = 'checking';
 	connectivity.checking = true;
-	updateStatus();
+	if (!silent) updateStatus();
 	const timeout = setTimeout(() => abortController.abort(), timeoutMs);
 
 	let request!: Promise<void>;
@@ -151,11 +212,30 @@ export function probe(authCheck: AuthCheck, manual = false): Promise<void> {
 			}
 			authState = authResult.status === 'fulfilled' ? authResult.value : stateForError(authResult.reason);
 			if (!useRecentAuth) lastAuthCheckAt = Date.now();
+			const healthRecovered =
+				healthWasUnavailable &&
+				healthResult.status === 'fulfilled' &&
+				healthResult.value.status === 'ok' &&
+				healthResult.value.db === 'ok';
+			const profileLoaded = !useRecentAuth && authResult.status === 'fulfilled' && authResult.value === 'loaded';
+			if (healthResult.status === 'fulfilled' && healthResult.value.status === 'ok' && healthResult.value.db === 'ok') {
+				transportState = null;
+			}
 			updateStatus();
+			if (healthRecovered && connectivity.status === 'online') {
+				for (const owner of apiRecoveryOwners) {
+					if (!isCurrentSession(owner.epoch)) continue;
+					try {
+						owner.recover(owner.epoch, profileLoaded);
+					} catch (error) {
+						console.error('API recovery handler failed', error);
+					}
+				}
+			}
 			lastCheckAt = Date.now();
 
 			if (connectivity.status === 'online' || connectivity.status === 'signInRequired') cancelRetry();
-			else scheduleRetry(authCheck);
+			else scheduleRetry(authCheck, silent);
 		} finally {
 			clearTimeout(timeout);
 			if (controller === abortController) controller = null;
@@ -170,20 +250,52 @@ export function probe(authCheck: AuthCheck, manual = false): Promise<void> {
 }
 
 export function startConnectivity(authCheck: AuthCheck) {
-	const queueProbe = () => scheduleProbe(authCheck);
-	const onVisible = () => {
-		if (document.visibilityState === 'visible') queueProbe();
+	const queueProbe = (silent = false) => {
+		if (document.visibilityState === 'visible') scheduleProbe(authCheck, silent);
 	};
-	window.addEventListener('online', queueProbe);
-	window.addEventListener('offline', queueProbe);
+	const onOnline = () => queueProbe();
+	const onOffline = () => queueProbe();
+	const onVisible = () => {
+		if (document.visibilityState === 'visible') {
+			startPolling();
+			queueProbe();
+		} else {
+			stopPolling();
+			cancelRetry();
+			if (hintTimer) clearTimeout(hintTimer);
+			hintTimer = undefined;
+		}
+	};
+	const onPageShow = () => queueProbe();
+	let pollTimer: ReturnType<typeof setInterval> | undefined;
+	let stopped = false;
+	const stopPolling = () => {
+		if (pollTimer) clearInterval(pollTimer);
+		pollTimer = undefined;
+	};
+	const startPolling = () => {
+		if (!pollTimer && document.visibilityState === 'visible') {
+			pollTimer = setInterval(() => queueProbe(true), visiblePollMs);
+		}
+	};
+	window.addEventListener('online', onOnline);
+	window.addEventListener('offline', onOffline);
+	window.addEventListener('pageshow', onPageShow);
 	document.addEventListener('visibilitychange', onVisible);
+	const unsubscribeObservations = subscribeApiObservations(observeApi);
 
-	if (connectivity.status === 'checking' || Date.now() - lastCheckAt > 30_000) void probe(authCheck);
+	if (document.visibilityState === 'visible' && (connectivity.status === 'checking' || Date.now() - lastCheckAt > 30_000)) void probe(authCheck);
+	startPolling();
 
-	return () => {
-		window.removeEventListener('online', queueProbe);
-		window.removeEventListener('offline', queueProbe);
+	const stop = () => {
+		if (stopped) return;
+		stopped = true;
+		stopPolling();
+		window.removeEventListener('online', onOnline);
+		window.removeEventListener('offline', onOffline);
+		window.removeEventListener('pageshow', onPageShow);
 		document.removeEventListener('visibilitychange', onVisible);
+		unsubscribeObservations();
 		if (hintTimer) clearTimeout(hintTimer);
 		hintTimer = undefined;
 		cancelRetry();
@@ -192,7 +304,10 @@ export function startConnectivity(authCheck: AuthCheck) {
 		controller = null;
 		activeCheck = null;
 		connectivity.checking = false;
+		connectivityCleanups.delete(stop);
 	};
+	connectivityCleanups.add(stop);
+	return stop;
 }
 
 export function retryConnectivity(authCheck: AuthCheck) {
