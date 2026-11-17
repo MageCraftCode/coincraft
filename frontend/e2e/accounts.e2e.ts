@@ -180,7 +180,10 @@ test.describe('account order', () => {
 		]);
 		await expect(list).toHaveText([/E2E Charlie/, /E2E Alpha/, /E2E Bravo/]);
 		// Keyboard on the grip moves the row too.
-		await panel.getByRole('button', { name: 'Reorder E2E Charlie by dragging' }).press('ArrowDown');
+		await Promise.all([
+			page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/accounts/order') && r.ok()),
+			panel.getByRole('button', { name: 'Reorder E2E Charlie by dragging' }).press('ArrowDown')
+		]);
 		await expect(list).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
 		await page.reload();
 		await panelBtn(page).click();

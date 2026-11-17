@@ -27,20 +27,23 @@
 	const icon = (a: Schemas['AccountOut']) => (a.shared ? Users : ({ cash: Wallet, bank: Landmark, card: CreditCard, savings: PiggyBank } as Record<string, typeof Wallet>)[a.type] ?? Landmark);
 
 	let orderError = $state('');
+	// Last list the server confirmed: a refused save puts this back, even when saves overlap.
+	let confirmed: Schemas['AccountOut'][] = [];
 	// Optimistic: show the new order now, put it back if the server refuses. Archived accounts follow the live ones.
 	async function reorder(next: Schemas['AccountOut'][]) {
-		const prev = accounts;
-		accounts = [...next, ...accounts.filter((a) => a.archived)];
+		const full = [...next, ...accounts.filter((a) => a.archived)];
+		accounts = full;
 		orderError = '';
 		try {
-			await client.PUT('/accounts/order', { body: { ids: accounts.map((a) => a.id) } });
+			await client.PUT('/accounts/order', { body: { ids: full.map((a) => a.id) } });
+			confirmed = full;
 		} catch (err) {
-			accounts = prev;
+			accounts = confirmed;
 			orderError = errorText(codeOf(err));
 		}
 	}
 	async function refresh() {
-		accounts = await ok(client.GET('/accounts'));
+		accounts = confirmed = await ok(client.GET('/accounts'));
 		pruneExcluded(accounts.filter((a) => !a.archived).map((a) => a.id));
 	}
 	onMount(() => {

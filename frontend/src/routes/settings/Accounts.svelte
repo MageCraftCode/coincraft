@@ -8,7 +8,9 @@
 	import SortableList from '#lib/ui/SortableList.svelte';
 
 	type Account = Schemas['AccountOut'];
-	let accounts = $state<Account[]>([]),
+	// Last list the server confirmed: a refused save puts this back, even when saves overlap.
+	let confirmed: Account[] = [],
+		accounts = $state<Account[]>([]),
 		loading = $state(true),
 		loadError = $state(''),
 		formError = $state(''),
@@ -27,7 +29,7 @@
 
 	async function load() {
 		try {
-			accounts = await ok(client.GET('/accounts'));
+			accounts = confirmed = await ok(client.GET('/accounts'));
 		} catch (err) {
 			loadError = errorText(codeOf(err));
 		} finally {
@@ -37,13 +39,13 @@
 
 	// Optimistic: show the new order now, put it back if the server refuses.
 	async function reorder(next: Account[]) {
-		const prev = accounts;
 		accounts = next;
 		orderError = '';
 		try {
 			await client.PUT('/accounts/order', { body: { ids: next.map((a) => a.id) } });
+			confirmed = next;
 		} catch (err) {
-			accounts = prev;
+			accounts = confirmed;
 			orderError = errorText(codeOf(err));
 		}
 	}
@@ -74,7 +76,7 @@
 					}
 				})
 			);
-			accounts = await ok(client.GET('/accounts'));
+			accounts = confirmed = await ok(client.GET('/accounts'));
 			dialog.close();
 		} catch (err) {
 			formError = errorText(codeOf(err));

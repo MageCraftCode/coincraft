@@ -24,6 +24,7 @@
 
 	// While dragging, the list shows `drag.order`; the dragged row floats at `top` over a dashed slot.
 	let drag = $state<{ id: string; order: T[]; top: number; height: number; grab: number } | null>(null);
+	const hintId = `sortable-hint-${Math.random().toString(36).slice(2)}`;
 	let ul = $state<HTMLUListElement>();
 	const view = $derived(drag?.order ?? items);
 
@@ -66,6 +67,7 @@
 	const arrow = 'grid size-10 shrink-0 place-items-center rounded-lg text-muted disabled:opacity-30';
 </script>
 
+<span id={hintId} class="sr-only">{t('accounts.drag_hint')}</span>
 <ul bind:this={ul} class="relative flex flex-col {listClass}">
 	{#each view as item, i (item.id)}
 		{@const dragged = drag?.id === item.id}
@@ -77,8 +79,9 @@
 		>
 			<button
 				type="button"
-				class="grid h-11 w-8 shrink-0 cursor-grab touch-none place-items-center text-muted {dragged ? 'text-ink' : ''}"
+				class="grid h-11 w-10 shrink-0 cursor-grab touch-none place-items-center text-muted {dragged ? 'text-ink' : ''}"
 				aria-label={t('accounts.drag', { name: item.name })}
+				aria-describedby={hintId}
 				onpointerdown={(e) => start(e, item)}
 				onpointermove={over}
 				onpointerup={() => end(true)}

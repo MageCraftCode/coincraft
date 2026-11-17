@@ -56,7 +56,7 @@ pub(crate) async fn account_out(
                    OR EXISTS (SELECT 1 FROM account_share s WHERE s.account_id = a.id)) AS "shared!",
                   pw_account_balance(a.id) AS "balance!"
            FROM account a WHERE ($1::uuid IS NULL OR a.id = $1)
-           ORDER BY array_position($2::uuid[], a.id) NULLS LAST, lower(a.name), a.id"#,
+           ORDER BY array_position($2::uuid[], a.id) NULLS LAST, a.sort_order, lower(a.name), a.id"#,
         id,
         &me.account_order
     )
@@ -743,6 +743,83 @@ mod tests {
         )
         .await;
         assert_eq!(s, StatusCode::UNAUTHORIZED);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn order_edge_cases(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let owner = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let mut ids = vec![];
+        for (n, so) in [("Ahorro", 2), ("Zeta", 1)] {
+            let (_, _, b) = testutil::call(
+                app.clone(),
+                Method::POST,
+                "/api/accounts",
+                Some(&owner),
+                Some(json!({"name": n, "currency": "CRC"})),
+            )
+            .await;
+            let id = b["id"].as_str().unwrap().to_string();
+            let (s, _, _) = testutil::call(
+                app.clone(),
+                Method::PATCH,
+                &format!("/api/accounts/{id}"),
+                Some(&owner),
+                Some(json!({"sort_order": so})),
+            )
+            .await;
+            assert_eq!(s, StatusCode::OK);
+            ids.push(id);
+        }
+        let list = |c: String| {
+            let app = app.clone();
+            async move {
+                let (_, _, b) =
+                    testutil::call(app, Method::GET, "/api/accounts", Some(&c), None).await;
+                b.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|a| a["name"].as_str().unwrap().to_string())
+                    .collect::<Vec<_>>()
+            }
+        };
+        let put = |ids: Vec<String>| {
+            let app = app.clone();
+            let c = owner.clone();
+            async move {
+                testutil::call(
+                    app,
+                    Method::PUT,
+                    "/api/accounts/order",
+                    Some(&c),
+                    Some(json!({"ids": ids})),
+                )
+                .await
+                .0
+            }
+        };
+        // Unlisted accounts: sort_order first (Casa 0, Zeta 1, Ahorro 2), then name.
+        assert_eq!(list(owner.clone()).await, ["Casa", "Zeta", "Ahorro"]);
+        // An archived account is still a visible account: accepted.
+        let (s, _, _) = testutil::call(
+            app.clone(),
+            Method::PATCH,
+            &format!("/api/accounts/{}", ids[0]),
+            Some(&owner),
+            Some(json!({"archived": true})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(
+            put(vec![ids[0].clone(), fx.acc.to_string()]).await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(list(owner.clone()).await, ["Ahorro", "Casa", "Zeta"]);
+        // More than 500 ids is refused.
+        let many = (0..501).map(|_| Uuid::new_v4().to_string()).collect();
+        assert_eq!(put(many).await, StatusCode::BAD_REQUEST);
     }
 
     #[sqlx::test(migrations = "../../migrations")]
