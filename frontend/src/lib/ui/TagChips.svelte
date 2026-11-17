@@ -50,11 +50,13 @@
 	}
 </script>
 
-<label class="flex min-h-11 items-center gap-2 rounded-lg bg-surface2 px-3 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-acct">
-	{#if busy}<Loader size="sm" />{:else}<Search class="size-4 text-muted" aria-hidden="true" />{/if}
-	<input {disabled} aria-label={t('entry.new_tag')} placeholder={t('entry.tag_placeholder')} maxlength="40" class="min-h-11 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted" bind:value={draft} onkeydown={add} />
-	{#if draft}<button type="button" class="grid size-8 place-items-center text-muted" aria-label={t('entry.tag_clear')} onclick={() => (draft = '')}><X class="size-4" aria-hidden="true" /></button>{/if}
-</label>
+<div class="flex min-h-11 items-center rounded-lg bg-surface2 pl-3 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-acct">
+	<label class="flex min-w-0 flex-1 items-center gap-2">
+		{#if busy}<Loader size="sm" />{:else}<Search class="size-4 text-muted" aria-hidden="true" />{/if}
+		<input {disabled} aria-label={t('entry.new_tag')} placeholder={t('entry.tag_placeholder')} maxlength="40" class="min-h-11 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted" bind:value={draft} onkeydown={add} />
+	</label>
+	{#if draft}<button type="button" class="grid size-11 place-items-center text-muted" aria-label={t('entry.tag_clear')} onclick={() => (draft = '')}><X class="size-4" aria-hidden="true" /></button>{/if}
+</div>
 {#if name}<p class="mt-2 text-xs text-muted">{shown.length ? t('entry.tag_pick') : t('entry.tag_none', { name })}</p>{/if}
 <div class="mt-3 flex flex-wrap gap-2">
 	{#each shown as tag (tag.id)}
