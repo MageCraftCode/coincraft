@@ -181,3 +181,18 @@ test('fab_side_setting_moves_button_below_lg_only', async ({ page }, info) => {
 	await page.goto('/expenses');
 	expect(await centre()).toBeGreaterThan(width / 2);
 });
+
+test('stored_left_side_is_used_before_me_answers', async ({ page }, info) => {
+	await setup(page, info, 1);
+	await page.addInitScript(() => localStorage.setItem('pw.fab_side', 'left'));
+	await page.route('**/api/me', async (route) => {
+		await new Promise((r) => setTimeout(r, 1500));
+		await route.continue();
+	});
+	await page.goto('/expenses');
+	const width = page.viewportSize()!.width;
+	const box = (await fab(page).boundingBox())!;
+	// /me is still pending, so this is the stored value, not the server's.
+	if (width < 1024) expect(box.x + box.width / 2).toBeLessThan(width / 2);
+	else expect(box.x + box.width / 2).toBeGreaterThan(width / 2);
+});

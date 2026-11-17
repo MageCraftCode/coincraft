@@ -9,7 +9,7 @@
 	import { goto } from '$app/navigation';
 	import { client, ok } from '#lib/api.ts';
 	import { i18n, setLang, t } from '#lib/i18n.svelte.ts';
-	import { me } from '#lib/me.svelte.ts';
+	import { me, setFabSide } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { BRAND } from '#lib/brand.ts';
 	import { initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
@@ -48,7 +48,7 @@
 				me.display_name = m.display_name;
 				me.timezone = m.timezone;
 				me.monthStartDay = m.month_start_day;
-				me.fabSide = m.fab_side === 'left' ? 'left' : 'right';
+				setFabSide(m.fab_side);
 				initPeriod(m.timezone, m.month_start_day);
 				loadExcluded(m.hidden_accounts);
 			})
