@@ -24,6 +24,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use std::net::SocketAddr;
+use time::OffsetDateTime;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -1054,7 +1055,7 @@ async fn call_tool(
             let v = sharing::entries_where(&mut tx, &f).await?;
             tx.commit().await.map_err(AppError::from)?;
             let e = v.into_iter().next().ok_or(AppError::NotFound)?;
-            serde_json::to_value(EntryOut::new(e, &u.timezone, chrono::Utc::now()))
+            serde_json::to_value(EntryOut::new(e, &u.timezone, OffsetDateTime::now_utc()))
                 .map_err(|_| bad("internal"))
         }
         "review" => {
@@ -1073,8 +1074,7 @@ async fn call_tool(
                 .filter(|c| *c == "USD" || crate::fx::REFERENCE.iter().any(|r| r.0 == *c))
                 .ok_or(bad("bad_request"))?;
             let day = match args["date"].as_str() {
-                Some(d) => chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d")
-                    .map_err(|_| bad("invalid_date"))?,
+                Some(d) => crate::dates::parse_iso(d).ok_or(bad("invalid_date"))?,
                 None => crate::fx::cr_today(),
             };
             let at = state::local_midnight(day, "America/Costa_Rica").ok_or(bad("invalid_date"))?;
@@ -1104,7 +1104,7 @@ async fn call_tool(
             if name == "create_planned_entry" {
                 let at = args["occurred_at"].as_str().ok_or(bad("bad_request"))?;
                 let at = parse_time(at, &u.timezone)?;
-                if at <= chrono::Utc::now() {
+                if at <= OffsetDateTime::now_utc() {
                     return Err(bad("not_future"));
                 }
             }

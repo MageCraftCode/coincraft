@@ -15,9 +15,10 @@ use crate::{
     state,
 };
 use axum::{Json, extract::State, http::StatusCode};
-use chrono::{DateTime, Utc};
 use rust_decimal::{Decimal, prelude::ToPrimitive};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use time::PrimitiveDateTime;
 use uuid::Uuid;
 
 #[derive(Serialize, Debug, utoipa::ToSchema)]
@@ -106,7 +107,7 @@ pub struct LocationOut {
 
 impl EntryOut {
     /// `when` in the caller's timezone `tz`.
-    pub(crate) fn new(v: ViewEntry, tz: &str, now: DateTime<Utc>) -> Self {
+    pub(crate) fn new(v: ViewEntry, tz: &str, now: OffsetDateTime) -> Self {
         let when = if v.time_known {
             state::fmt_local(v.occurred_at, tz)
         } else {
@@ -123,9 +124,7 @@ impl EntryOut {
             kind: v.kind,
             amount: money::fmt(v.amount),
             currency: v.currency,
-            occurred_at: v
-                .occurred_at
-                .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true),
+            occurred_at: crate::dates::rfc3339_si(v.occurred_at, true),
             when,
             time_known: v.time_known,
             description: v.description,
@@ -186,7 +185,7 @@ pub(crate) async fn view(
         ids: Some(ids),
         ..Filter::default()
     };
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     Ok(sharing::entries_where(tx, &f)
         .await?
         .into_iter()
@@ -209,24 +208,25 @@ pub(crate) async fn view_one(
 
 /// RFC 3339 with offset, or the form's local `YYYY-MM-DDTHH:MM` read in the caller's `tz`
 /// (the browser never converts). DST overlap ⇒ the earlier instant; a skipped time ⇒ 400.
-pub(crate) fn parse_time(s: &str, tz: &str) -> Result<DateTime<Utc>, AppError> {
-    if let Ok(d) = DateTime::parse_from_rfc3339(s) {
-        return Ok(d.to_utc());
+pub(crate) fn parse_time(s: &str, tz: &str) -> Result<OffsetDateTime, AppError> {
+    if let Some(d) = crate::dates::parse_rfc3339(s) {
+        return Ok(d);
     }
-    chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M")
-        .ok()
-        // chrono accepts 1-digit fields; only the exact form is input.
-        .filter(|t| t.format("%Y-%m-%dT%H:%M").to_string() == s)
-        .and_then(|t| state::local_to_utc(t, tz))
-        .ok_or(AppError::Validation("invalid_date"))
+    PrimitiveDateTime::parse(
+        s,
+        time::macros::format_description!("[year]-[month]-[day]T[hour]:[minute]"),
+    )
+    .ok()
+    .and_then(|t| state::local_to_utc(t, tz))
+    .ok_or(AppError::Validation("invalid_date"))
 }
 
 /// A reminder must be in the future (the entry's own date may be past).
-fn parse_remind(s: Option<&str>, tz: &str) -> Result<Option<DateTime<Utc>>, AppError> {
+fn parse_remind(s: Option<&str>, tz: &str) -> Result<Option<OffsetDateTime>, AppError> {
     let Some(t) = s.map(|s| parse_time(s, tz)).transpose()? else {
         return Ok(None);
     };
-    if t <= Utc::now() {
+    if t <= OffsetDateTime::now_utc() {
         return Err(AppError::Validation("remind_in_past"));
     }
     Ok(Some(t))
@@ -540,8 +540,8 @@ async fn default_exclude(
 }
 
 /// RFC 3339, or `YYYY-MM-DD` = start of that day in the caller's timezone.
-pub(crate) fn bound(s: &str, tz: &str) -> Result<DateTime<Utc>, AppError> {
-    match chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d") {
+pub(crate) fn bound(s: &str, tz: &str) -> Result<OffsetDateTime, AppError> {
+    match crate::dates::try_parse_iso(s) {
         Ok(d) if s.len() == 10 => {
             state::local_midnight(d, tz).ok_or(AppError::Validation("invalid_date"))
         }
@@ -557,7 +557,7 @@ pub(crate) fn range(
     to: Option<&str>,
     tz: &str,
     start_day: u32,
-) -> Result<(DateTime<Utc>, DateTime<Utc>), AppError> {
+) -> Result<(OffsetDateTime, OffsetDateTime), AppError> {
     let (from, to) = match (month, from, to) {
         (Some(m), None, None) => crate::period::month_range(m, start_day, tz)?,
         (Some(_), _, _) => return Err(AppError::Validation("bad_request")),
@@ -567,7 +567,7 @@ pub(crate) fn range(
     if to <= from {
         return Err(AppError::Validation("invalid_range"));
     }
-    if to - from > chrono::Duration::days(400) {
+    if to - from > time::Duration::days(400) {
         return Err(AppError::Validation("range_too_large"));
     }
     Ok((from, to))
@@ -605,7 +605,7 @@ pub async fn list(
     };
     let v = sharing::entries_where(&mut tx, &f).await?;
     tx.commit().await?;
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     Ok(Json(
         v.into_iter()
             .map(|e| EntryOut::new(e, &u.timezone, now))
@@ -660,7 +660,7 @@ pub async fn projected(
         exclude.as_deref(),
         q.account,
         state::local_date(from, &u.timezone),
-        state::local_date(to - chrono::Duration::nanoseconds(1), &u.timezone),
+        state::local_date(to - time::Duration::nanoseconds(1), &u.timezone),
     )
     .await?;
     tx.commit().await?;
@@ -744,7 +744,7 @@ pub async fn create(
     let remind = parse_remind(r.remind_at.as_deref(), &u.timezone)?;
     check_description(&r.description)?;
     check_key(&r.idempotency_key)?;
-    if r.repeat.is_some() || at > Utc::now() {
+    if r.repeat.is_some() || at > OffsetDateTime::now_utc() {
         require_plan(&u)?;
     }
     if let Some(n) = r.installments {
@@ -928,7 +928,7 @@ pub async fn update(
         .as_deref()
         .map(|s| parse_time(s, &u.timezone))
         .transpose()?;
-    if at.is_some_and(|a| a > Utc::now()) {
+    if at.is_some_and(|a| a > OffsetDateTime::now_utc()) {
         require_plan(&u)?;
     }
     let time_known = present(r.time_known)?;
@@ -1012,7 +1012,7 @@ pub async fn update(
                 return Err(AppError::Validation("remind_not_creator"));
             }
             set_remind = false;
-        } else if let Some(rt) = remind.filter(|t| *t <= Utc::now())
+        } else if let Some(rt) = remind.filter(|t| *t <= OffsetDateTime::now_utc())
             && cur.remind_at != Some(rt)
         {
             // Unchanged past value is accepted: a form resends it after the reminder fired.
@@ -1305,6 +1305,7 @@ mod tests {
     use axum::http::{Method, StatusCode};
     use serde_json::{Value, json};
     use sqlx::PgPool;
+    use time::OffsetDateTime;
     use uuid::Uuid;
 
     const MONTH: &str = "from=2026-10-01T06:00:00Z&to=2026-11-01T06:00:00Z";
@@ -2842,7 +2843,7 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
-        let now = chrono::Utc::now();
+        let now = OffsetDateTime::now_utc();
         let today = crate::state::local_date(now, "America/Costa_Rica");
         sqlx::query!(
             "UPDATE recurrence_rule SET done_through = $2 WHERE id = $1",
@@ -2908,7 +2909,7 @@ mod tests {
         let ahorros = new_account(&st, fx.owner, "Ahorros", "CRC", None).await;
         let app = crate::app(st.clone(), "/nonexistent");
         let o = cookie(&app, "owner@x.io").await;
-        let now = chrono::Utc::now();
+        let now = OffsetDateTime::now_utc();
         let today = crate::state::local_date(now, "America/Costa_Rica");
         let (s, r) = testutil::call_as(
             app.clone(),
@@ -2936,7 +2937,7 @@ mod tests {
         sqlx::query!(
             "UPDATE recurrence_rule SET done_through = $2 WHERE id = $1",
             rule,
-            today - chrono::Days::new(1)
+            today - time::Duration::days(1)
         )
         .execute(&pool)
         .await

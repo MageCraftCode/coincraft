@@ -1,9 +1,9 @@
 //! Planning projection: per-month actual / planned / estimated flows and the
 //! running balance. Pure over per-month aggregates so the arithmetic is unit-testable.
 
-use chrono::{Months, NaiveDate};
 use rust_decimal::{Decimal, RoundingStrategy};
 use std::collections::BTreeMap;
+use time::Date;
 
 /// Income = 0, expense = 1 (positive magnitudes, main currency).
 pub const INCOME: usize = 0;
@@ -31,7 +31,7 @@ pub struct Flow {
 }
 
 pub struct Row {
-    pub month: NaiveDate,
+    pub month: Date,
     pub flows: [Flow; 2],
     pub balance: Decimal,
 }
@@ -40,13 +40,8 @@ fn money2(d: Decimal) -> Decimal {
     d.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero)
 }
 
-pub fn add_months(d: NaiveDate, n: i32) -> Option<NaiveDate> {
-    let m = Months::new(n.unsigned_abs());
-    if n >= 0 {
-        d.checked_add_months(m)
-    } else {
-        d.checked_sub_months(m)
-    }
+pub fn add_months(d: Date, n: i32) -> Option<Date> {
+    crate::tz::add_months(d, n)
 }
 
 /// Rows for `window` (firsts of month, ascending). `balance` is the projected total balance at the
@@ -54,16 +49,16 @@ pub fn add_months(d: NaiveDate, n: i32) -> Option<NaiveDate> {
 /// and earlier months take back what happened after them. The estimate is the mean of the 6
 /// complete months before `current`; the current month only gets what the mean has not yet used.
 pub fn project(
-    window: &[NaiveDate],
-    current: NaiveDate,
+    window: &[Date],
+    current: Date,
     start_balance: Decimal,
-    agg: &BTreeMap<NaiveDate, Agg>,
+    agg: &BTreeMap<Date, Agg>,
     estimates: bool,
 ) -> Vec<Row> {
     let (Some(&first), Some(&last)) = (window.first(), window.last()) else {
         return vec![];
     };
-    let get = |m: NaiveDate| agg.get(&m).copied().unwrap_or_default();
+    let get = |m: Date| agg.get(&m).copied().unwrap_or_default();
     let mean = |k: usize| {
         let sum: Decimal = (1..=6)
             .filter_map(|i| add_months(current, -i))
@@ -71,7 +66,7 @@ pub fn project(
             .sum();
         money2(sum / Decimal::from(6))
     };
-    let est = |m: NaiveDate, k: usize| {
+    let est = |m: Date, k: usize| {
         if !estimates || m < current {
             Decimal::ZERO
         } else if m == current {
@@ -80,7 +75,7 @@ pub fn project(
             mean(k)
         }
     };
-    let flows = |m: NaiveDate| {
+    let flows = |m: Date| {
         let a = get(m);
         [INCOME, EXPENSE].map(|k| Flow {
             actual: a.actual[k],
@@ -135,8 +130,8 @@ pub fn project(
 mod tests {
     use super::*;
 
-    fn d(s: &str) -> NaiveDate {
-        s.parse().unwrap()
+    fn d(s: &str) -> Date {
+        crate::testutil::day(s)
     }
 
     #[test]

@@ -16,8 +16,8 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, Utc};
 use serde::Serialize;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub const MAX_PER_ENTRY: i64 = 10;
@@ -42,7 +42,7 @@ impl AttachmentOut {
         mime: String,
         size: i32,
         sha256: &[u8],
-        at: DateTime<Utc>,
+        at: OffsetDateTime,
         tz: &str,
     ) -> Self {
         Self {

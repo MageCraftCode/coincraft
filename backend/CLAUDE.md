@@ -12,8 +12,8 @@ bank_import) gets its own CLAUDE.md when created.
 - Every endpoint touching user data gets an authorization test (other user / no share /
   view-only share on a write must be refused).
 - Tests use `#[sqlx::test]` against the dev Postgres (`just db-up`); each test gets a fresh DB.
-- Money: `rust_decimal::Decimal`, serialized as string. Dates: `time`/`chrono` UTC in,
-  formatted in the user's timezone out (chrono-tz).
+- Money: `rust_decimal::Decimal`, serialized as string. Dates: `time` UTC in,
+  formatted in the user's timezone out (`crate::tz`, the only module on `jiff`; `crate::dates` holds the shared formats).
 - Config from env / Docker secret files only; secrets read from `/run/secrets/*`, not env.
 - The server and coincraft-cli connect as `coincraft_app` (`app_pool`); migrations and sqlx compile
   checks use the owner `DATABASE_URL`. Tests: `testutil::state(pool)` runs app queries as

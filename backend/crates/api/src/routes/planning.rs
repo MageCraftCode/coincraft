@@ -17,10 +17,11 @@ use crate::{
     summary::{Count, count},
 };
 use axum::{Json, extract::State};
-use chrono::{Datelike, Days, NaiveDate, Utc};
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use time::OffsetDateTime;
+use time::{Date, Duration};
 use uuid::Uuid;
 
 const MAX_MONTHS: u32 = 28;
@@ -111,10 +112,10 @@ pub struct PlanningOut {
     pub upcoming: Vec<UpcomingOut>,
 }
 
-fn month_arg(s: &str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(&format!("{s}-01"), "%Y-%m-%d")
+fn month_arg(s: &str) -> Result<Date, AppError> {
+    crate::dates::try_parse_iso(&format!("{s}-01"))
         .ok()
-        .filter(|d| d.format("%Y-%m").to_string() == s)
+        .filter(|d| crate::dates::fmt_ym(*d) == s)
         .ok_or(AppError::Validation("invalid_date"))
 }
 
@@ -138,8 +139,8 @@ pub async fn planning(
     ApiQuery(q): ApiQuery<PlanningQuery>,
 ) -> Result<Json<PlanningOut>, AppError> {
     let tz = &u.timezone;
-    let zone: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::UTC);
-    let now = Utc::now();
+    let zone = crate::tz::Tz::parse_or_utc(tz);
+    let now = OffsetDateTime::now_utc();
     let today = local_date(now, tz);
     let sd = u.month_start_day;
     let current = label_of(today, sd);
@@ -152,7 +153,7 @@ pub async fn planning(
         Some(s) => month_arg(s)?,
         None => add_months(current, -BACK).ok_or(AppError::Internal)?,
     };
-    let window: Vec<NaiveDate> = (0..n as i32).filter_map(|i| add_months(from, i)).collect();
+    let window: Vec<Date> = (0..n as i32).filter_map(|i| add_months(from, i)).collect();
     let (Some(&last), Some(lo), Some(hi)) = (
         window.last(),
         add_months(current, -BACK),
@@ -163,17 +164,17 @@ pub async fn planning(
     if window.len() != n as usize || from < lo || last > hi {
         return Err(bad);
     }
-    let horizon = today + Days::new(60);
+    let horizon = today + Duration::days(60);
     // Last day we need: the window's, or the 60-day upcoming list's.
     let end = add_months(last, 1)
-        .and_then(|l| period_start(l, sd).pred_opt())
+        .and_then(|l| period_start(l, sd).previous_day())
         .ok_or(bad_date())?
         .max(horizon);
     let window_lo = from.min(current);
     let est_from = period_start(add_months(current, -6).ok_or(AppError::Internal)?, sd);
     let (Some(fetch_from), Some(fetch_to)) = (
         local_midnight(est_from, tz),
-        local_midnight(end + Days::new(1), tz),
+        local_midnight(end + Duration::days(1), tz),
     ) else {
         return Err(bad_date());
     };
@@ -250,7 +251,7 @@ pub async fn planning(
     tx.commit().await?;
 
     let rule_entries: HashSet<Uuid> = made.iter().map(|m| m.id).collect();
-    let mut agg: BTreeMap<NaiveDate, Agg> = BTreeMap::new();
+    let mut agg: BTreeMap<Date, Agg> = BTreeMap::new();
     let mut upcoming = Vec::new();
     let name =
         |cat: Option<&str>, desc: &str| cat.filter(|c| !c.is_empty()).unwrap_or(desc).to_string();
@@ -260,7 +261,7 @@ pub async fn planning(
         let planned = e.occurred_at > now;
         // MAX_UTC: a planned entry counts in its month, converted at the latest rate.
         let at = if planned {
-            chrono::DateTime::<Utc>::MAX_UTC
+            time::PrimitiveDateTime::MAX.assume_utc()
         } else {
             now
         };
@@ -484,10 +485,10 @@ pub async fn planning(
         months: rows
             .iter()
             .map(|r| {
-                let (from, to) =
-                    period_bounds(r.month.year(), r.month.month(), sd).unwrap_or_default();
+                let (from, to) = period_bounds(r.month.year(), r.month.month() as u32, sd)
+                    .unwrap_or((r.month, r.month));
                 PlanMonthOut {
-                    month: r.month.format("%Y-%m").to_string(),
+                    month: crate::dates::fmt_ym(r.month),
                     from: from.to_string(),
                     to: to.to_string(),
                     incomes: flow(&r.flows[INCOME]),
@@ -506,7 +507,7 @@ pub(crate) struct Occurrence {
     pub account_id: Uuid,
     /// The receiving account of a transfer rule.
     pub to_account_id: Option<Uuid>,
-    pub day: NaiveDate,
+    pub day: Date,
     pub kind: String,
     /// Positive; a variable rule uses the amount of its latest occurrence.
     pub amount: Decimal,
@@ -525,10 +526,10 @@ pub(crate) async fn rule_occurrences(
     tz: &str,
     exclude: Option<&[Uuid]>,
     account: Option<Uuid>,
-    from: NaiveDate,
-    end: NaiveDate,
+    from: Date,
+    end: Date,
 ) -> Result<Vec<Occurrence>, AppError> {
-    let made: HashSet<(Uuid, NaiveDate)> = sqlx::query!(
+    let made: HashSet<(Uuid, Date)> = sqlx::query!(
         "SELECT rule_id AS \"rule_id!\", occurrence_date AS \"day!\" FROM entry
          WHERE rule_id IS NOT NULL AND occurrence_date >= $1",
         from
@@ -560,7 +561,7 @@ pub(crate) async fn rule_occurrences(
         // Same start as the job: dates up to done_through exist (or were deleted on purpose).
         let mut start = r.anchor.max(local_date(r.created_at, tz)).max(from);
         if let Some(done) = r.done_through {
-            start = start.max(done + Days::new(1));
+            start = start.max(done + Duration::days(1));
         }
         let amount = r.latest.filter(|_| r.variable).unwrap_or(r.amount).abs();
         for day in occurrences(freq, r.interval as u32, r.anchor, r.end_date, start, end) {
@@ -595,12 +596,12 @@ mod tests {
     use crate::notify::triggers::{TickUser, recurring};
     use crate::testutil::{self, Auth, Fx};
     use axum::http::{Method, StatusCode};
-    use chrono::{Datelike, Days, Duration, Months, NaiveDate, Utc};
     use rust_decimal::Decimal;
     use serde_json::{Value, json};
     use sqlx::PgPool;
+    use time::{Date, Duration, OffsetDateTime};
 
-    const TZ: chrono_tz::Tz = chrono_tz::America::Costa_Rica;
+    const TZ: &str = "America/Costa_Rica";
 
     async fn call(
         app: &axum::Router,
@@ -635,26 +636,21 @@ mod tests {
         (st, app, fx, o)
     }
 
-    fn today() -> NaiveDate {
-        Utc::now().with_timezone(&TZ).date_naive()
+    fn today() -> Date {
+        crate::state::local_date(OffsetDateTime::now_utc(), TZ)
     }
 
-    fn first(back: i32) -> NaiveDate {
-        let c = today().with_day(1).unwrap();
-        if back >= 0 {
-            c + Months::new(back as u32)
-        } else {
-            c - Months::new(back.unsigned_abs())
-        }
+    fn first(back: i32) -> Date {
+        crate::tz::add_months(today().replace_day(1).unwrap(), back).unwrap()
     }
 
     /// A minute ago, but never before today's local midnight (the clock may be at 00:00).
     fn earlier() -> String {
         let mid = crate::state::local_midnight(today(), "America/Costa_Rica").unwrap();
-        (Utc::now() - Duration::minutes(1)).max(mid).to_rfc3339()
+        crate::dates::rfc3339((OffsetDateTime::now_utc() - Duration::minutes(1)).max(mid))
     }
 
-    fn noon(d: NaiveDate) -> String {
+    fn noon(d: Date) -> String {
         format!("{d}T12:00:00-06:00")
     }
 
@@ -687,8 +683,8 @@ mod tests {
         )
         .await;
         let cur = crate::period::label_of(today(), 15);
-        let m7 = cur + Months::new(7);
-        let m8 = cur + Months::new(8);
+        let m7 = crate::tz::add_months(cur, 7).unwrap();
+        let m8 = crate::tz::add_months(cur, 8).unwrap();
         // 14th of month M8 closes period M7; the 15th opens M8.
         add(
             &app,
@@ -696,7 +692,7 @@ mod tests {
             &fx,
             "expense",
             "5000",
-            &noon(m8.with_day(14).unwrap()),
+            &noon(m8.replace_day(14).unwrap()),
         )
         .await;
         add(
@@ -705,7 +701,7 @@ mod tests {
             &fx,
             "expense",
             "7000",
-            &noon(m8.with_day(15).unwrap()),
+            &noon(m8.replace_day(15).unwrap()),
         )
         .await;
         let r = ok(
@@ -716,8 +712,8 @@ mod tests {
             None,
         )
         .await;
-        let row = |m: NaiveDate| {
-            let k = m.format("%Y-%m").to_string();
+        let row = |m: Date| {
+            let k = crate::dates::fmt_ym(m);
             r["months"]
                 .as_array()
                 .unwrap()
@@ -730,12 +726,9 @@ mod tests {
         assert_eq!(dec(&row(m8)["expenses"]["planned"]), Decimal::from(7000));
         assert_eq!(
             row(m8)["from"],
-            format!("{}", m8.with_day(15).unwrap()).as_str()
+            format!("{}", m8.replace_day(15).unwrap()).as_str()
         );
-        assert_eq!(
-            r["months"][3]["month"],
-            cur.format("%Y-%m").to_string().as_str()
-        );
+        assert_eq!(r["months"][3]["month"], crate::dates::fmt_ym(cur).as_str());
     }
 
     #[sqlx::test(migrations = "../../migrations")]
@@ -757,7 +750,7 @@ mod tests {
                 &fx,
                 kind,
                 &amt.to_string(),
-                &noon(first(k).with_day(10).unwrap()),
+                &noon(first(k).replace_day(10).unwrap()),
             )
             .await;
         }
@@ -770,7 +763,7 @@ mod tests {
             &fx,
             "expense",
             "5000",
-            &noon(first(8).with_day(15).unwrap()),
+            &noon(first(8).replace_day(15).unwrap()),
         )
         .await;
         // monthly rule starting next month on the 5th
@@ -781,7 +774,7 @@ mod tests {
             "/api/rules",
             Some(json!({
             "account_id": fx.acc, "kind": "expense", "amount": "400", "freq": "monthly",
-            "anchor": first(1).with_day(5).unwrap().to_string()})),
+            "anchor": first(1).replace_day(5).unwrap().to_string()})),
         )
         .await;
 
@@ -817,7 +810,7 @@ mod tests {
                 }
             };
             let est_inc = |k: i32| -> i64 { if !estimates || k < 0 { 0 } else { mean_inc } };
-            let from = first(-3).format("%Y-%m").to_string();
+            let from = crate::dates::fmt_ym(first(-3));
             let r = ok(
                 &app,
                 &o,
@@ -832,7 +825,7 @@ mod tests {
             assert_eq!(months.len(), 14);
             for (i, m) in months.iter().enumerate() {
                 let k = i as i32 - 3;
-                assert_eq!(m["month"], first(k).format("%Y-%m").to_string());
+                assert_eq!(m["month"], crate::dates::fmt_ym(first(k)));
                 let e = &m["expenses"];
                 assert_eq!(
                     dec(&e["actual"]),
@@ -873,12 +866,12 @@ mod tests {
             .iter()
             .find(|u| u["rule_id"].is_string())
             .expect("rule occurrence listed");
-        assert_eq!(rule["date"], first(1).with_day(5).unwrap().to_string());
+        assert_eq!(rule["date"], first(1).replace_day(5).unwrap().to_string());
         assert_eq!(
             (rule["state"].as_str(), rule["amount"].as_str()),
             (Some("planned"), Some("400.00"))
         );
-        let last = today().checked_add_days(Days::new(60)).unwrap().to_string();
+        let last = (today() + Duration::days(60)).to_string();
         assert!(
             up.iter()
                 .all(|u| u["date"].as_str().unwrap() <= last.as_str())
@@ -900,7 +893,7 @@ mod tests {
         .await;
         let q = format!(
             "/api/planning?from={}&months=1&estimates=false",
-            first(0).format("%Y-%m")
+            crate::dates::fmt_ym(first(0))
         );
         let spend = |r: &Value| {
             dec(&r["months"][0]["expenses"]["actual"]) + dec(&r["months"][0]["expenses"]["planned"])
@@ -916,7 +909,10 @@ mod tests {
             monthly_report: false,
             month_start_day: 1,
         };
-        assert_eq!(recurring(&st, &u, Utc::now()).await.unwrap(), 1);
+        assert_eq!(
+            recurring(&st, &u, OffsetDateTime::now_utc()).await.unwrap(),
+            1
+        );
         assert_eq!(
             spend(&ok(&app, &o, Method::GET, &q, None).await),
             Decimal::from(500)
@@ -926,7 +922,7 @@ mod tests {
             &app,
             &o,
             Method::GET,
-            &format!("/api/entries?month={}", first(0).format("%Y-%m")),
+            &format!("/api/entries?month={}", crate::dates::fmt_ym(first(0))),
             None,
         )
         .await;
@@ -961,7 +957,7 @@ mod tests {
             &fx,
             "expense",
             "50",
-            &noon(today() + Days::new(3)),
+            &noon(today() + Duration::days(3)),
         )
         .await;
         let (s, _, _) = testutil::call(app.clone(), Method::GET, "/api/planning", None, None).await;
@@ -1012,7 +1008,7 @@ mod tests {
             &fx,
             "income",
             "1000",
-            &noon(first(-1).with_day(10).unwrap()),
+            &noon(first(-1).replace_day(10).unwrap()),
         )
         .await;
         let transfer = |amount: &str, at: String, key: &str| json!({"from_account": fx.acc, "to_account": other, "amount": amount, "occurred_at": at, "idempotency_key": key});
@@ -1021,7 +1017,11 @@ mod tests {
             &o,
             Method::POST,
             "/api/transfers",
-            Some(transfer("300", noon(first(-1).with_day(12).unwrap()), "t1")),
+            Some(transfer(
+                "300",
+                noon(first(-1).replace_day(12).unwrap()),
+                "t1",
+            )),
         )
         .await;
         ok(
@@ -1037,7 +1037,7 @@ mod tests {
             "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, created_by)
              VALUES ($1, 'adjustment', -50, 'CRC', $2, $3)",
             fx.acc,
-            Utc::now() - Duration::seconds(1),
+            OffsetDateTime::now_utc() - Duration::seconds(1),
             fx.owner
         )
         .execute(&mut *tx)
@@ -1046,7 +1046,7 @@ mod tests {
         tx.commit().await.unwrap();
         let q = format!(
             "/api/planning?from={}&months=3&estimates=false&exclude={}",
-            first(-2).format("%Y-%m"),
+            crate::dates::fmt_ym(first(-2)),
             other.as_str().unwrap()
         );
         let r = ok(&app, &o, Method::GET, &q, None).await;
@@ -1074,9 +1074,9 @@ mod tests {
         .await["id"]
             .clone();
         let body = json!({"from_account": fx.acc, "to_account": other, "amount": "300",
-            "occurred_at": noon(first(-1).with_day(12).unwrap()), "idempotency_key": "t1"});
+            "occurred_at": noon(first(-1).replace_day(12).unwrap()), "idempotency_key": "t1"});
         ok(&app, &o, Method::POST, "/api/transfers", Some(body)).await;
-        let month = first(-1).format("%Y-%m").to_string();
+        let month = crate::dates::fmt_ym(first(-1));
         let actual = |ex: String| {
             let (app, o, month) = (app.clone(), o.clone(), month.clone());
             async move {
@@ -1091,7 +1091,7 @@ mod tests {
             Decimal::from(300)
         );
         // a future-dated one counts as planned, in both directions
-        let day = noon(today() + Days::new(3));
+        let day = noon(today() + Duration::days(3));
         let planned_to = json!({"from_account": fx.acc, "to_account": other, "amount": "40",
             "occurred_at": day, "idempotency_key": "t2"});
         let planned_from = json!({"from_account": other, "to_account": fx.acc, "amount": "25",
@@ -1126,7 +1126,7 @@ mod tests {
             &fx,
             "expense",
             "70",
-            &noon(today() + Days::new(5)),
+            &noon(today() + Duration::days(5)),
         )
         .await;
         let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
@@ -1134,7 +1134,7 @@ mod tests {
         sqlx::query!(
             "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, created_by, review_state)
              VALUES ($1, 'expense', -9, 'CRC', $2, $3, 'unreviewed')",
-            fx.acc, Utc::now() - Duration::days(2), fx.owner
+            fx.acc, OffsetDateTime::now_utc() - Duration::days(2), fx.owner
         ).execute(&mut *tx).await.unwrap();
         tx.commit().await.unwrap();
         ok(
@@ -1153,7 +1153,7 @@ mod tests {
             monthly_report: false,
             month_start_day: 1,
         };
-        recurring(&st, &u, Utc::now()).await.unwrap();
+        recurring(&st, &u, OffsetDateTime::now_utc()).await.unwrap();
         let r = ok(&app, &o, Method::GET, "/api/planning", None).await;
         let states: Vec<(&str, &str)> = r["upcoming"]
             .as_array()
@@ -1172,8 +1172,8 @@ mod tests {
     #[sqlx::test(migrations = "../../migrations")]
     async fn projected_rule_occurrences_for_the_lists(pool: PgPool) {
         let (st, app, fx, o) = setup(pool).await;
-        let day = first(1) + Days::new(12);
-        let month = first(1).format("%Y-%m");
+        let day = first(1) + Duration::days(12);
+        let month = crate::dates::fmt_ym(first(1));
         ok(
             &app,
             &o,
@@ -1201,7 +1201,10 @@ mod tests {
             &app,
             &o,
             Method::GET,
-            &format!("/api/entries/projected?month={}", first(0).format("%Y-%m")),
+            &format!(
+                "/api/entries/projected?month={}",
+                crate::dates::fmt_ym(first(0))
+            ),
             None,
         )
         .await;
@@ -1277,7 +1280,7 @@ mod tests {
             Method::POST,
             "/api/rules",
             Some(json!({"account_id": fx.acc, "kind": "expense", "amount": "500",
-            "freq": "weekly", "description": "Cinemax Demo", "anchor": (today() + Days::new(2)).to_string()})),
+            "freq": "weekly", "description": "Cinemax Demo", "anchor": (today() + Duration::days(2)).to_string()})),
         )
         .await;
         ok(
@@ -1287,7 +1290,7 @@ mod tests {
             "/api/entries",
             Some(
                 json!({"account_id": fx.acc, "kind": "expense", "amount": "70",
-            "description": "PLAZA EJEMPLO", "occurred_at": noon(today() + Days::new(4)),
+            "description": "PLAZA EJEMPLO", "occurred_at": noon(today() + Duration::days(4)),
             "idempotency_key": "v1", "installments": 2}),
             ),
         )
@@ -1308,12 +1311,12 @@ mod tests {
     #[sqlx::test(migrations = "../../migrations")]
     async fn months_over_28_is_400(pool: PgPool) {
         let (_st, app, _fx, o) = setup(pool).await;
-        let from = first(-3).format("%Y-%m");
+        let from = crate::dates::fmt_ym(first(-3));
         for q in [
             "months=29".to_string(),
             "months=0".into(),
-            format!("from={}", first(-4).format("%Y-%m")),
-            format!("from={}&months=28", first(0).format("%Y-%m")),
+            format!("from={}", crate::dates::fmt_ym(first(-4))),
+            format!("from={}&months=28", crate::dates::fmt_ym(first(0))),
             "from=2026-13".into(),
             "exclude=nope".into(),
         ] {
@@ -1380,7 +1383,7 @@ mod tests {
             app,
             o,
             Method::GET,
-            &format!("/api/entries?month={}", first(0).format("%Y-%m")),
+            &format!("/api/entries?month={}", crate::dates::fmt_ym(first(0))),
             None,
         )
         .await;
@@ -1402,8 +1405,14 @@ mod tests {
         assert_eq!(rule["kind"], "transfer");
         assert_eq!(rule["to_account_id"], b.as_str());
         let u = tick_user(&fx);
-        assert_eq!(recurring(&st, &u, Utc::now()).await.unwrap(), 1);
-        assert_eq!(recurring(&st, &u, Utc::now()).await.unwrap(), 0);
+        assert_eq!(
+            recurring(&st, &u, OffsetDateTime::now_utc()).await.unwrap(),
+            1
+        );
+        assert_eq!(
+            recurring(&st, &u, OffsetDateTime::now_utc()).await.unwrap(),
+            0
+        );
         // even with the job's progress forgotten, the (rule, date) slot is taken: nothing is written twice
         let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
         sqlx::query!("UPDATE recurrence_rule SET done_through = NULL")
@@ -1411,7 +1420,10 @@ mod tests {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(recurring(&st, &u, Utc::now()).await.unwrap(), 0);
+        assert_eq!(
+            recurring(&st, &u, OffsetDateTime::now_utc()).await.unwrap(),
+            0
+        );
         let l = legs(&app, &o).await;
         let mut amounts: Vec<_> = l
             .iter()
@@ -1444,7 +1456,9 @@ mod tests {
         let (s, _) = transfer_rule(&app, &o, &usd, &fx.acc.to_string()).await;
         assert_eq!(s, StatusCode::CREATED);
         // sent 500 USD -> received at the highest rate for the direction (510)
-        recurring(&st, &tick_user(&fx), Utc::now()).await.unwrap();
+        recurring(&st, &tick_user(&fx), OffsetDateTime::now_utc())
+            .await
+            .unwrap();
         let l = legs(&app, &o).await;
         let inn = l
             .iter()
@@ -1495,7 +1509,9 @@ mod tests {
         let (s, _) = transfer_rule(&app, &o, &fx.acc.to_string(), &usd).await;
         assert_eq!(s, StatusCode::CREATED);
         assert_eq!(
-            recurring(&st, &tick_user(&fx), Utc::now()).await.unwrap(),
+            recurring(&st, &tick_user(&fx), OffsetDateTime::now_utc())
+                .await
+                .unwrap(),
             0
         );
         assert!(legs(&app, &o).await.is_empty());
@@ -1507,7 +1523,9 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(
-            recurring(&st, &tick_user(&fx), Utc::now()).await.unwrap(),
+            recurring(&st, &tick_user(&fx), OffsetDateTime::now_utc())
+                .await
+                .unwrap(),
             1
         );
         assert_eq!(legs(&app, &o).await.len(), 2);
@@ -1614,7 +1632,7 @@ mod tests {
             last(&ok(&app, &o, Method::GET, &ex_a, None).await),
         );
         // one occurrence, three days from now (end_date = anchor)
-        let day = (today() + Days::new(3)).to_string();
+        let day = (today() + Duration::days(3)).to_string();
         ok(
             &app,
             &o,
@@ -1660,7 +1678,7 @@ mod tests {
         let (_st, app, fx, o) = setup(pool).await;
         let acc = fx.acc.to_string();
         let b = new_account(&app, &o, "Ahorros", "CRC").await;
-        let day = (today() + Days::new(3)).to_string();
+        let day = (today() + Duration::days(3)).to_string();
         for (from, to, amount) in [(&acc, &b, "700"), (&b, &acc, "300")] {
             ok(
                 &app,
@@ -1719,7 +1737,9 @@ mod tests {
         let (st, app, fx, o) = setup(pool).await;
         let b = new_account(&app, &o, "Ahorros", "CRC").await;
         let (_, rule) = transfer_rule(&app, &o, &fx.acc.to_string(), &b).await;
-        recurring(&st, &tick_user(&fx), Utc::now()).await.unwrap();
+        recurring(&st, &tick_user(&fx), OffsetDateTime::now_utc())
+            .await
+            .unwrap();
         let rid = rule["id"].as_str().unwrap();
         ok(&app, &o, Method::DELETE, &format!("/api/rules/{rid}"), None).await;
         let l = legs(&app, &o).await;

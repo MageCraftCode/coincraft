@@ -4,7 +4,7 @@ use super::{
     Fail, ImportError, Seen, bump, cut, find_or_insert, heartbeat, link, load_maps, mapped,
 };
 use crate::{AppState, db::as_user};
-use chrono::Datelike;
+
 use import_ext::{
     plan::{plan_budget, plan_rule, series_id},
     source::{Account, Budget, Entry},
@@ -39,7 +39,7 @@ pub(super) async fn stage(
     seen: &Seen,
     counts: &mut Value,
 ) -> Result<(Vec<Value>, bool), Fail> {
-    let from = seen.today.with_day(1).unwrap_or(seen.today);
+    let from = seen.today.replace_day(1).unwrap_or(seen.today);
     // The token already worked for accounts, so a refusal here is a gated or missing resource:
     // the ledger import still completes and the report says budgets were not read.
     let (budgets, unavailable): (Vec<Budget>, bool) = match src
@@ -138,7 +138,7 @@ pub(super) async fn stage(
             category,
             accs.as_deref(),
             p.carry,
-            crate::chrono_bridge::date_out(p.start_month)
+            p.start_month
         )
         .fetch_one(&mut *tx)
         .await?;
@@ -146,7 +146,7 @@ pub(super) async fn stage(
             "INSERT INTO budget_limit (budget_id, from_month, amount, carry, category_id, account_ids)
              VALUES ($1, $2, $3, $4, $5, $6)",
             id,
-            crate::chrono_bridge::date_out(p.start_month),
+            p.start_month,
             p.limit,
             p.carry,
             category,
@@ -235,7 +235,7 @@ pub(super) async fn stage(
             p.description,
             p.freq,
             p.interval,
-            crate::chrono_bridge::date_out(p.anchor),
+            p.anchor,
             seen.today
         )
         .fetch_one(&mut *tx)

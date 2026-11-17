@@ -13,6 +13,7 @@ use crate::{
 use axum::{Json, extract::State};
 use rust_decimal::prelude::ToPrimitive;
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -83,8 +84,8 @@ pub async fn locations(
     .await?;
     tx.commit().await?;
     entries.sort_by_key(|e| std::cmp::Reverse(e.occurred_at));
-    let now = chrono::Utc::now();
-    let zone = tz.parse().unwrap_or(chrono_tz::UTC);
+    let now = OffsetDateTime::now_utc();
+    let zone = crate::tz::Tz::parse_or_utc(tz);
     let out: Vec<_> = entries
         .into_iter()
         .filter(|e| !matches!(count(e, &zone, now), Count::Skip))
@@ -96,9 +97,7 @@ pub async fn locations(
             kind: e.kind,
             amount: money::fmt2(e.amount),
             currency: e.currency,
-            occurred_at: e
-                .occurred_at
-                .to_rfc3339_opts(chrono::SecondsFormat::AutoSi, true),
+            occurred_at: crate::dates::rfc3339_si(e.occurred_at, true),
             description: e.description,
             category: e.category.map(|c| LocationCategory {
                 id: c.id,

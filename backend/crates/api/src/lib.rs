@@ -5,8 +5,8 @@ extern crate self as coincraft;
 pub mod audit;
 pub mod bank_import;
 pub mod budgets;
-pub mod chrono_bridge;
 pub mod cli;
+pub mod dates;
 pub mod db;
 pub mod email;
 pub mod error;
@@ -31,13 +31,13 @@ pub mod secrets;
 pub mod session;
 pub mod sharing;
 pub mod state;
+mod strftime;
 pub mod summary;
 #[cfg(test)]
 mod testutil;
 pub mod throttle;
 pub mod tokens;
-// shortcut: unused until the chrono -> time switch moves the callers, then drop the allow in tz.rs.
-mod tz;
+pub mod tz;
 pub mod util;
 
 pub use email::{normalize_email, valid_email};

@@ -1,6 +1,11 @@
 use clap::{Parser, Subcommand};
 use coincraft::{AppState, cli, error::AppError};
 use std::io::IsTerminal;
+use time::{Date, Duration};
+
+fn date_arg(s: &str) -> Result<Date, String> {
+    coincraft::dates::parse_iso(s).ok_or_else(|| format!("`{s}` is not a YYYY-MM-DD date"))
+}
 
 #[derive(Parser)]
 #[command(name = "coincraft-cli", about = "CoinCraft administration")]
@@ -40,7 +45,10 @@ enum Cmd {
     },
     /// Backfill FX rates from FROM (YYYY-MM-DD, at most 400 days back) to today, in 31-day chunks;
     /// manual rows are kept.
-    FxBackfill { from: chrono::NaiveDate },
+    FxBackfill {
+        #[arg(value_parser = date_arg)]
+        from: Date,
+    },
     /// Look up BCCR indicator codes (name, last date and value) with the stored token; never prints it.
     FxProbe {
         #[arg(required = true, num_args = 1..=200)]
@@ -50,10 +58,10 @@ enum Cmd {
     ImportRecord {
         #[arg(long)]
         email: String,
-        #[arg(long)]
-        from: chrono::NaiveDate,
-        #[arg(long)]
-        to: chrono::NaiveDate,
+        #[arg(long, value_parser = date_arg)]
+        from: Date,
+        #[arg(long, value_parser = date_arg)]
+        to: Date,
         #[arg(long)]
         out: std::path::PathBuf,
     },
@@ -76,10 +84,10 @@ enum Cmd {
     MailCapture {
         #[arg(long)]
         user: String,
-        #[arg(long)]
-        since: chrono::NaiveDate,
-        #[arg(long)]
-        until: Option<chrono::NaiveDate>,
+        #[arg(long, value_parser = date_arg)]
+        since: Date,
+        #[arg(long, value_parser = date_arg)]
+        until: Option<Date>,
         #[arg(long, default_value = "imap.gmail.com")]
         host: String,
         #[arg(long)]
@@ -163,10 +171,7 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             };
             let mut s = bank_mail::connect_tls(host).await?;
             s.login(user, &pw).await?;
-            let q = bank_mail::senders::search_query(
-                coincraft::chrono_bridge::date_in(*since),
-                until.map(coincraft::chrono_bridge::date_in),
-            );
+            let q = bank_mail::senders::search_query(*since, *until);
             let rep = bank_mail::capture(&mut s, &q, &out).await?;
             // report first: a dropped connection at logout must not hide flag diffs
             let code = report(&rep);
@@ -313,16 +318,16 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
         }
         Cmd::FxBackfill { from } => {
             let today = coincraft::fx::cr_today();
-            if from > today || (today - from).num_days() > 400 {
+            if from > today || (today - from).whole_days() > 400 {
                 return Err("from must be within the last 400 days, not in the future".into());
             }
             let (mut start, mut n) = (from, 0);
             while start <= today {
-                let end = (start + chrono::Days::new(30)).min(today);
+                let end = (start + Duration::days(30)).min(today);
                 n += coincraft::fx::run_from(&st, start, end, None)
                     .await
                     .map_err(|e| e.name())?;
-                start = end + chrono::Days::new(1);
+                start = end + Duration::days(1);
             }
             println!("stored {n} rates");
         }

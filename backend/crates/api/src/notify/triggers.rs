@@ -11,8 +11,8 @@ use crate::{
     routes::budgets,
     state,
 };
-use chrono::{DateTime, Datelike, NaiveDate, SecondsFormat, Timelike, Utc};
 use rust_decimal::Decimal;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 pub struct TickUser {
@@ -23,7 +23,7 @@ pub struct TickUser {
     pub month_start_day: i16,
 }
 
-pub async fn run(st: &AppState, u: &TickUser, now: DateTime<Utc>) -> Result<(), AppError> {
+pub async fn run(st: &AppState, u: &TickUser, now: OffsetDateTime) -> Result<(), AppError> {
     reminders(st, u).await?;
     recurring(st, u, now).await?;
     limits(st, u).await?;
@@ -80,7 +80,7 @@ pub async fn reminders(st: &AppState, u: &TickUser) -> Result<usize, AppError> {
                 dedup_key: format!(
                     "reminder:{}:{}",
                     d.id,
-                    d.remind_at.to_rfc3339_opts(SecondsFormat::Secs, true)
+                    crate::dates::rfc3339_secs(d.remind_at)
                 ),
             },
             Fanout::All,
@@ -95,7 +95,11 @@ pub async fn reminders(st: &AppState, u: &TickUser) -> Result<usize, AppError> {
 /// before the rule existed) and not there yet, so a restart or downtime catches up once.
 /// Editors' rules are left to the owner's tick: the tags and category are the owner's to read.
 /// A rule that fails is logged and skipped, the others still run. Returns the entries created.
-pub async fn recurring(st: &AppState, u: &TickUser, now: DateTime<Utc>) -> Result<usize, AppError> {
+pub async fn recurring(
+    st: &AppState,
+    u: &TickUser,
+    now: OffsetDateTime,
+) -> Result<usize, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
     let ids = sqlx::query_scalar!(
         "SELECT r.id FROM recurrence_rule r JOIN account a ON a.id = r.account_id
@@ -120,7 +124,7 @@ async fn occurrences_for(
     st: &AppState,
     u: &TickUser,
     rule: Uuid,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Result<usize, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
     let Some(r) = sqlx::query!(
@@ -138,7 +142,7 @@ async fn occurrences_for(
     let today = state::local_date(now, &u.timezone);
     let mut from = r.anchor.max(state::local_date(r.created_at, &u.timezone));
     if let Some(done) = r.done_through {
-        from = from.max(done + chrono::Days::new(1));
+        from = from.max(done + time::Duration::days(1));
     }
     if from > today {
         return Ok(0);
@@ -196,10 +200,10 @@ async fn occurrences_for(
 pub(crate) async fn make_occurrence(
     tx: &mut sqlx::PgConnection,
     rule: Uuid,
-    day: NaiveDate,
+    day: Date,
     tz: &str,
 ) -> Result<Option<Uuid>, AppError> {
-    let Some(at) = state::local_to_utc(day.and_hms_opt(0, 0, 0).unwrap_or_default(), tz) else {
+    let Some(at) = state::local_midnight(day, tz) else {
         return Ok(None);
     };
     let r = sqlx::query!(
@@ -272,8 +276,8 @@ pub(crate) async fn make_occurrence(
 async fn transfer_occurrence(
     tx: &mut sqlx::PgConnection,
     rule: Uuid,
-    day: NaiveDate,
-    at: DateTime<Utc>,
+    day: Date,
+    at: OffsetDateTime,
     from: (Uuid, &str, Decimal),
     to: Uuid,
     description: &str,
@@ -349,7 +353,7 @@ async fn transfer_occurrence(
 pub async fn budget_thresholds(
     st: &AppState,
     u: &TickUser,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Result<usize, AppError> {
     let month = crate::period::label_of(
         state::local_date(now, &u.timezone),
@@ -379,7 +383,7 @@ pub async fn budget_thresholds(
                 name: &b.name,
                 ref_kind: None,
                 ref_id: None,
-                dedup_key: format!("budget:{}:{}:{pct}", b.id, month.format("%Y-%m")),
+                dedup_key: format!("budget:{}:{}:{pct}", b.id, crate::dates::fmt_ym(month)),
             };
             made += usize::from(create(&mut tx, n, Fanout::All).await?.is_some());
         }
@@ -457,16 +461,15 @@ fn limit_notice(name: &str, acc: Uuid, epoch: i32) -> New<'_> {
 
 /// `Some("YYYY-MM")` of the financial period that just closed (named by its start month), from
 /// 07:00 on the local day the next one starts, `start_day`.
-pub fn report_due(now: DateTime<Utc>, tz: &str, start_day: i16) -> Option<String> {
-    let tz: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::America::Costa_Rica);
-    let l = now.with_timezone(&tz);
-    if l.day() != start_day as u32 || l.hour() < 7 {
+pub fn report_due(now: OffsetDateTime, tz: &str, start_day: i16) -> Option<String> {
+    let l = crate::tz::local_datetime(now, &crate::tz::Tz::parse(tz));
+    if u32::from(l.day()) != start_day as u32 || l.hour() < 7 {
         return None;
     }
-    let (y, m) = if l.month() == 1 {
+    let (y, m) = if l.month() == time::Month::January {
         (l.year() - 1, 12)
     } else {
-        (l.year(), l.month() - 1)
+        (l.year(), l.month() as u32 - 1)
     };
     Some(format!("{y}-{m:02}"))
 }
@@ -474,7 +477,7 @@ pub fn report_due(now: DateTime<Utc>, tz: &str, start_day: i16) -> Option<String
 /// The monthly report notice: always in-app, by email only when the user opted in.
 /// True when it was created now.
 // shortcut: missed if the server is down all of the local start day; add a catch-up window if that matters.
-pub async fn monthly(st: &AppState, u: &TickUser, now: DateTime<Utc>) -> Result<bool, AppError> {
+pub async fn monthly(st: &AppState, u: &TickUser, now: OffsetDateTime) -> Result<bool, AppError> {
     let Some(month) = report_due(now, &u.timezone, u.month_start_day) else {
         return Ok(false);
     };
@@ -520,7 +523,7 @@ pub async fn job_paused(st: &AppState, owner: Uuid, job: &str, dedup_key: String
 }
 
 /// One notice per active admin and day. Never fails the caller.
-pub async fn fx_failing(st: &AppState, day: NaiveDate) {
+pub async fn fx_failing(st: &AppState, day: Date) {
     let admins =
         match sqlx::query_scalar!("SELECT id FROM app_user WHERE is_admin AND NOT disabled")
             .fetch_all(&st.pool)
@@ -626,7 +629,7 @@ mod tests {
     #[sqlx::test(migrations = "../../migrations")]
     async fn remind_in_past_refused(pool: PgPool) {
         let (st, fx) = setup(pool).await;
-        let past = (Utc::now() - chrono::Duration::minutes(1)).to_rfc3339();
+        let past = crate::dates::rfc3339(OffsetDateTime::now_utc() - time::Duration::minutes(1));
         let (s, b) = api(
             &st,
             "owner@x.io",
@@ -669,13 +672,13 @@ mod tests {
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(at.unwrap().to_rfc3339(), "2036-11-20T23:00:00+00:00");
+        assert_eq!(crate::dates::rfc3339(at.unwrap()), "2036-11-20T23:00:00Z");
     }
 
     #[sqlx::test(migrations = "../../migrations")]
     async fn past_entry_future_reminder_ok(pool: PgPool) {
         let (st, fx) = setup(pool).await;
-        let tomorrow = (Utc::now() + chrono::Duration::days(1)).to_rfc3339();
+        let tomorrow = crate::dates::rfc3339(OffsetDateTime::now_utc() + time::Duration::days(1));
         let (s, b) = api(
             &st,
             "owner@x.io",
@@ -762,7 +765,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let (s, b) = patch(json!(cur.to_rfc3339())).await;
+        let (s, b) = patch(json!(crate::dates::rfc3339(cur))).await;
         assert_eq!(s, StatusCode::OK, "{b}");
         let (s, b) = patch(Value::Null).await;
         assert_eq!((s, b["remind_at"].is_null()), (StatusCode::OK, true), "{b}");
@@ -990,7 +993,7 @@ mod tests {
             fx.own_cat,
             fx.tag,
             variable,
-            anchor.parse::<NaiveDate>().unwrap(),
+            crate::testutil::day(&anchor),
             at(created),
             fx.owner
         )
@@ -1228,7 +1231,7 @@ mod tests {
         assert_eq!(count(&pool, fx.owner, "recurring_created").await, 3);
     }
 
-    async fn done_through(pool: &PgPool, rule: Uuid) -> Option<NaiveDate> {
+    async fn done_through(pool: &PgPool, rule: Uuid) -> Option<Date> {
         sqlx::query_scalar!(
             "SELECT done_through FROM recurrence_rule WHERE id = $1",
             rule
@@ -1275,7 +1278,7 @@ mod tests {
         recurring(&st, &u, now).await.unwrap();
         assert_eq!(
             done_through(&pool, id).await,
-            Some("2026-11-09".parse().unwrap())
+            Some(crate::testutil::day("2026-11-09"))
         );
         let version = || {
             sqlx::query_scalar!(
@@ -1305,7 +1308,7 @@ mod tests {
             3
         );
         let uri = format!("/api/rules/{id}");
-        let today = crate::state::local_date(Utc::now(), &u.timezone);
+        let today = crate::state::local_date(OffsetDateTime::now_utc(), &u.timezone);
         for patch in [
             json!({"anchor": "2026-08-20"}),
             json!({"freq": "weekly"}),
@@ -1313,7 +1316,7 @@ mod tests {
         ] {
             let (s, b) = api(&st, "owner@x.io", Method::PATCH, &uri, patch).await;
             assert_eq!(s, StatusCode::OK, "{b}");
-            recurring(&st, &u, Utc::now()).await.unwrap();
+            recurring(&st, &u, OffsetDateTime::now_utc()).await.unwrap();
         }
         let before_today = sqlx::query_scalar!(
             r#"SELECT count(*) AS "n!" FROM entry WHERE rule_id = $1 AND occurrence_date < $2"#,
@@ -1384,7 +1387,7 @@ mod tests {
     async fn rules_authz(pool: PgPool) {
         let (st, fx) = setup(pool.clone()).await;
         // A rule never reaches before its creation (the real clock), so the schedule starts today.
-        let today = crate::state::local_date(Utc::now(), "America/Costa_Rica");
+        let today = crate::state::local_date(OffsetDateTime::now_utc(), "America/Costa_Rica");
         let body = json!({"account_id": fx.acc, "kind": "expense", "amount": "5000",
             "description": "Alquiler", "freq": "monthly", "anchor": today.to_string()});
         let (s, b) = api(&st, "viewer@x.io", Method::POST, "/api/rules", body.clone()).await;
@@ -1455,7 +1458,7 @@ mod tests {
         assert_eq!(s, StatusCode::OK);
 
         // the editor's tick leaves the rule to the owner; the owner's tick creates, the editor still sees it
-        let now = Utc::now() + chrono::Duration::days(2);
+        let now = OffsetDateTime::now_utc() + time::Duration::days(2);
         assert_eq!(
             recurring(&st, &tick_user(&pool, fx.editor).await, now)
                 .await
@@ -1784,8 +1787,8 @@ mod tests {
         }
     }
 
-    fn at(s: &str) -> DateTime<Utc> {
-        s.parse().unwrap()
+    fn at(s: &str) -> OffsetDateTime {
+        crate::testutil::at(s)
     }
 
     async fn spend_on(pool: &PgPool, fx: &Fx, amount: i32, when: &str) -> Uuid {
@@ -1814,7 +1817,7 @@ mod tests {
         let mut u = tick_user(&pool, fx.owner).await;
         u.month_start_day = 15;
         let mut tx = as_user(&pool, fx.owner).await.unwrap();
-        let start = "2026-11-01".parse::<NaiveDate>().unwrap();
+        let start = crate::testutil::day("2026-11-01");
         let id = sqlx::query_scalar!(
             "INSERT INTO budget (owner_id, name, category_id, start_month) VALUES (pw_uid(), 'Comida', $1, $2) RETURNING id",
             fx.own_cat, start
@@ -1865,7 +1868,7 @@ mod tests {
         let mut tx = as_user(&pool, fx.owner).await.unwrap();
         // "Comida" has Oct 15's 1000 in the fixture; the closed month must stay silent
         for (name, start, limit) in [("Comida", "2026-11-01", 1000), ("Viejo", "2026-10-01", 100)] {
-            let start = start.parse::<NaiveDate>().unwrap();
+            let start = crate::testutil::day(start);
             let id = sqlx::query_scalar!(
                 "INSERT INTO budget (owner_id, name, category_id, start_month) VALUES (pw_uid(), $1, $2, $3) RETURNING id",
                 name, fx.own_cat, start

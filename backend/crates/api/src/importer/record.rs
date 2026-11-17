@@ -1,7 +1,6 @@
 //! Developer tools over the read-only client: `record` writes anonymized fixtures, `census`
 //! prints counts only. Raw source data lives in memory and is never written anywhere.
 use super::{ImportError, Source};
-use chrono::{Datelike, Duration, NaiveDate};
 use import_ext::{
     anonymize::{Recorded, anonymize},
     plan::{Kind, Planned, marker_tags, plan_entry},
@@ -14,21 +13,20 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::Path,
 };
+use time::{Date, Duration};
 
-fn month_start(d: NaiveDate) -> NaiveDate {
-    d.with_day(1).unwrap_or(d)
+fn month_start(d: Date) -> Date {
+    d.replace_day(1).unwrap_or(d)
 }
 
-fn next_month(d: NaiveDate) -> NaiveDate {
-    (month_start(d) + Duration::days(32))
-        .with_day(1)
-        .unwrap_or(d)
+fn next_month(d: Date) -> Date {
+    crate::tz::add_months(month_start(d), 1).unwrap_or(d)
 }
 
 async fn entries_raw(
     src: &Source,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
 ) -> Result<Vec<Box<RawValue>>, ImportError> {
     src.get_all(&format!("/entries?from={from}&to={to}&per_page=500&page=0"))
         .await
@@ -38,8 +36,8 @@ async fn entries_raw(
 async fn sums(
     src: &Source,
     main: &str,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
 ) -> Result<BTreeMap<String, Vec<CategorySum>>, ImportError> {
     let mut out = BTreeMap::new();
     let mut m = month_start(from);
@@ -50,13 +48,13 @@ async fn sums(
                 "/categories/sums?from={m}&to={last}&currency={main}"
             ))
             .await?;
-        out.insert(m.format("%Y-%m").to_string(), rows);
+        out.insert(crate::dates::fmt_ym(m), rows);
         m = next_month(m);
     }
     Ok(out)
 }
 
-async fn fetch(src: &Source, from: NaiveDate, to: NaiveDate) -> Result<Recorded, ImportError> {
+async fn fetch(src: &Source, from: Date, to: Date) -> Result<Recorded, ImportError> {
     let me: Me = src.get("/me").await?;
     let entries = entries_raw(src, from, to)
         .await?
@@ -81,8 +79,8 @@ fn write<T: Serialize>(dir: &Path, name: &str, v: &T) -> Result<(), ImportError>
 /// GETs the window, anonymizes in memory, writes only the anonymized files to `out`.
 pub async fn record(
     src: &Source,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
     out: &Path,
     seed: u64,
 ) -> Result<(), ImportError> {
@@ -120,13 +118,13 @@ fn field_types(rows: &[Value]) -> BTreeMap<String, i64> {
 }
 
 /// Counts and shapes only: no amounts, names, ids or descriptions.
-pub async fn census(src: &Source, today: NaiveDate) -> Result<Vec<String>, ImportError> {
+pub async fn census(src: &Source, today: Date) -> Result<Vec<String>, ImportError> {
     let me: Me = src.get("/me").await?;
     let main = me.currency.main.clone();
     let joined = me
         .joined
         .as_deref()
-        .and_then(|j| NaiveDate::parse_from_str(j.get(..10).unwrap_or(j), "%Y-%m-%d").ok())
+        .and_then(|j| crate::dates::parse_iso(j.get(..10).unwrap_or(j)))
         .ok_or(ImportError::Unavailable)?;
     let mut o = vec![format!("main currency: {main}")];
     for path in ["/accounts", "/categories", "/tags"] {
@@ -208,7 +206,7 @@ pub async fn census(src: &Source, today: NaiveDate) -> Result<Vec<String>, Impor
         if e.repeat.is_some() {
             recurring += 1;
         }
-        match plan_entry(e, ac, &main, crate::chrono_bridge::date_in(today), &m) {
+        match plan_entry(e, ac, &main, today, &m) {
             Err(s) => count(&mut skips, s.code()),
             Ok(p) => {
                 count(&mut kinds, p.kind.as_str());
@@ -273,7 +271,7 @@ pub async fn census(src: &Source, today: NaiveDate) -> Result<Vec<String>, Impor
 async fn sum_shape(
     src: &Source,
     main: &str,
-    today: NaiveDate,
+    today: Date,
     plans: &[(&Entry, Planned)],
 ) -> Result<Vec<String>, ImportError> {
     let to = month_start(today) - Duration::days(1);
@@ -340,11 +338,11 @@ mod tests {
             .unwrap();
         let src = Source::for_user(&st, u).await.unwrap();
         let out = std::env::temp_dir().join(format!("pw-rec-{}", uuid::Uuid::new_v4()));
-        let d = |s| NaiveDate::from_ymd_opt(2026, 1, s).unwrap();
+        let d = |s| crate::dates::ymd(2026, 1, s).unwrap();
         record(
             &src,
             d(1),
-            NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
+            crate::dates::ymd(2026, 12, 31).unwrap(),
             &out,
             7,
         )

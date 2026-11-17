@@ -14,6 +14,7 @@ use crate::{
 use axum::{Json, extract::State, http::StatusCode};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -322,7 +323,7 @@ pub async fn test(
     Ok(Json(TestOut {
         ok: r.is_ok(),
         code: r.err().map(|e| e.code().to_owned()),
-        when: fmt_local(chrono::Utc::now(), &u.timezone),
+        when: fmt_local(OffsetDateTime::now_utc(), &u.timezone),
     }))
 }
 

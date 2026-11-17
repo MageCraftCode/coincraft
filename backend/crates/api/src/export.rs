@@ -2,13 +2,14 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use rust_decimal::{Decimal, RoundingStrategy, prelude::ToPrimitive};
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, XlsxError};
 use time::macros::format_description;
+use time::{Date, OffsetDateTime, PrimitiveDateTime};
 use uuid::Uuid;
 
 use crate::sharing::ViewEntry;
+use crate::tz::{self, Tz};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
@@ -72,7 +73,7 @@ impl ExportKind {
 #[derive(Clone, Debug)]
 pub struct Row {
     pub kind: ExportKind,
-    pub local: NaiveDateTime,
+    pub local: PrimitiveDateTime,
     pub time_known: bool,
     pub account: String,
     pub category: String,
@@ -95,9 +96,9 @@ pub struct Row {
 pub fn rows(
     entries: &[ViewEntry],
     accounts: &HashMap<Uuid, String>,
-    tz: &chrono_tz::Tz,
+    tz: &Tz,
     kinds: &[ExportKind],
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Vec<Row> {
     let mut sorted: Vec<&ViewEntry> = entries.iter().filter(|e| !e.is_split_parent).collect();
     sorted.sort_by_key(|e| (e.occurred_at, e.id));
@@ -114,9 +115,7 @@ pub fn rows(
             let kind = ExportKind::from_str(kind).filter(|k| kinds.contains(k))?;
             Some(Row {
                 kind,
-                local: tz
-                    .from_utc_datetime(&e.occurred_at.naive_utc())
-                    .naive_local(),
+                local: tz::local_datetime(e.occurred_at, tz),
                 time_known: e.time_known,
                 account: accounts.get(&e.account_id).cloned().unwrap_or_default(),
                 category: e
@@ -197,7 +196,7 @@ fn guard(s: &str) -> String {
 }
 
 fn date_text(r: &Row) -> String {
-    let l = crate::chrono_bridge::naive_in(r.local);
+    let l = r.local;
     let f = if r.time_known {
         format_description!("[day]/[month]/[year repr:last_two] [hour]:[minute]")
     } else {
@@ -294,8 +293,11 @@ pub fn xlsx(
         for r in rows.iter().filter(|r| r.kind == kind) {
             line += 1;
             let l = r.local;
-            let dt = ExcelDateTime::from_ymd(l.year() as u16, l.month() as u8, l.day() as u8)?
-                .and_hms(l.hour() as u16, l.minute() as u8, 0)?;
+            let dt = ExcelDateTime::from_ymd(l.year() as u16, l.month() as u8, l.day())?.and_hms(
+                l.hour() as u16,
+                l.minute(),
+                0,
+            )?;
             ws.write_datetime_with_format(
                 line,
                 0,
@@ -335,7 +337,7 @@ pub fn xlsx(
     wb.save_to_buffer()
 }
 
-pub fn file_name(from: NaiveDate, last: NaiveDate, ext: &str) -> String {
+pub fn file_name(from: Date, last: Date, ext: &str) -> String {
     format!("coincraft-{from}_{last}.{ext}")
 }
 
@@ -360,7 +362,7 @@ mod tests {
             kind: kind.into(),
             amount: dd(amount),
             currency: "CRC".into(),
-            occurred_at: DateTime::parse_from_rfc3339(at).unwrap().to_utc(),
+            occurred_at: crate::testutil::at(at),
             time_known: true,
             description: String::new(),
             review_state: "none".into(),
@@ -387,14 +389,12 @@ mod tests {
         }
     }
 
-    fn cr() -> chrono_tz::Tz {
-        "America/Costa_Rica".parse().unwrap()
+    fn cr() -> Tz {
+        Tz::parse("America/Costa_Rica")
     }
 
-    fn now() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-11-10T00:00:00Z")
-            .unwrap()
-            .to_utc()
+    fn now() -> OffsetDateTime {
+        crate::testutil::at("2026-11-10T00:00:00Z")
     }
 
     const ALL: [ExportKind; 4] = [
@@ -547,7 +547,7 @@ mod tests {
 
     #[test]
     fn local_time_in_other_zone() {
-        let tz: chrono_tz::Tz = "America/New_York".parse().unwrap();
+        let tz = Tz::parse("America/New_York");
         let es = [
             ve("expense", "-1", "2026-11-01T06:30:00Z"),
             ve("expense", "-1", "2026-11-01T05:30:00Z"),
@@ -583,7 +583,10 @@ mod tests {
         for (e, r) in es.iter().zip(&out[1..]) {
             assert_eq!(r[14], e.id.to_string());
             assert_eq!(Decimal::from_str(&r[5]).unwrap(), e.amount);
-            assert_eq!(r[0], format!("{} 06:00", e.occurred_at.format("%d/%m/%y")));
+            assert_eq!(
+                r[0],
+                format!("{} 06:00", crate::dates::fmt_dmy(e.occurred_at.date()))
+            );
         }
     }
 
@@ -682,7 +685,7 @@ mod tests {
 
     #[test]
     fn file_name_format() {
-        let d = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+        let d = |m, d| crate::dates::ymd(2026, m, d).unwrap();
         assert_eq!(
             file_name(d(10, 1), d(10, 31), "csv"),
             "coincraft-2026-10-01_2026-10-31.csv"

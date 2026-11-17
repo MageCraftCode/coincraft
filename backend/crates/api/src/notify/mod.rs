@@ -9,6 +9,7 @@ pub mod triggers;
 
 use crate::{AppState, db::as_user, error::AppError};
 pub use message::{Kind, Outgoing};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub struct New<'a> {
@@ -203,7 +204,7 @@ pub async fn tick(st: &AppState) {
     };
     tracing::debug!(users = users.len(), "notify tick");
     // shortcut: one as_user tx per active user per tick; fine for a family instance, move to a due-owner queue if users grow to hundreds.
-    let now = chrono::Utc::now();
+    let now = OffsetDateTime::now_utc();
     for u in users {
         if let Err(e) = triggers::run(st, &u, now).await {
             tracing::warn!(user = %u.id, error = ?e, "notify triggers failed");

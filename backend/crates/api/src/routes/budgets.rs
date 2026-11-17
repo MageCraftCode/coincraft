@@ -13,9 +13,9 @@ use crate::{
     state::{local_date, local_midnight},
 };
 use axum::{Json, extract::State, http::StatusCode};
-use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -161,34 +161,28 @@ pub struct CarryIn {
     pub amount: Option<String>,
 }
 
-fn parse_month(s: &str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(&format!("{s}-01"), "%Y-%m-%d")
+fn parse_month(s: &str) -> Result<Date, AppError> {
+    crate::dates::try_parse_iso(&format!("{s}-01"))
         .ok()
-        .filter(|d| d.format("%Y-%m").to_string() == s && (2000..=2100).contains(&d.year()))
+        .filter(|d| crate::dates::fmt_ym(*d) == s && (2000..=2100).contains(&d.year()))
         .ok_or(AppError::Validation("invalid_date"))
 }
 
 /// Label of the financial period holding today.
-fn this_month(now: DateTime<Utc>, tz: &str, start_day: u32) -> NaiveDate {
+fn this_month(now: OffsetDateTime, tz: &str, start_day: u32) -> Date {
     label_of(local_date(now, tz), start_day)
 }
 
-fn ym(d: NaiveDate) -> String {
-    d.format("%Y-%m").to_string()
+fn ym(d: Date) -> String {
+    crate::dates::fmt_ym(d)
 }
 
-fn zone(tz: &str) -> chrono_tz::Tz {
-    tz.parse().unwrap_or(chrono_tz::UTC)
+fn zone(tz: &str) -> crate::tz::Tz {
+    crate::tz::Tz::parse_or_utc(tz)
 }
 
-fn plus_months(d: NaiveDate, n: i32) -> Result<NaiveDate, AppError> {
-    let m = Months::new(n.unsigned_abs());
-    (if n >= 0 {
-        d.checked_add_months(m)
-    } else {
-        d.checked_sub_months(m)
-    })
-    .ok_or(AppError::Validation("invalid_date"))
+fn plus_months(d: Date, n: i32) -> Result<Date, AppError> {
+    crate::tz::add_months(d, n).ok_or(AppError::Validation("invalid_date"))
 }
 
 fn limit_amount(s: &str) -> Result<Decimal, AppError> {
@@ -206,7 +200,7 @@ pub(crate) struct Budget {
     pub category_name: String,
     pub account_ids: Option<Vec<Uuid>>,
     pub carry_on: bool,
-    pub start: NaiveDate,
+    pub start: Date,
 }
 
 pub(crate) async fn load(
@@ -238,12 +232,12 @@ pub(crate) async fn load(
 pub(crate) struct Computed {
     /// From the first month needed to `until`; empty when the budget starts after `until`.
     pub states: Vec<MonthState>,
-    pub days: Vec<(NaiveDate, Decimal)>,
+    pub days: Vec<(Date, Decimal)>,
 }
 
 /// One row of `budget_limit`: everything in force from `from` on.
 struct Version {
-    from: NaiveDate,
+    from: Date,
     limit: Decimal,
     carry: bool,
     category_id: Uuid,
@@ -256,10 +250,10 @@ pub(crate) async fn compute(
     tx: &mut sqlx::PgConnection,
     tz: &str,
     start_day: u32,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
     bs: &[Budget],
-    since: NaiveDate,
-    until: NaiveDate,
+    since: Date,
+    until: Date,
 ) -> Result<Vec<Computed>, AppError> {
     let ids: Vec<Uuid> = bs.iter().map(|b| b.id).collect();
     let rows = sqlx::query!(
@@ -284,7 +278,7 @@ pub(crate) async fn compute(
                 .collect()
         })
         .collect();
-    let starts: Vec<NaiveDate> = bs
+    let starts: Vec<Date> = bs
         .iter()
         .zip(&versions)
         .map(|(b, v)| {
@@ -365,7 +359,8 @@ pub(crate) async fn compute(
 }
 
 fn out(b: &Budget, s: &MonthState, start_day: u32) -> BudgetOut {
-    let (from, to) = period_bounds(s.month.year(), s.month.month(), start_day).unwrap_or_default();
+    let (from, to) = period_bounds(s.month.year(), s.month.month() as u32, start_day)
+        .unwrap_or((s.month, s.month));
     BudgetOut {
         from: from.to_string(),
         to: to.to_string(),
@@ -407,7 +402,7 @@ pub async fn list(
     u: AuthUser,
     ApiQuery(q): ApiQuery<MonthQuery>,
 ) -> Result<Json<Vec<BudgetOut>>, AppError> {
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     let month = match q.month.as_deref() {
         Some(m) => parse_month(m)?,
         None => this_month(now, &u.timezone, u.month_start_day),
@@ -441,7 +436,7 @@ pub async fn get_one(
     ApiPath(id): ApiPath<Uuid>,
     ApiQuery(q): ApiQuery<MonthQuery>,
 ) -> Result<Json<BudgetDetail>, AppError> {
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     let month = match q.month.as_deref() {
         Some(m) => parse_month(m)?,
         None => this_month(now, &u.timezone, u.month_start_day),
@@ -547,7 +542,7 @@ pub async fn create(
     let limit = limit_amount(&b.limit)?;
     let start = match b.start_month.as_deref() {
         Some(m) => parse_month(m)?,
-        None => this_month(Utc::now(), &u.timezone, u.month_start_day),
+        None => this_month(OffsetDateTime::now_utc(), &u.timezone, u.month_start_day),
     };
     let mut tx = as_user(&st.pool, u.id).await?;
     // shortcut: check-then-insert; two simultaneous retries answer 409 for the loser (clients retry), upgrade to ON CONFLICT if it shows.
@@ -631,7 +626,7 @@ pub async fn update(
     .await?;
     if limit.is_some() || category.is_some() || carry.is_some() || p.account_ids.is_some() {
         // everything else stays as it was in the version in force this month
-        let from = this_month(Utc::now(), &u.timezone, u.month_start_day).max(start);
+        let from = this_month(OffsetDateTime::now_utc(), &u.timezone, u.month_start_day).max(start);
         let cur = sqlx::query!(
             "SELECT amount, carry, category_id, account_ids FROM budget_limit
              WHERE budget_id = $1 AND from_month <= $2 ORDER BY from_month DESC LIMIT 1",
@@ -736,7 +731,7 @@ pub async fn hint(
     u: AuthUser,
     ApiQuery(q): ApiQuery<HintQuery>,
 ) -> Result<Json<HintOut>, AppError> {
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     let cur = this_month(now, &u.timezone, u.month_start_day);
     let first = plus_months(cur, -HINT_MONTHS)?;
     let (Some(from), Some(to)) = (
@@ -782,7 +777,8 @@ pub async fn hint(
 mod tests {
     use crate::testutil::{self, Auth, Fx};
     use axum::http::{Method, StatusCode};
-    use chrono::{Datelike, Months, Utc};
+    use time::OffsetDateTime;
+
     use rust_decimal::Decimal;
     use serde_json::{Value, json};
     use sqlx::PgPool;
@@ -1014,17 +1010,13 @@ mod tests {
         .await["id"]
             .clone();
         let ocio_id = ocio.as_str().unwrap().to_string();
-        let cur = Utc::now()
-            .with_timezone(&chrono_tz::America::Costa_Rica)
-            .date_naive()
-            .with_day(1)
+        let cur = crate::state::local_date(OffsetDateTime::now_utc(), "America/Costa_Rica")
+            .replace_day(1)
             .unwrap();
-        let at = |k: u32| {
+        let at = |k: i32| {
             format!(
                 "{}-10T12:00:00-06:00",
-                cur.checked_sub_months(Months::new(k))
-                    .unwrap()
-                    .format("%Y-%m")
+                crate::dates::fmt_ym(crate::tz::add_months(cur, -k).unwrap())
             )
         };
         for (k, a) in [
@@ -1045,7 +1037,7 @@ mod tests {
             &fx,
             ocio.clone(),
             "5000",
-            &format!("{}-01T00:30:00-06:00", cur.format("%Y-%m")),
+            &format!("{}-01T00:30:00-06:00", crate::dates::fmt_ym(cur)),
             "cur",
         )
         .await;
@@ -1240,10 +1232,10 @@ mod tests {
         )
         .await;
         let id = budget(&app, &o, json!(fx.own_cat), "2026-09", false).await;
-        let cur = Utc::now()
-            .with_timezone(&chrono_tz::America::Costa_Rica)
-            .format("%Y-%m")
-            .to_string();
+        let cur = crate::dates::fmt_ym(crate::state::local_date(
+            OffsetDateTime::now_utc(),
+            "America/Costa_Rica",
+        ));
         let before = month(&app, &o, &id, "2026-10").await["history"].clone();
         let hist = |b: Value| b["history"].as_array().unwrap().clone();
         assert_eq!(before[0]["left"], "1500.00");

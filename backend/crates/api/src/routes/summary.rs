@@ -11,8 +11,9 @@ use crate::{
     summary::{summarize, today},
 };
 use axum::{Json, extract::State};
-use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use time::Date;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -66,9 +67,8 @@ pub struct SummaryOut {
     pub unread: i64,
 }
 
-fn local_date(at: chrono::DateTime<chrono::Utc>, tz: &str) -> NaiveDate {
-    at.with_timezone(&tz.parse().unwrap_or(chrono_tz::UTC))
-        .date_naive()
+fn local_date(at: OffsetDateTime, tz: &str) -> Date {
+    crate::tz::local_date(at, &crate::tz::Tz::parse_or_utc(tz))
 }
 
 /// `GET /api/summary?month=YYYY-MM` or `?from&to` `[&exclude=<account>,…]`: same range rules
@@ -113,7 +113,7 @@ pub async fn summary(
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
-    let now = chrono::Utc::now();
+    let now = OffsetDateTime::now_utc();
     let s = summarize(&entries, from_day, to_day, tz, now);
     Ok(Json(SummaryOut {
         currency,

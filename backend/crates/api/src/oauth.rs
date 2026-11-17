@@ -28,6 +28,7 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
@@ -187,7 +188,7 @@ async fn register(
             StatusCode::CREATED,
             Json(json!({
                 "client_id": id,
-                "client_id_issued_at": chrono::Utc::now().timestamp(),
+                "client_id_issued_at": OffsetDateTime::now_utc().unix_timestamp(),
                 "client_name": name,
                 "redirect_uris": r.redirect_uris,
                 "token_endpoint_auth_method": "none",

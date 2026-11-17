@@ -15,9 +15,10 @@ use crate::{
     state,
 };
 use axum::{Json, extract::State, http::StatusCode};
-use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use time::PrimitiveDateTime;
+use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 pub(crate) fn check_n(n: i32) -> Result<(), AppError> {
@@ -50,17 +51,19 @@ fn cuota_amount(total: Decimal, n: i32, k: i32) -> Result<Decimal, AppError> {
 
 /// Cuota `k`: `first` plus k-1 months (day clamped to the month end, always counted from `first` so
 /// 31 Jan gives 28 Feb then 31 Mar), at the purchase's local time.
-fn due(first: NaiveDate, time: NaiveTime, k: i32, tz: &str) -> Result<DateTime<Utc>, AppError> {
-    first
-        .checked_add_months(chrono::Months::new((k - 1) as u32))
-        .and_then(|d| state::local_to_utc(d.and_time(time), tz))
+fn due(first: Date, time: Time, k: i32, tz: &str) -> Result<OffsetDateTime, AppError> {
+    crate::tz::add_months(first, k - 1)
+        .and_then(|d| state::local_to_utc(d.with_time(time), tz))
         .ok_or(AppError::Validation("invalid_date"))
 }
 
-fn local_time(at: DateTime<Utc>, tz: &str) -> NaiveTime {
-    chrono::NaiveDateTime::parse_from_str(&state::fmt_local_input(at, tz), "%Y-%m-%dT%H:%M")
-        .map(|t| t.time())
-        .unwrap_or_default()
+fn local_time(at: OffsetDateTime, tz: &str) -> Time {
+    PrimitiveDateTime::parse(
+        &state::fmt_local_input(at, tz),
+        time::macros::format_description!("[year]-[month]-[day]T[hour]:[minute]"),
+    )
+    .map(|t| t.time())
+    .unwrap_or(Time::MIDNIGHT)
 }
 
 /// Early payoff and plan deletion are `delete`-scope matters for tokens, on top of the write scopes.
@@ -78,7 +81,7 @@ async fn clone_entry(
     plan: Uuid,
     no: i32,
     amount: Decimal,
-    at: DateTime<Utc>,
+    at: OffsetDateTime,
     by: Uuid,
 ) -> Result<Uuid, AppError> {
     let id = sqlx::query_scalar!(
@@ -116,7 +119,7 @@ pub(crate) async fn attach(
     u: &AuthUser,
     src: Uuid,
     n: i32,
-    first: Option<NaiveDate>,
+    first: Option<Date>,
     key: &str,
 ) -> Result<Option<Uuid>, AppError> {
     let e = sqlx::query!(
@@ -187,8 +190,8 @@ struct Plan {
     account_id: Uuid,
     total: Decimal,
     n: i32,
-    first_date: NaiveDate,
-    paid_off_on: Option<NaiveDate>,
+    first_date: Date,
+    paid_off_on: Option<Date>,
 }
 
 /// A plan the caller may write, row-locked: 404 not visible, 403 view only.
@@ -385,8 +388,8 @@ pub async fn payoff(
         &u.timezone,
     )?;
     // Paid off today or earlier: it already happened, so never future-dated (planned).
-    let at = if day <= state::local_date(Utc::now(), &u.timezone) {
-        at.min(Utc::now())
+    let at = if day <= state::local_date(OffsetDateTime::now_utc(), &u.timezone) {
+        at.min(OffsetDateTime::now_utc())
     } else {
         at
     };
@@ -589,10 +592,10 @@ mod tests {
 
     #[test]
     fn due_dates_clamp_to_month_end_from_the_first_date() {
-        let t = NaiveTime::from_hms_opt(9, 0, 0).unwrap();
+        let t = Time::from_hms(9, 0, 0).unwrap();
         let tz = "America/Costa_Rica";
         let day = |first: &str, k| {
-            state::local_date(due(first.parse().unwrap(), t, k, tz).unwrap(), tz).to_string()
+            state::local_date(due(crate::testutil::day(first), t, k, tz).unwrap(), tz).to_string()
         };
         assert_eq!(day("2027-01-31", 2), "2027-02-28");
         assert_eq!(day("2027-01-31", 3), "2027-03-31");

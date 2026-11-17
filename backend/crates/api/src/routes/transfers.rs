@@ -17,6 +17,7 @@ use crate::{
 use axum::{Json, extract::State, http::StatusCode};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 fn yes() -> bool {
@@ -82,14 +83,14 @@ fn amount_in(
 pub(crate) struct NewPair<'a> {
     pub from: (Uuid, &'a str, Decimal),
     pub to: (Uuid, &'a str, Decimal),
-    pub at: chrono::DateTime<chrono::Utc>,
+    pub at: OffsetDateTime,
     pub time_known: bool,
     pub description: &'a str,
     pub key: Option<&'a str>,
     pub source: Option<String>,
     pub by: Uuid,
     /// The recurring rule occurrence this pair is; the outgoing leg carries it (the rule's account).
-    pub rule: Option<(Uuid, chrono::NaiveDate)>,
+    pub rule: Option<(Uuid, Date)>,
     pub review_state: &'a str,
 }
 
@@ -166,7 +167,7 @@ pub async fn create(
         .map(money::parse_amount)
         .transpose()?;
     let at = parse_time(&r.occurred_at, &u.timezone)?;
-    if at > chrono::Utc::now() {
+    if at > OffsetDateTime::now_utc() {
         require_plan(&u)?;
     }
     check_description(&r.description)?;
@@ -257,7 +258,7 @@ pub async fn update(
         .as_deref()
         .map(|s| parse_time(s, &u.timezone))
         .transpose()?;
-    if at.is_some_and(|a| a > chrono::Utc::now()) {
+    if at.is_some_and(|a| a > OffsetDateTime::now_utc()) {
         require_plan(&u)?;
     }
     let time_known = present(r.time_known)?;

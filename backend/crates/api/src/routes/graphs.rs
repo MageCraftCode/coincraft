@@ -15,8 +15,9 @@ use crate::{
     summary::today,
 };
 use axum::{Json, extract::State};
-use chrono::{Months, NaiveDate};
 use serde::{Deserialize, Serialize};
+use time::Date;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -72,9 +73,8 @@ pub struct GraphsOut {
     pub missing_rate: i64,
 }
 
-fn local_date(at: chrono::DateTime<chrono::Utc>, tz: &str) -> NaiveDate {
-    at.with_timezone(&tz.parse().unwrap_or(chrono_tz::UTC))
-        .date_naive()
+fn local_date(at: OffsetDateTime, tz: &str) -> Date {
+    crate::tz::local_date(at, &crate::tz::Tz::parse_or_utc(tz))
 }
 
 /// `GET /api/graphs?kind=expense|income&month=YYYY-MM` or `&from&to` `[&exclude][&category]`:
@@ -99,9 +99,8 @@ pub async fn graphs(
         u.month_start_day,
     )?;
     let (from_day, to_day) = (local_date(from, tz), local_date(to, tz));
-    let last = to_day.pred_opt().unwrap_or(to_day);
-    let months_from = label_of(last, u.month_start_day)
-        .checked_sub_months(Months::new(5))
+    let last = to_day.previous_day().unwrap_or(to_day);
+    let months_from = crate::tz::add_months(label_of(last, u.month_start_day), -5)
         .map(|l| period_start(l, u.month_start_day))
         .ok_or(AppError::Validation("invalid_date"))?;
     let fetch_from = local_midnight(months_from, tz).ok_or(AppError::Validation("invalid_date"))?;
@@ -121,7 +120,7 @@ pub async fn graphs(
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
-    let now = chrono::Utc::now();
+    let now = OffsetDateTime::now_utc();
     let c = chart(
         &entries,
         kind,
@@ -252,7 +251,7 @@ pub async fn graph_entries(
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
-    let now = chrono::Utc::now();
+    let now = OffsetDateTime::now_utc();
     let m = movements(
         entries,
         kind,

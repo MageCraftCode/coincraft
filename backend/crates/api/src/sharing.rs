@@ -3,9 +3,9 @@
 //! a transfer whose other side the viewer can't see becomes an expense or income.
 
 use crate::error::AppError;
-use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use std::collections::HashMap;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 #[derive(Debug, Clone)]
@@ -32,7 +32,7 @@ pub struct ViewEntry {
     pub kind: String,
     pub amount: Decimal,
     pub currency: String,
-    pub occurred_at: DateTime<Utc>,
+    pub occurred_at: OffsetDateTime,
     pub time_known: bool,
     pub description: String,
     pub review_state: String,
@@ -41,7 +41,7 @@ pub struct ViewEntry {
     pub accuracy_m: Option<f32>,
     pub fx_override: Option<Decimal>,
     /// Only the creator's own reminder is shown.
-    pub remind_at: Option<DateTime<Utc>>,
+    pub remind_at: Option<OffsetDateTime>,
     /// `amount` in the viewer's default currency (`money::convert`), None without a rate.
     pub amount_main: Option<Decimal>,
     pub main_currency: String,
@@ -63,7 +63,7 @@ pub struct ViewEntry {
     pub original: Option<(Decimal, String)>,
     pub installment: Option<ViewInstallment>,
     /// The recurring rule whose occurrence this entry is, and that occurrence's date.
-    pub rule: Option<(Uuid, NaiveDate)>,
+    pub rule: Option<(Uuid, Date)>,
 }
 
 /// Where an entry sits in its installment plan; `remaining_after` is computed from the plan's entries.
@@ -81,8 +81,8 @@ pub struct ViewInstallment {
 /// Which visible entries to return; every bound is optional.
 #[derive(Debug, Clone, Default)]
 pub struct Filter {
-    pub from: Option<DateTime<Utc>>,
-    pub to: Option<DateTime<Utc>>,
+    pub from: Option<OffsetDateTime>,
+    pub to: Option<OffsetDateTime>,
     pub account: Option<Uuid>,
     pub ids: Option<Vec<Uuid>>,
     /// Entries of these accounts are left out.
@@ -93,8 +93,8 @@ pub struct Filter {
 /// `db::as_user`.
 pub async fn entries_for(
     tx: &mut sqlx::PgConnection,
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
 ) -> Result<Vec<ViewEntry>, AppError> {
     let f = Filter {
         from: Some(from),
@@ -341,12 +341,12 @@ pub async fn entries_where(
 
 /// Per foreign currency (USD, EUR): `(day, max(buy, sell), min(buy, sell))` ascending, covering
 /// Costa Rica dates `from..=to`: the latest day on or before `from` and every day after it up to `to`.
-pub(crate) type Rates = std::collections::HashMap<String, Vec<(NaiveDate, Decimal, Decimal)>>;
+pub(crate) type Rates = std::collections::HashMap<String, Vec<(Date, Decimal, Decimal)>>;
 
 pub(crate) async fn load_rates(
     tx: &mut sqlx::PgConnection,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
 ) -> Result<Rates, AppError> {
     load_rates_for(tx, from, to, &["USD", "EUR"]).await
 }
@@ -354,8 +354,8 @@ pub(crate) async fn load_rates(
 /// `load_rates` for other bases too (the BCCR reference currencies).
 pub(crate) async fn load_rates_for(
     tx: &mut sqlx::PgConnection,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
     bases: &[&str],
 ) -> Result<Rates, AppError> {
     let mut rates = Rates::new();
@@ -391,40 +391,35 @@ pub(crate) fn rate_on(
     rates: &Rates,
     cur: &str,
     target: &str,
-    at: DateTime<Utc>,
+    at: OffsetDateTime,
 ) -> Option<(Decimal, Decimal)> {
     let (_, hi, lo) = rate_at(rates, if cur == "CRC" { target } else { cur }, cr_date(at))?;
     Some((hi, lo))
 }
 
 /// The row of `base` for the latest day on or before `d`.
-pub(crate) fn rate_at(
-    rates: &Rates,
-    base: &str,
-    d: NaiveDate,
-) -> Option<(NaiveDate, Decimal, Decimal)> {
+pub(crate) fn rate_at(rates: &Rates, base: &str, d: Date) -> Option<(Date, Decimal, Decimal)> {
     let rates = rates.get(base)?;
     let i = rates.partition_point(|r| r.0 <= d).checked_sub(1)?;
     rates.get(i).copied()
 }
 
 /// Rates are published per Costa Rica date (pw_convert does the same).
-pub(crate) fn cr_date(at: DateTime<Utc>) -> NaiveDate {
-    at.with_timezone(&chrono_tz::America::Costa_Rica)
-        .date_naive()
+pub(crate) fn cr_date(at: OffsetDateTime) -> Date {
+    crate::tz::local_date(at, &crate::tz::Tz::parse(crate::tz::DEFAULT_TZ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{db::as_user, testutil};
-    use chrono::TimeZone;
+
     use sqlx::PgPool;
 
-    fn range() -> (DateTime<Utc>, DateTime<Utc>) {
+    fn range() -> (OffsetDateTime, OffsetDateTime) {
         (
-            Utc.with_ymd_and_hms(2026, 10, 1, 0, 0, 0).unwrap(),
-            Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
+            time::macros::datetime!(2026-10-01 00:00 UTC),
+            time::macros::datetime!(2026-11-01 00:00 UTC),
         )
     }
 
@@ -693,8 +688,8 @@ mod tests {
         let st = testutil::state(pool);
         let fx = testutil::shared_fixture(&st).await;
         let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
-        let at = Utc.with_ymd_and_hms(2026, 10, 15, 18, 0, 0).unwrap();
-        let sec = chrono::Duration::seconds(1);
+        let at = time::macros::datetime!(2026-10-15 18:00 UTC);
+        let sec = time::Duration::seconds(1);
         assert_eq!(entries_for(&mut tx, at, at + sec).await.unwrap().len(), 1);
         assert_eq!(entries_for(&mut tx, at - sec, at).await.unwrap().len(), 0);
     }

@@ -2,6 +2,7 @@
 //! itself) or `ip:<addr>`; rows hold counters only and are purged a day after they go quiet.
 use crate::error::AppError;
 use sqlx::PgPool;
+use time::OffsetDateTime;
 
 pub const EMAIL: i32 = 5;
 pub const IP: i32 = 20;
@@ -33,7 +34,7 @@ pub async fn check(pool: &PgPool, key: &str) -> Result<(), AppError> {
     }
 }
 
-type Ts = chrono::DateTime<chrono::Utc>;
+type Ts = OffsetDateTime;
 
 /// What one `fail` saw and wrote, so `undo` can take back exactly that attempt.
 #[derive(Debug, Clone)]
@@ -177,14 +178,12 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
-        let before: (
-            Option<chrono::DateTime<chrono::Utc>>,
-            chrono::DateTime<chrono::Utc>,
-        ) = sqlx::query!("SELECT locked_until, updated_at FROM login_throttle")
-            .fetch_one(&pool)
-            .await
-            .map(|r| (r.locked_until, r.updated_at))
-            .unwrap();
+        let before: (Option<OffsetDateTime>, OffsetDateTime) =
+            sqlx::query!("SELECT locked_until, updated_at FROM login_throttle")
+                .fetch_one(&pool)
+                .await
+                .map(|r| (r.locked_until, r.updated_at))
+                .unwrap();
         let ours = fail(&pool, "k", IP).await.unwrap();
         undo(&pool, &ours).await.unwrap();
         let r = sqlx::query!("SELECT failures, locked_until, updated_at FROM login_throttle")

@@ -2,14 +2,15 @@
 //! screen draws. Pure over `ViewEntry`s so the rules are unit-testable.
 
 use crate::sharing::ViewEntry;
-use chrono::{DateTime, NaiveDate, Utc};
+use crate::tz::{self, Tz};
 use rust_decimal::{Decimal, RoundingStrategy};
 use std::collections::{BTreeMap, HashMap};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 #[derive(Debug, PartialEq)]
 pub struct DaySum {
-    pub date: NaiveDate,
+    pub date: Date,
     pub expenses: Decimal,
     pub incomes: Decimal,
 }
@@ -38,7 +39,7 @@ pub enum Count {
     Skip,
     MissingRate,
     Counted {
-        day: NaiveDate,
+        day: Date,
         expense: bool,
         amount: Decimal,
     },
@@ -47,7 +48,7 @@ pub enum Count {
 /// Two-sided transfers, adjustments and split parents are skipped (the parts count); a
 /// one-sided transfer, or one whose other leg is in an excluded account, counts by its sign. `amount` is the positive magnitude in the main
 /// currency, rounded to 2 dp per entry so a total equals the sum of its rows.
-pub fn count(e: &ViewEntry, zone: &chrono_tz::Tz, now: DateTime<Utc>) -> Count {
+pub fn count(e: &ViewEntry, zone: &Tz, now: OffsetDateTime) -> Count {
     // Future-dated entries are planned, not spent .
     if e.occurred_at > now {
         return Count::Skip;
@@ -70,7 +71,7 @@ pub fn count(e: &ViewEntry, zone: &chrono_tz::Tz, now: DateTime<Utc>) -> Count {
     };
     let main = main.round_dp_with_strategy(2, RoundingStrategy::MidpointAwayFromZero);
     Count::Counted {
-        day: e.occurred_at.with_timezone(zone).date_naive(),
+        day: tz::local_date(e.occurred_at, zone),
         expense,
         amount: if expense { -main } else { main },
     }
@@ -79,17 +80,17 @@ pub fn count(e: &ViewEntry, zone: &chrono_tz::Tz, now: DateTime<Utc>) -> Count {
 /// `entries` within `[from, to)` local days of `tz`.
 pub fn summarize(
     entries: &[ViewEntry],
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
     tz: &str,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Summary {
-    let zone: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::UTC);
-    let mut days: BTreeMap<NaiveDate, (Decimal, Decimal)> = from
-        .iter_days()
-        .take_while(|d| *d < to)
-        .map(|d| (d, Default::default()))
-        .collect();
+    let zone = Tz::parse_or_utc(tz);
+    let mut days: BTreeMap<Date, (Decimal, Decimal)> =
+        std::iter::successors(Some(from), |d| d.next_day())
+            .take_while(|d| *d < to)
+            .map(|d| (d, Default::default()))
+            .collect();
     let mut cats: HashMap<(Option<Uuid>, &'static str), CatSum> = HashMap::new();
     let (mut expenses, mut incomes) = (Decimal::ZERO, Decimal::ZERO);
     let mut missing_rate = 0;
@@ -154,16 +155,15 @@ pub fn summarize(
 }
 
 /// Today's date in `tz`.
-pub fn today(tz: &str, now: DateTime<Utc>) -> NaiveDate {
-    now.with_timezone(&tz.parse().unwrap_or(chrono_tz::UTC))
-        .date_naive()
+pub fn today(tz: &str, now: OffsetDateTime) -> Date {
+    tz::local_date(now, &Tz::parse_or_utc(tz))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::sharing::ViewCategory;
-    use chrono::DateTime;
+    use time::OffsetDateTime;
 
     fn ve(
         kind: &str,
@@ -179,7 +179,7 @@ mod tests {
             kind: kind.into(),
             amount,
             currency: cur.into(),
-            occurred_at: DateTime::parse_from_rfc3339(at).unwrap().to_utc(),
+            occurred_at: crate::testutil::at(at),
             time_known: true,
             description: String::new(),
             review_state: "none".into(),
@@ -213,15 +213,15 @@ mod tests {
     }
 
     const TZ: &str = "America/Costa_Rica";
-    fn at(s: &str) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(s).unwrap().to_utc()
+    fn at(s: &str) -> OffsetDateTime {
+        crate::testutil::at(s)
     }
-    const NOW: DateTime<Utc> = DateTime::<Utc>::MAX_UTC;
+    const NOW: OffsetDateTime = time::PrimitiveDateTime::MAX.assume_utc();
     fn dd(s: &str) -> Decimal {
         s.parse().unwrap()
     }
-    fn d(s: &str) -> NaiveDate {
-        s.parse().unwrap()
+    fn d(s: &str) -> Date {
+        crate::testutil::day(s)
     }
     fn exp(amount: Decimal, at: &str) -> ViewEntry {
         ve("expense", amount, "CRC", None, at, None)

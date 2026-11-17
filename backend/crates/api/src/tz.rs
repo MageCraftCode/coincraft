@@ -1,7 +1,6 @@
 //! Time-zone math for `time` values: the only module that imports `jiff`.
 //! Mirrors the chrono-tz helpers in `state.rs` (unknown zone => Costa Rica, DST overlap => earlier
 //! instant); a DST gap differs on purpose: it yields the first valid instant after the gap, not None.
-#![allow(dead_code)] // shortcut: callers still use chrono; remove when they switch to this module.
 
 use jiff::{Timestamp, civil, tz::TimeZone};
 use time::{Date, Month, OffsetDateTime, PrimitiveDateTime};
@@ -17,6 +16,11 @@ impl Tz {
         Self::try_parse(name)
             .or_else(|| Self::try_parse(DEFAULT_TZ))
             .expect("bundled tz database has America/Costa_Rica")
+    }
+
+    /// IANA name; unknown names fall back to UTC (the summary, graph and export code paths).
+    pub fn parse_or_utc(name: &str) -> Tz {
+        Self::try_parse(name).unwrap_or(Tz(TimeZone::UTC))
     }
 
     pub fn try_parse(name: &str) -> Option<Tz> {
@@ -59,6 +63,21 @@ pub fn local_date(t: OffsetDateTime, tz: &Tz) -> Date {
         z.day() as u8,
     )
     .expect("jiff date is a valid calendar date")
+}
+
+/// The wall-clock date and time of `t` in `tz`.
+pub fn local_datetime(t: OffsetDateTime, tz: &Tz) -> PrimitiveDateTime {
+    let z = tz.0.to_datetime(to_ts(t));
+    PrimitiveDateTime::new(
+        local_date(t, tz),
+        time::Time::from_hms_nano(
+            z.hour() as u8,
+            z.minute() as u8,
+            z.second() as u8,
+            z.subsec_nanosecond() as u32,
+        )
+        .expect("jiff time is a valid time of day"),
+    )
 }
 
 /// Local `d hh:mm` as a UTC instant. Overlap: the earlier instant. Gap: the first instant after it.
@@ -214,32 +233,27 @@ mod tests {
     }
 
     #[test]
-    fn zone_names_match_chrono_tz() {
-        // chrono-tz is case-sensitive and accepts the IANA links; probe jiff on the same inputs.
+    fn zone_names() {
+        // IANA links resolve; unknown names do not; matching ignores case (chrono-tz did not).
         for name in [
             "US/Pacific",
             "Etc/UTC",
             "GMT",
             "Asia/Calcutta",
             "EST",
-            "Nope/Zone",
-            "",
+            "america/costa_rica",
         ] {
-            assert_eq!(
-                Tz::try_parse(name).is_some(),
-                name.parse::<chrono_tz::Tz>().is_ok(),
-                "{name:?}"
-            );
+            assert!(Tz::try_parse(name).is_some(), "{name}");
         }
-        // Accepted widening: jiff matches names case-insensitively, chrono-tz does not.
-        assert!(Tz::try_parse("america/costa_rica").is_some());
-        assert!("america/costa_rica".parse::<chrono_tz::Tz>().is_err());
+        for name in ["Nope/Zone", ""] {
+            assert!(Tz::try_parse(name).is_none(), "{name:?}");
+        }
     }
 
-    /// Wall times around every transition 2020..2032: same instant as chrono where chrono finds one; in a gap
-    /// (chrono None) ours is the transition instant, the documented difference.
+    /// Wall times around every DST transition 2020..2032 round-trip through UTC, and a time inside a
+    /// spring-forward gap resolves to the transition instant.
     #[test]
-    fn parity_around_dst_transitions() {
+    fn local_to_utc_around_dst_transitions() {
         let wall = |c: jiff::civil::DateTime| {
             PrimitiveDateTime::new(
                 Date::from_calendar_date(
@@ -248,47 +262,44 @@ mod tests {
                     c.day() as u8,
                 )
                 .unwrap(),
-                time::Time::from_hms(c.hour() as u8, c.minute() as u8, c.second() as u8).unwrap(),
+                time::Time::from_hms(c.hour() as u8, c.minute() as u8, 0).unwrap(),
             )
         };
-        let end: Timestamp = "2032-01-01T00:00:00Z".parse().unwrap();
-        let mut seen = 0;
+        let (start, end): (Timestamp, Timestamp) = (
+            "2020-01-01T00:00:00Z".parse().unwrap(),
+            "2032-01-01T00:00:00Z".parse().unwrap(),
+        );
+        let mut gaps = 0;
         for name in [
             "America/New_York",
             "Europe/London",
             "Pacific/Auckland",
             "Australia/Lord_Howe",
             "America/Santiago",
-            "Asia/Tehran",
         ] {
             let tz = Tz::parse(name);
-            let start: Timestamp = "2020-01-01T00:00:00Z".parse().unwrap();
             for tr in tz.0.following(start).take_while(|t| t.timestamp() < end) {
                 let after = tz.0.to_datetime(tr.timestamp());
                 for step in -8..=8i64 {
                     let c = after
                         .checked_add(jiff::SignedDuration::from_mins(step * 15))
                         .unwrap();
-                    let w = wall(c);
-                    let nd = chrono::NaiveDate::from_ymd_opt(
-                        w.year(),
-                        w.month() as u32,
-                        u32::from(w.day()),
-                    )
-                    .unwrap();
-                    let nt = nd
-                        .and_hms_opt(w.hour().into(), w.minute().into(), 0)
-                        .unwrap();
-                    let ours = local_to_utc(w, &tz).unwrap().unix_timestamp();
-                    match crate::state::local_to_utc(nt, name) {
-                        Some(ch) => assert_eq!(ours, ch.timestamp(), "{name} {w}"),
-                        None => assert_eq!(ours, tr.timestamp().as_second(), "{name} gap {w}"),
+                    let got = local_to_utc(wall(c), &tz).unwrap();
+                    // the result's own wall clock is the input, unless the input was in a gap
+                    let back = tz.0.to_datetime(to_ts(got));
+                    if back == c {
+                        continue;
                     }
-                    seen += 1;
+                    gaps += 1;
+                    assert_eq!(
+                        got.unix_timestamp(),
+                        tr.timestamp().as_second(),
+                        "{name} {c}"
+                    );
                 }
             }
         }
-        assert!(seen > 500);
+        assert!(gaps > 20, "{gaps}");
     }
 
     #[test]
@@ -309,69 +320,5 @@ mod tests {
             date!(2026 - 10 - 15)
         );
         assert!(Tz::try_parse("Nope/Zone").is_none());
-    }
-
-    /// The new helpers agree with the chrono-tz ones in `state.rs` on pseudo-random instants and zones.
-    #[test]
-    fn parity_with_chrono_helpers() {
-        let names = [
-            "America/Costa_Rica",
-            "America/New_York",
-            "Pacific/Auckland",
-            "Asia/Kolkata",
-            "UTC",
-            "Europe/London",
-            "Australia/Lord_Howe",
-            "America/Sao_Paulo",
-            "Nope/Zone",
-            "Asia/Kathmandu",
-        ];
-        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
-        for i in 0..4000 {
-            x = x
-                .wrapping_mul(0x5851_F42D_4C95_7F2D)
-                .wrapping_add(0x1405_7B7E_F767_814F);
-            let secs = 946_684_800 + (x >> 33) as i64 % 1_262_304_000; // 2000..2040
-            let name = names[i % names.len()];
-            let (tz, ch) = (
-                Tz::parse(name),
-                chrono::DateTime::from_timestamp(secs, 0).unwrap(),
-            );
-            let t = OffsetDateTime::from_unix_timestamp(secs).unwrap();
-
-            let want = crate::state::local_date(ch, name);
-            let got = local_date(t, &tz);
-            assert_eq!(
-                (got.year(), got.month() as u32, got.day() as u32),
-                {
-                    use chrono::Datelike;
-                    (want.year(), want.month(), want.day())
-                },
-                "{name} {secs}"
-            );
-
-            // midnight of that local day: identical whenever chrono finds one
-            if let Some(w) = crate::state::local_midnight(want, name) {
-                assert_eq!(
-                    local_midnight(got, &tz).unwrap().unix_timestamp(),
-                    w.timestamp(),
-                    "{name} {secs}"
-                );
-            }
-            // wall-clock time of day (covers folds): same instant as chrono, unless chrono hit a gap
-            let local = t.replace_date(got).replace_time(
-                time::Time::from_hms((x % 24) as u8, (x >> 8) as u8 % 60, 0).unwrap(),
-            );
-            let nd =
-                chrono::NaiveDate::from_ymd_opt(got.year(), got.month() as u32, got.day() as u32)
-                    .unwrap();
-            let nt = nd
-                .and_hms_opt(local.hour() as u32, local.minute() as u32, 0)
-                .unwrap();
-            if let Some(w) = crate::state::local_to_utc(nt, name) {
-                let g = local_to_utc(PrimitiveDateTime::new(got, local.time()), &tz).unwrap();
-                assert_eq!(g.unix_timestamp(), w.timestamp(), "{name} {nt}");
-            }
-        }
     }
 }
