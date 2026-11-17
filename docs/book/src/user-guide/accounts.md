@@ -1,6 +1,7 @@
 # Accounts, categories, tags
 
 - **Accounts** (Settings, Accounts): each has a name and a currency (CRC, USD or EUR) and an *Initial balance* you enter when creating it, and a balance computed from that plus its entries and transfers. Accounts can carry a limit that raises an alert. The account's owner can also delete just that account's movements from its sheet ([Delete your data](danger-zone.md)).
+- **Order**: every user has their own account order, used by the accounts panel, Settings, Accounts and the account choice in the entry form. Drag the grip or use the arrows (Move up / Move down) in Settings, Accounts or in the panel. Accounts you have not placed come last, by their old position and then by name; accounts shared with you are ordered the same way, and your order never changes anyone else's.
 - **Categories** (Settings, Categories): separate trees for expenses and incomes, with icons.
 - **Tags**: free labels you attach to entries, independent of categories.
 - **Rules**: automatic categorisation, for example by merchant text, applied to new entries.

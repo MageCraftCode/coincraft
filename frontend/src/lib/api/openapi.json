@@ -84,7 +84,7 @@
     },
     "/accounts/order": {
       "put": {
-        "summary": "`PUT /api/accounts/order`: the caller's own display order of the accounts they can see; accounts\nleft out sort last. Never touches other users' order.",
+        "summary": "`PUT /api/accounts/order`: the caller's own display order of the accounts they can see; accounts\nleft out sort last, by `sort_order` and then name. `sort_order` stays only as that tiebreak. Never\ntouches other users' order.",
         "operationId": "put_accounts_order",
         "requestBody": {
           "content": {
@@ -6729,7 +6729,8 @@
           },
           "sort_order": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "description": "Tiebreak for accounts the viewer has not placed; the list itself comes in the viewer's own order."
           },
           "type": {
             "type": "string"
@@ -6774,7 +6775,8 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int32",
+            "description": "Tiebreak only; a user's own order is set with `PUT /accounts/order`."
           },
           "type": {
             "type": [
