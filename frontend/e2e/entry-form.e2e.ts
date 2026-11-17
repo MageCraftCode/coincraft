@@ -281,3 +281,61 @@ test('move_entry_to_another_account', async ({ page }, info) => {
 	const accounts = (await (await page.request.get('/api/accounts')).json()) as { id: string; balance: string }[];
 	expect(Object.fromEntries(accounts.map((a) => [a.id, Number(a.balance)]))).toMatchObject({ [account.id]: 0, [other.id]: -100 });
 });
+
+test('tag_search_filters_and_offers_create', async ({ page }, info) => {
+	await setup(page, info, 'tagsearch');
+	for (const name of ['pizza', 'zapateria', 'casa']) await post(page, info, '/api/tags', { name });
+	const dialog = await openForm(page);
+	const search = dialog.getByLabel('New tag');
+	const box = (await search.boundingBox())!.y;
+	expect(box).toBeLessThan((await dialog.getByRole('button', { name: 'casa' }).boundingBox())!.y); // search comes before the chips
+	await search.fill('za');
+	await expect(dialog.getByRole('button', { name: 'pizza' })).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'zapateria' })).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'casa' })).toHaveCount(0);
+	await search.fill('gimnasio');
+	await expect(dialog.getByRole('button', { name: 'pizza' })).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Create «gimnasio»' }).click();
+	await expect(search).toHaveValue('');
+	await expect(dialog.getByRole('button', { name: 'gimnasio' })).toHaveAttribute('aria-pressed', 'true');
+	await search.fill('CASA'); // exact match ignoring case: no create chip, Enter selects it
+	await expect(dialog.getByRole('button', { name: /^Create/ })).toHaveCount(0);
+	await search.press('Enter');
+	await expect(dialog.getByRole('button', { name: 'casa' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('select_caret_is_inside_the_clickable_select', async ({ page }, info) => {
+	test.skip(info.project.name !== 'mobile', 'tap target check is a phone concern');
+	await setup(page, info, 'caret');
+	const dialog = await openForm(page);
+	for (const name of ['Kind', 'Account']) {
+		const select = dialog.getByLabel(name, { exact: true });
+		await expect(select).toBeEnabled();
+		const label = select.locator('xpath=ancestor::label[1]');
+		const sel = (await select.boundingBox())!;
+		const caret = (await label.locator('svg').last().boundingBox())!;
+		expect(caret.x).toBeGreaterThanOrEqual(sel.x);
+		expect(caret.x + caret.width).toBeLessThanOrEqual(sel.x + sel.width); // caret sits inside the select box
+		await page.mouse.click(caret.x + caret.width / 2, caret.y + caret.height / 2);
+		await expect(select).toBeFocused();
+	}
+});
+
+test('tag_search_enter_picks_first_match_else_creates', async ({ page }, info) => {
+	await setup(page, info, 'tagenter');
+	for (const name of ['streaming', 'streamer', 'upstream']) await post(page, info, '/api/tags', { name });
+	const dialog = await openForm(page);
+	const search = dialog.getByLabel('New tag');
+	await search.fill('stream'); // no exact match, three matches: Enter takes the first rendered one only
+	const chips = dialog.locator('button[aria-pressed]');
+	await expect(chips).toHaveCount(3);
+	const first = (await chips.first().innerText()).trim();
+	await search.press('Enter');
+	await expect(dialog.getByRole('button', { name: first })).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.locator('button[aria-pressed=true]')).toHaveCount(1);
+	await search.fill('gimnasio'); // nothing matches: Enter creates
+	await search.press('Enter');
+	await expect(dialog.getByRole('button', { name: 'gimnasio' })).toHaveAttribute('aria-pressed', 'true');
+	const tags = (await (await page.request.get('/api/tags')).json()) as { name: string }[];
+	expect(tags.map((t) => t.name).sort()).toEqual(['gimnasio', 'streamer', 'streaming', 'upstream']);
+});
