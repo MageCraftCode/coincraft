@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Datelike, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use rust_decimal::{Decimal, RoundingStrategy, prelude::ToPrimitive};
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, XlsxError};
+use time::macros::format_description;
 use uuid::Uuid;
 
 use crate::sharing::ViewEntry;
@@ -196,11 +197,13 @@ fn guard(s: &str) -> String {
 }
 
 fn date_text(r: &Row) -> String {
-    if r.time_known {
-        r.local.format("%d/%m/%y %H:%M").to_string()
+    let l = crate::chrono_bridge::naive_in(r.local);
+    let f = if r.time_known {
+        format_description!("[day]/[month]/[year repr:last_two] [hour]:[minute]")
     } else {
-        r.local.format("%d/%m/%y").to_string()
-    }
+        format_description!("[day]/[month]/[year repr:last_two]")
+    };
+    l.format(f).expect("a local date formats")
 }
 
 /// The description plus the installment label ("Cuota 3/12", "Cancelación anticipada 3/12") in `lang`.

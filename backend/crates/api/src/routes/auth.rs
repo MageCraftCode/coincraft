@@ -357,7 +357,7 @@ pub async fn update_me(
     let timezone = crate::util::present(r.timezone)?;
     if timezone
         .as_deref()
-        .is_some_and(|t| t.parse::<chrono_tz::Tz>().is_err())
+        .is_some_and(|t| crate::tz::Tz::try_parse(t).is_none())
     {
         return Err(AppError::Validation("invalid_timezone"));
     }
