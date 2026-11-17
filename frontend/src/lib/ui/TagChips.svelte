@@ -53,7 +53,7 @@
 <div class="flex min-h-11 items-center rounded-lg bg-surface2 pl-3 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-acct">
 	<label class="flex min-w-0 flex-1 items-center gap-2">
 		{#if busy}<Loader size="sm" />{:else}<Search class="size-4 text-muted" aria-hidden="true" />{/if}
-		<input {disabled} aria-label={t('entry.new_tag')} placeholder={t('entry.tag_placeholder')} maxlength="40" class="min-h-11 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted" bind:value={draft} onkeydown={add} />
+		<input {disabled} aria-label={t('entry.new_tag')} placeholder={t('entry.tag_placeholder')} maxlength="40" class="min-h-11 min-w-0 flex-1 bg-transparent !outline-none placeholder:text-muted" bind:value={draft} onkeydown={add} />
 	</label>
 	{#if draft}<button type="button" class="grid size-11 place-items-center text-muted" aria-label={t('entry.tag_clear')} onclick={() => (draft = '')}><X class="size-4" aria-hidden="true" /></button>{/if}
 </div>
