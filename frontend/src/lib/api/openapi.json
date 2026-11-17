@@ -82,6 +82,37 @@
         }
       }
     },
+    "/accounts/order": {
+      "put": {
+        "summary": "`PUT /api/accounts/order`: the caller's own display order of the accounts they can see; accounts\nleft out sort last. Never touches other users' order.",
+        "operationId": "put_accounts_order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/accounts/{id}": {
       "delete": {
         "summary": "Entries, shares and tag links go with the account; the other leg of a transfer into another\naccount stays as a one-sided transfer (shown as expense/income).",
@@ -10306,6 +10337,22 @@
             "type": "boolean"
           }
         }
+      },
+      "OrderIn": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "OwnedAccount": {
         "type": "object",

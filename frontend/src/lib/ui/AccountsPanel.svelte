@@ -1,13 +1,15 @@
 <script lang="ts">
 	import Loader from './Loader.svelte';
 	import { onMount } from 'svelte';
-	import { ArrowLeftRight, ChevronLeft, ChevronRight, CreditCard, Landmark, PiggyBank, Pencil, Users, Wallet, X } from '@lucide/svelte';
-	import { client, ok, type Schemas } from '#lib/api.ts';
-	import { i18n, t } from '#lib/i18n.svelte.ts';
+	import { ArrowLeftRight, GripVertical, ChevronLeft, ChevronRight, CreditCard, Landmark, PiggyBank, Pencil, Users, Wallet, X } from '@lucide/svelte';
+	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
+	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { bounds, labelOf, neighbourMonth, period, pruneExcluded, rangeError, rangeLabel, rangeNumeric, setExcluded, setMonth, setRange, shiftMonth, toggleAccount } from '#lib/period.svelte.ts';
 	import { loadSummary, summary } from '#lib/summary.svelte.ts';
+	import { orderSaver } from '#lib/orderSaver.ts';
+	import SortableList from './SortableList.svelte';
 	import TransferForm from './TransferForm.svelte';
 
 	let { onclose, onwrite }: { onclose: () => void; onwrite?: () => void } = $props();
@@ -25,6 +27,14 @@
 	const allOn = $derived(period.excluded.length === 0);
 	const icon = (a: Schemas['AccountOut']) => (a.shared ? Users : ({ cash: Wallet, bank: Landmark, card: CreditCard, savings: PiggyBank } as Record<string, typeof Wallet>)[a.type] ?? Landmark);
 
+	let orderError = $state('');
+	// Optimistic: show the new order now; the saver reloads the server's list if a save fails. Archived accounts follow the live ones.
+	const save = orderSaver((ids) => client.PUT('/accounts/order', { body: { ids } }), () => refresh(), (code) => (orderError = errorText(code)));
+	function reorder(next: Schemas['AccountOut'][]) {
+		accounts = [...next, ...accounts.filter((a) => a.archived)];
+		orderError = '';
+		save(accounts.map((a) => a.id));
+	}
 	async function refresh() {
 		accounts = await ok(client.GET('/accounts'));
 		pruneExcluded(accounts.filter((a) => !a.archived).map((a) => a.id));
@@ -97,31 +107,35 @@
 		</div>
 		<div class="min-h-0 flex-1 overflow-y-auto">
 			{#if !loaded}<div class="p-4"><Loader label={t('common.loading')} /></div>{:else if !live.length}<p class="p-4 text-sm text-muted">{t('panel.empty')}</p>{/if}
-			<ul class="px-2 py-1">
+			<div class="px-2 py-1">
 				{#if live.length}
-					<li class="flex min-h-14 items-center gap-3 border-b border-line px-2">
+					<div class="flex min-h-14 items-center gap-3 border-b border-line px-2">
 						<span class="flex-1 font-semibold">{t('panel.all_accounts')}</span>
 						<button type="button" role="switch" aria-checked={allOn} aria-label={t('panel.include_all')} class="grid h-11 w-12 shrink-0 place-items-center" onclick={() => setExcluded(allOn ? live.map((a) => a.id) : [])}>
 							<span class="relative h-6 w-11 rounded-full {allOn ? 'bg-incf' : 'border border-line bg-surface2'}"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {allOn ? 'right-0.5' : 'left-0.5'}"></span></span>
 						</button>
-					</li>
+					</div>
+					<SortableList items={live} onreorder={reorder} rowClass={(a) => `min-h-14 px-1 ${period.excluded.includes(a.id) ? 'opacity-60' : ''}`}>
+						{#snippet children(a)}
+							{@const Icon = icon(a)}
+							<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><Icon class="size-5" aria-hidden="true" /></span>
+							<span class="min-w-0 flex-1">
+								<span class="flex items-center gap-1.5 text-[15px]"><span class="break-words leading-tight">{a.name}</span>{#if a.shared}<span class="text-acct" role="img" aria-label={t('accounts.shared')}><Users class="size-4" aria-hidden="true" /></span>{/if}</span>
+								<span class="num block text-xs {a.balance.startsWith('-') ? 'text-exp' : 'text-muted'}">{formatMoney(a.balance, a.currency, i18n.lang)}</span>
+								{#if a.balance_main && summary.data}<span class="num block text-xs text-muted">≈ {t('panel.in_main', { amount: formatMoney(a.balance_main, summary.data.currency, i18n.lang) })}</span>{/if}
+							</span>
+						{/snippet}
+						{#snippet trailing(a)}
+							{@const on = !period.excluded.includes(a.id)}
+							<button type="button" role="switch" aria-checked={on} aria-label={t('panel.include', { name: a.name })} class="grid h-11 w-12 shrink-0 place-items-center" onclick={() => toggleAccount(a.id)}>
+								<span class="relative h-6 w-11 rounded-full {on ? 'bg-incf' : 'border border-line bg-surface2'}"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {on ? 'right-0.5' : 'left-0.5'}"></span></span>
+							</button>
+						{/snippet}
+					</SortableList>
+					<p class="mt-2 flex items-start gap-1.5 px-2 text-xs text-muted"><GripVertical class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('accounts.reorder_hint_all')}</p>
+					{#if orderError}<p role="alert" class="mt-2 px-2 text-sm text-exp">{orderError}</p>{/if}
 				{/if}
-				{#each live as a (a.id)}
-					{@const on = !period.excluded.includes(a.id)}
-					{@const Icon = icon(a)}
-					<li class="flex min-h-14 items-center gap-3 px-2 py-1.5 {on ? '' : 'opacity-60'}">
-						<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><Icon class="size-5" aria-hidden="true" /></span>
-						<span class="min-w-0 flex-1">
-							<span class="flex items-center gap-1.5 text-[15px]"><span class="break-words">{a.name}</span>{#if a.shared}<span class="text-acct" role="img" aria-label={t('accounts.shared')}><Users class="size-4" aria-hidden="true" /></span>{/if}</span>
-							{#if a.balance_main && summary.data}<span class="num block text-xs text-muted">≈ {t('panel.in_main', { amount: formatMoney(a.balance_main, summary.data.currency, i18n.lang) })}</span>{/if}
-						</span>
-						<span class="num text-sm font-medium {a.balance.startsWith('-') ? 'text-exp' : ''}">{formatMoney(a.balance, a.currency, i18n.lang)}</span>
-						<button type="button" role="switch" aria-checked={on} aria-label={t('panel.include', { name: a.name })} class="grid h-11 w-12 shrink-0 place-items-center" onclick={() => toggleAccount(a.id)}>
-							<span class="relative h-6 w-11 rounded-full {on ? 'bg-incf' : 'border border-line bg-surface2'}"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {on ? 'right-0.5' : 'left-0.5'}"></span></span>
-						</button>
-					</li>
-				{/each}
-			</ul>
+			</div>
 		</div>
 		<div class="flex gap-2 border-t border-line p-3">
 			<button type="button" class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-line px-3 text-sm font-medium" disabled={live.filter((a) => a.access !== 'view').length < 2} onclick={() => (transfer = true)}><ArrowLeftRight class="size-4" aria-hidden="true" />{t('panel.add_transfer')}</button>
