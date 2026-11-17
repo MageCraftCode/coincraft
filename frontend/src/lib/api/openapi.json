@@ -10039,6 +10039,7 @@
           "is_admin",
           "language",
           "theme",
+          "fab_side",
           "timezone",
           "main_currency",
           "totp_enabled",
@@ -10061,6 +10062,10 @@
           },
           "email": {
             "type": "string"
+          },
+          "fab_side": {
+            "type": "string",
+            "description": "Side the + button sits on below the lg breakpoint: `left` or `right`."
           },
           "hidden_accounts": {
             "type": "array",
@@ -10119,6 +10124,12 @@
         "type": "object",
         "properties": {
           "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fab_side": {
             "type": [
               "string",
               "null"

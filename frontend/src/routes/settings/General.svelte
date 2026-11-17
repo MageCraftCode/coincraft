@@ -27,6 +27,7 @@
 			const m = await ok(client.PATCH('/me', { body }));
 			profile.timezone = m.timezone;
 			profile.monthStartDay = m.month_start_day;
+			profile.fabSide = m.fab_side === 'left' ? 'left' : 'right';
 			// the viewed period follows the new rule: back to the one holding today
 			if (m.month_start_day !== before) setMonth(currentLabel(m.timezone, m.month_start_day));
 			await reload();
@@ -43,6 +44,7 @@
 	const pickTheme = async (th: Theme) => {
 		if (await patch({ theme: th })) applyTheme(th);
 	};
+	const pickFab = (fab_side: 'left' | 'right') => patch({ fab_side });
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
 		return patch({ timezone, main_currency: currency, month_start_day: startDay });
@@ -67,6 +69,13 @@
 			<div role="radiogroup" aria-label={t('settings.theme')} class="inline-flex rounded-lg bg-surface2 p-1 text-sm font-medium">
 				<button type="button" role="radio" aria-checked={theme === 'dark'} class={seg(theme === 'dark')} onclick={() => pickTheme('dark')}><Moon class="size-4" aria-hidden="true" />{t('settings.theme.dark')}</button>
 				<button type="button" role="radio" aria-checked={theme === 'light'} class={seg(theme === 'light')} onclick={() => pickTheme('light')}><Sun class="size-4" aria-hidden="true" />{t('settings.theme.light')}</button>
+			</div>
+		</div>
+		<div class={row}>
+			<div class="min-w-0"><p class="font-semibold">{t('settings.fab_side')}</p><p class="mt-0.5 text-sm text-muted">{t('settings.fab_side.hint')}</p></div>
+			<div role="radiogroup" aria-label={t('settings.fab_side')} class="inline-flex rounded-lg bg-surface2 p-1 text-sm font-medium">
+				<button type="button" role="radio" aria-checked={me.fab_side !== 'left'} class={seg(me.fab_side !== 'left')} onclick={() => pickFab('right')}>{t('settings.fab_side.right')}</button>
+				<button type="button" role="radio" aria-checked={me.fab_side === 'left'} class={seg(me.fab_side === 'left')} onclick={() => pickFab('left')}>{t('settings.fab_side.left')}</button>
 			</div>
 		</div>
 	</div>

@@ -92,7 +92,9 @@
 		const to = e.relatedTarget as Node | null;
 		if (menu && to && !(e.currentTarget as HTMLElement).contains(to)) closeMenu(false);
 	}
-	const item = 'flex items-center gap-3 text-left lg:flex-row-reverse';
+	// Below lg the button sits on the user's side; from lg up it is always right. Full class strings so Tailwind sees them.
+	const left = $derived(me.fabSide === 'left');
+	const item = $derived(`flex items-center gap-3 text-left ${left ? 'lg:flex-row-reverse' : 'flex-row-reverse'}`);
 	const dot = 'grid size-12 shrink-0 place-items-center rounded-full text-white shadow-lg shadow-black/30';
 	const pill = 'flex min-h-11 flex-col justify-center rounded-full border border-line bg-surface px-4 text-ink shadow-lg shadow-black/20';
 </script>
@@ -100,7 +102,7 @@
 {#if menu}<div class="absolute inset-0 z-10 bg-scrim" aria-hidden="true" onclick={() => closeMenu()}></div>{/if}
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-	class="group absolute bottom-5 left-4 z-20 flex flex-col-reverse items-start gap-4 lg:left-auto lg:items-end {shifted ? 'lg:right-[444px]' : 'lg:right-6'}"
+	class="group absolute bottom-5 z-20 flex flex-col-reverse gap-4 {left ? 'left-4 items-start lg:left-auto lg:items-end' : 'right-4 items-end'} {shifted ? 'lg:right-[444px]' : 'lg:right-6'}"
 	onfocusout={leave}
 	onkeydown={(e) => menu && menuKey(e)}
 >
@@ -129,7 +131,7 @@
 		{/if}
 	</div>
 	{#if menu}
-		<ul bind:this={list} role="menu" aria-label={t('fab.menu')} class="flex flex-col-reverse items-start gap-3 pl-1 lg:items-end lg:pl-0 lg:pr-1">
+		<ul bind:this={list} role="menu" aria-label={t('fab.menu')} class="flex flex-col-reverse gap-3 {left ? 'items-start pl-1 lg:items-end lg:pl-0 lg:pr-1' : 'items-end pr-1'}">
 			{#each [kind, other] as k (k)}
 				<li role="none">
 					<button type="button" role="menuitem" class={item} onclick={() => pick(k)}>

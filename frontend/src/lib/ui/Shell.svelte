@@ -48,6 +48,7 @@
 				me.display_name = m.display_name;
 				me.timezone = m.timezone;
 				me.monthStartDay = m.month_start_day;
+				me.fabSide = m.fab_side === 'left' ? 'left' : 'right';
 				initPeriod(m.timezone, m.month_start_day);
 				loadExcluded(m.hidden_accounts);
 			})
