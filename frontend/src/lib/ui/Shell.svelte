@@ -7,7 +7,8 @@
 	import { onMount, tick } from 'svelte';
 	import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
-	import { ApiError, client, ok } from '#lib/api.ts';
+	import { ApiError, ok, readShellProfile } from '#lib/api.ts';
+	import { currentSessionEpoch, hintConnectivity, isCurrentSession, registerSessionCancellation, reportAuthentication, type AuthReachability } from '#lib/connectivity.svelte.ts';
 	import { i18n, setLang, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
@@ -17,6 +18,7 @@
 	import { applyTheme } from '#lib/theme.ts';
 	import AccountsPanel from './AccountsPanel.svelte';
 	import Bell from './Bell.svelte';
+	import ConnectionStatus from './ConnectionStatus.svelte';
 	import Fab from './Fab.svelte';
 	import Logo from './Logo.svelte';
 	import Nav from './Nav.svelte';
@@ -37,14 +39,22 @@
 		(next ? closeBtn : menuBtn)?.focus();
 	}
 	// A 401 here sends the visitor to /login (inside the client).
-	type MeResult = 'loaded' | 'retry' | 'failed';
+	type MeResult = AuthReachability;
 	let meRequest: Promise<MeResult> | null = null;
+	let meController: AbortController | null = null;
 	const loadMe = () => {
 		if (meRequest) return meRequest;
 		let request!: Promise<MeResult>;
+		const epoch = currentSessionEpoch();
+		const controller = new AbortController();
+		meController = controller;
+		const unregisterCancellation = registerSessionCancellation(() => controller.abort());
 		request = (async () => {
+			const current = () => isCurrentSession(epoch);
+			const timeout = setTimeout(() => controller.abort(), 3500);
 			try {
-				const m = await ok(client.GET('/me'));
+				const m = await ok(readShellProfile(controller.signal));
+				if (!current()) return 'unconfirmed';
 				// The instance requires two-factor and this user has none: nothing else is offered.
 				if (m.two_factor_required) void goto('/setup-2fa');
 				setLang(m.language);
@@ -55,10 +65,31 @@
 				me.monthStartDay = m.month_start_day;
 				initPeriod(m.timezone, m.month_start_day);
 				loadExcluded(m.hidden_accounts);
+				reportAuthentication('loaded');
 				return 'loaded';
 			} catch (error) {
-				return error instanceof TypeError || (error instanceof ApiError && error.status >= 500) ? 'retry' : 'failed';
+				const result =
+					error instanceof ApiError && error.status >= 500
+						? 'serverUnavailable'
+						: error instanceof ApiError && (error.status === 401 || error.status === 403)
+							? 'signInRequired'
+							: error instanceof ApiError && error.status >= 400
+								? 'unconfirmed'
+								: 'offline';
+				if (current()) {
+					if (error instanceof ApiError && error.status === 401 && error.code === 'unauthorized') {
+						void goto(location.pathname.startsWith('/oauth/') ? `/login?next=${encodeURIComponent(location.pathname + location.search)}` : '/login');
+					}
+					if (error instanceof ApiError && error.status === 403 && error.code === 'totp_required_by_policy' && !location.pathname.startsWith('/setup-2fa')) {
+						void goto('/setup-2fa');
+					}
+					reportAuthentication(result);
+				}
+				return result;
 			} finally {
+				clearTimeout(timeout);
+				unregisterCancellation();
+				if (meController === controller) meController = null;
 				if (meRequest === request) meRequest = null;
 			}
 		})();
@@ -120,7 +151,7 @@
 			try {
 				let result = await loadMe();
 				if (mine !== recovery || !navigator.onLine) return;
-				if (result === 'retry') {
+				if (result === 'offline' || result === 'serverUnavailable') {
 					await waitForRetry();
 					if (mine !== recovery || !navigator.onLine) return;
 					result = await loadMe();
@@ -140,9 +171,11 @@
 		};
 		const sampleConnectivity = () => {
 			const online = navigator.onLine;
+			const changed = online !== wasOnline;
 			const reconnected = online && !wasOnline;
 			wasOnline = online;
 			offline = !online;
+			if (changed) hintConnectivity(loadMe);
 			if (!online) cancelRecovery();
 			else if (reconnected) reload();
 		};
@@ -174,6 +207,10 @@
 		startConnectivitySampling();
 		return () => {
 			cancelRecovery();
+			if (meRequest) {
+				meController?.abort();
+				me.loaded = false;
+			}
 			stopConnectivitySampling();
 			document.removeEventListener('visibilitychange', visibilityChanged);
 			window.removeEventListener('online', sampleConnectivity);
@@ -223,8 +260,10 @@
 				{#if allTime || !monthNav}<span class="num text-xs text-muted">{allTime ? t('period.all_time') : rangeText(i18n.lang)}</span>{/if}
 			</button>
 		{/if}
+		<ConnectionStatus placement="header" authCheck={loadMe} />
 		<Bell />
 	</header>
+	<ConnectionStatus placement="strip" authCheck={loadMe} />
 	{#if offline}<div role="status" class="border-b border-line bg-surface2 px-4 py-2 text-sm text-muted">{t('common.offline')}</div>{/if}
 	<div class="relative flex min-h-0 flex-1">
 		<main class="min-w-0 flex-1 overflow-y-auto" id="main">{@render children()}</main>

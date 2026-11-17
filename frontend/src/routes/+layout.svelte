@@ -6,6 +6,7 @@
 	import { me } from '#lib/me.svelte.ts';
 	import { resetNotices } from '#lib/notifications.svelte.ts';
 	import { resetSummary } from '#lib/summary.svelte.ts';
+	import { invalidateConnectionSession } from '#lib/connectivity.svelte.ts';
 	import { page } from '$app/state';
 	import type { LayoutProps } from './$types';
 
@@ -18,6 +19,7 @@
 	// Signed-out pages are always dark (Shell applies the saved theme once /me answers).
 	$effect(() => {
 		if (bare) {
+			invalidateConnectionSession();
 			me.loaded = false;
 			me.email = '';
 			me.display_name = '';
