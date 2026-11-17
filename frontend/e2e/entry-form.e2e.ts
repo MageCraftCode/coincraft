@@ -323,15 +323,19 @@ test('select_caret_is_inside_the_clickable_select', async ({ page }, info) => {
 
 test('tag_search_enter_picks_first_match_else_creates', async ({ page }, info) => {
 	await setup(page, info, 'tagenter');
-	await post(page, info, '/api/tags', { name: 'streaming' });
+	for (const name of ['streaming', 'streamer', 'upstream']) await post(page, info, '/api/tags', { name });
 	const dialog = await openForm(page);
 	const search = dialog.getByLabel('New tag');
-	await search.fill('stream'); // no exact match: Enter takes the first fuzzy match, creates nothing
+	await search.fill('stream'); // no exact match, three matches: Enter takes the first rendered one only
+	const chips = dialog.locator('button[aria-pressed]');
+	await expect(chips).toHaveCount(3);
+	const first = (await chips.first().innerText()).trim();
 	await search.press('Enter');
-	await expect(dialog.getByRole('button', { name: 'streaming' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.getByRole('button', { name: first })).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.locator('button[aria-pressed=true]')).toHaveCount(1);
 	await search.fill('gimnasio'); // nothing matches: Enter creates
 	await search.press('Enter');
 	await expect(dialog.getByRole('button', { name: 'gimnasio' })).toHaveAttribute('aria-pressed', 'true');
 	const tags = (await (await page.request.get('/api/tags')).json()) as { name: string }[];
-	expect(tags.map((t) => t.name).sort()).toEqual(['gimnasio', 'streaming']);
+	expect(tags.map((t) => t.name).sort()).toEqual(['gimnasio', 'streamer', 'streaming', 'upstream']);
 });
