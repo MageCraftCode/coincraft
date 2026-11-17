@@ -256,6 +256,8 @@
 						<span class="inline-flex min-h-10 items-center rounded-lg bg-surface2 px-3 text-sm font-semibold">{currency}</span>
 					</div>
 					<p class="mt-1.5 h-4 text-xs text-muted">{amountText && !amount ? errorText('invalid_amount') : entry?.installment && entry.installment.no > 0 ? t('inst.sub', { currency, no: String(entry.installment.no), n: String(entry.installment.n) }) : showPago && plazos ? t('inst.total_in', { currency }) : t(kind === 'income' ? 'entry.income_in' : 'entry.expense_in', { currency })}</p>
+					<input aria-label={t('entries.description')} placeholder={t('entries.description')} maxlength="500" readonly={!writable} class="mt-5 min-h-11 w-full rounded-lg bg-surface2 px-3 text-sm" bind:value={description} />
+					{#if description.length >= 450}<p class="num mt-1 text-right text-xs text-muted">{description.length}/500</p>{/if}
 				</div>
 			</div>
 
@@ -307,7 +309,6 @@
 								</div>
 							{/if}
 </div>{/if}
-							<div><p class={label}>{t('entries.description')}</p><textarea aria-label={t('entries.description')} class="min-h-20 w-full rounded-lg bg-surface2 px-3 py-3 text-sm" maxlength="500" bind:value={description}></textarea>{#if description.length >= 450}<p class="num mt-1 text-right text-xs text-muted">{description.length}/500</p>{/if}</div>
 							<div>
 								<p class={label}>{t('entry.location')}</p>
 								{#if location}

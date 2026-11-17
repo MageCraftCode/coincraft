@@ -31,7 +31,6 @@ async function createExpense(page: Page, amount: string, description: string, ac
 	expect(accountValue).not.toBeNull();
 	await accountSelect.selectOption(accountValue!);
 	await dialog.getByRole('radio', { name: 'E2E Food' }).click();
-	await dialog.getByRole('button', { name: 'Show more' }).click();
 	await dialog.getByLabel('Description').fill(description);
 	await dialog.getByRole('button', { name: /^Save/ }).click();
 	await expect(page.getByText(description)).toBeVisible();
@@ -46,7 +45,6 @@ test('entry_crud', async ({ page }, info) => {
 	const edit = page.getByRole('dialog', { name: 'Edit entry' });
 	await expect(edit.getByLabel('Amount')).toHaveValue('1500.00');
 	await edit.getByLabel('Amount').fill('200,25');
-	await edit.getByRole('button', { name: 'Show more' }).click();
 	await edit.getByLabel('Description').fill('E2E dinner');
 	await edit.getByRole('button', { name: /^Save/ }).click();
 	await expect(page.getByText('E2E dinner')).toBeVisible();
@@ -70,7 +68,6 @@ test.describe('timezone entry', () => {
 		await dialog.getByRole('radio', { name: 'E2E Food' }).click();
 		await dialog.getByLabel('Date', { exact: true }).fill(today);
 		await dialog.getByLabel('Time', { exact: true }).fill('23:30');
-		await dialog.getByRole('button', { name: 'Show more' }).click();
 		await dialog.getByLabel('Description').fill('E2E midnight');
 		await dialog.getByRole('button', { name: /^Save/ }).dblclick();
 		await expect(page.getByText('E2E midnight')).toBeVisible();
