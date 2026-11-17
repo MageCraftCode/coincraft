@@ -118,3 +118,73 @@ for (const [language, locale, message] of [
 		});
 	});
 }
+
+test.describe('account order', () => {
+	const rows = (page: import('@playwright/test').Page) => page.locator('main li[data-id]');
+	async function seed(page: import('@playwright/test').Page, info: import('@playwright/test').TestInfo, tag: string) {
+		await makeUser(page, uniq(`e2e-order-${tag}-${info.project.name}@example.test`));
+		for (const name of ['E2E Alpha', 'E2E Bravo', 'E2E Charlie']) {
+			const res = await page.request.post('/api/accounts', { data: { name, currency: 'CRC', type: 'bank', initial_balance: '0' }, headers: { origin: origin(info.project.use.baseURL!) } });
+			expect(res.ok()).toBe(true);
+		}
+	}
+	const panelBtn = (page: import('@playwright/test').Page) => page.locator('header button[aria-controls="accounts-panel"]').locator('visible=true').first();
+	const entryOptions = async (page: import('@playwright/test').Page) => {
+		await page.goto('/expenses');
+		await page.getByRole('button', { name: 'New entry' }).click();
+		return page.getByRole('dialog', { name: 'New expense' }).getByLabel('Account').locator('option');
+	};
+
+	test('order_by_buttons_in_settings', async ({ page }, info) => {
+		await seed(page, info, 'btn');
+		await page.goto('/settings?tab=accounts');
+		await expect(rows(page)).toHaveText([/E2E Alpha/, /E2E Bravo/, /E2E Charlie/]);
+		await expect(page.getByRole('button', { name: 'Move E2E Alpha up' })).toBeDisabled();
+		await expectNoHorizontalScroll(page);
+		await Promise.all([
+			page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/accounts/order') && r.ok()),
+			page.getByRole('button', { name: 'Move E2E Charlie up' }).click()
+		]);
+		await expect(rows(page)).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
+		await page.reload();
+		await expect(rows(page)).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
+		await expect(entryOptions(page)).resolves.toHaveText(['E2E Alpha · CRC', 'E2E Charlie · CRC', 'E2E Bravo · CRC']);
+	});
+
+	test('order_failure_reverts', async ({ page }, info) => {
+		await seed(page, info, 'fail');
+		await page.goto('/settings?tab=accounts');
+		await expect(rows(page)).toHaveCount(3);
+		await page.route('**/api/accounts/order', (route) => route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'invalid_account_order', message: 'x' }) }));
+		await page.getByRole('button', { name: 'Move E2E Bravo down' }).click();
+		await expect(page.getByRole('alert')).toHaveText('The account order could not be saved. Reload and try again.');
+		await expect(rows(page)).toHaveText([/E2E Alpha/, /E2E Bravo/, /E2E Charlie/]);
+	});
+
+	test('order_by_drag_in_panel', async ({ page }, info) => {
+		await seed(page, info, 'drag');
+		await page.goto('/expenses');
+		await panelBtn(page).click();
+		const panel = page.getByRole('dialog', { name: 'Period and accounts' });
+		const list = panel.locator('li[data-id]');
+		await expect(list).toHaveText([/E2E Alpha/, /E2E Bravo/, /E2E Charlie/]);
+		const grip = (await panel.getByRole('button', { name: 'Drag to reorder E2E Charlie' }).boundingBox())!;
+		const top = (await list.first().boundingBox())!;
+		await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+		await page.mouse.down();
+		await page.mouse.move(grip.x + grip.width / 2, (grip.y + top.y) / 2 + 20, { steps: 5 });
+		await page.mouse.move(grip.x + grip.width / 2, top.y + 4, { steps: 5 });
+		await Promise.all([
+			page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/accounts/order') && r.ok()),
+			page.mouse.up()
+		]);
+		await expect(list).toHaveText([/E2E Charlie/, /E2E Alpha/, /E2E Bravo/]);
+		// Keyboard on the grip moves the row too.
+		await panel.getByRole('button', { name: 'Drag to reorder E2E Charlie' }).press('ArrowDown');
+		await expect(list).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
+		await page.reload();
+		await panelBtn(page).click();
+		await expect(panel.locator('li[data-id]')).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
+		await expect(entryOptions(page)).resolves.toHaveText(['E2E Alpha · CRC', 'E2E Charlie · CRC', 'E2E Bravo · CRC']);
+	});
+});

@@ -44,6 +44,11 @@ pub(crate) async fn account_out(
     tx: &mut sqlx::PgConnection,
     id: Option<Uuid>,
 ) -> Result<Vec<AccountOut>, AppError> {
+    let me = sqlx::query!(
+        "SELECT main_currency, hidden_accounts, account_order FROM app_user WHERE id = pw_uid()"
+    )
+    .fetch_one(&mut *tx)
+    .await?;
     let rows = sqlx::query!(
         r#"SELECT a.id, a.name, a.currency, a.type, a.initial_balance, a.balance_limit, a.archived,
                   a.sort_order, pw_account_access(a.id) AS "access!",
@@ -51,15 +56,12 @@ pub(crate) async fn account_out(
                    OR EXISTS (SELECT 1 FROM account_share s WHERE s.account_id = a.id)) AS "shared!",
                   pw_account_balance(a.id) AS "balance!"
            FROM account a WHERE ($1::uuid IS NULL OR a.id = $1)
-           ORDER BY a.sort_order, lower(a.name), a.id"#,
-        id
+           ORDER BY array_position($2::uuid[], a.id) NULLS LAST, lower(a.name), a.id"#,
+        id,
+        &me.account_order
     )
     .fetch_all(&mut *tx)
     .await?;
-    let me =
-        sqlx::query!("SELECT main_currency, hidden_accounts FROM app_user WHERE id = pw_uid()")
-            .fetch_one(&mut *tx)
-            .await?;
     let main = me.main_currency;
     let now = chrono::Utc::now();
     let day = sharing::cr_date(now);
@@ -118,6 +120,45 @@ pub async fn list(
 ) -> Result<Json<Vec<AccountOut>>, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
     Ok(Json(account_out(&mut tx, None).await?))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OrderIn {
+    ids: Vec<Uuid>,
+}
+
+/// `PUT /api/accounts/order`: the caller's own display order of the accounts they can see; accounts
+/// left out sort last. Never touches other users' order.
+#[utoipa::path(put, path = "/accounts/order", request_body = OrderIn, responses((status = 204, description = "Saved")))]
+pub async fn put_order(
+    State(st): State<AppState>,
+    SessionUser(u): SessionUser,
+    ApiJson(r): ApiJson<OrderIn>,
+) -> Result<StatusCode, AppError> {
+    let distinct: std::collections::HashSet<_> = r.ids.iter().collect();
+    if distinct.len() != r.ids.len() || r.ids.len() > 500 {
+        return Err(AppError::Validation("invalid_account_order"));
+    }
+    let mut tx = as_user(&st.pool, u.id).await?;
+    // RLS limits `account` to what the caller can see, so a foreign id is simply not counted.
+    let seen = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM account WHERE id = ANY($1)"#,
+        &r.ids
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if seen != r.ids.len() as i64 {
+        return Err(AppError::Validation("invalid_account_order"));
+    }
+    sqlx::query!(
+        "UPDATE app_user SET account_order = $1 WHERE id = pw_uid()",
+        &r.ids
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -596,6 +637,112 @@ mod tests {
         let c = testutil::login(app.clone(), "stranger@x.io", testutil::PW).await;
         let (_, _, b) = testutil::call(app, Method::GET, "/api/accounts", Some(&c), None).await;
         assert_eq!(b, json!([]));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn order_is_per_viewer_and_validated(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let owner = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let editor = testutil::login(app.clone(), "editor@x.io", testutil::PW).await;
+        let stranger = testutil::login(app.clone(), "stranger@x.io", testutil::PW).await;
+        let mut mine = vec![fx.acc.to_string()];
+        for n in ["Ahorro", "Zeta"] {
+            let (s, _, b) = testutil::call(
+                app.clone(),
+                Method::POST,
+                "/api/accounts",
+                Some(&owner),
+                Some(json!({"name": n, "currency": "CRC"})),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CREATED);
+            mine.push(b["id"].as_str().unwrap().to_string());
+        }
+        let names = |c: String, who: &'static str| {
+            let app = app.clone();
+            async move {
+                let (_, _, b) =
+                    testutil::call(app, Method::GET, "/api/accounts", Some(&c), None).await;
+                let n: Vec<String> = b
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|a| a["name"].as_str().unwrap().to_string())
+                    .collect();
+                (who, n)
+            }
+        };
+        let put = |c: &str, ids: Vec<String>| {
+            let app = app.clone();
+            let c = c.to_string();
+            async move {
+                testutil::call(
+                    app,
+                    Method::PUT,
+                    "/api/accounts/order",
+                    Some(&c),
+                    Some(json!({"ids": ids})),
+                )
+                .await
+                .0
+            }
+        };
+        // Default: alphabetical.
+        assert_eq!(
+            names(owner.clone(), "o").await.1,
+            ["Ahorro", "Casa", "Zeta"]
+        );
+        // Own order wins; an unlisted account goes last.
+        assert_eq!(
+            put(&owner, vec![mine[2].clone(), mine[1].clone()]).await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            names(owner.clone(), "o").await.1,
+            ["Zeta", "Ahorro", "Casa"]
+        );
+        // The editor (shared Casa only) keeps its own order; the other users are unaffected.
+        assert_eq!(names(editor.clone(), "e").await.1, ["Casa"]);
+        assert_eq!(
+            put(&editor, vec![mine[0].clone()]).await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            names(owner.clone(), "o").await.1,
+            ["Zeta", "Ahorro", "Casa"]
+        );
+        // Duplicates and ids the caller cannot see are refused and change nothing.
+        assert_eq!(
+            put(&owner, vec![mine[0].clone(), mine[0].clone()]).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            put(&stranger, vec![mine[0].clone()]).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            put(&editor, vec![mine[1].clone()]).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            put(&stranger, vec![Uuid::new_v4().to_string()]).await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            names(owner.clone(), "o").await.1,
+            ["Zeta", "Ahorro", "Casa"]
+        );
+        let (s, _, _) = testutil::call(
+            app,
+            Method::PUT,
+            "/api/accounts/order",
+            None,
+            Some(json!({"ids": []})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::UNAUTHORIZED);
     }
 
     #[sqlx::test(migrations = "../../migrations")]
