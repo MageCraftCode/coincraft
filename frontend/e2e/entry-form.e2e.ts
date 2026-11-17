@@ -223,10 +223,24 @@ test('tag_create_failure_is_shown', async ({ page }, info) => {
 	await expect(dialog).toHaveCount(0);
 });
 
+test('description_is_visible_without_show_more', async ({ page }, info) => {
+	await setup(page, info, 'desc-top');
+	const dialog = await openForm(page);
+	await expect(dialog.getByLabel('Description')).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Show more' })).toBeVisible();
+	await dialog.getByLabel('Description').fill('E2E top');
+	await type(dialog, '4');
+	await expect(dialog.getByLabel('Amount')).toHaveValue('4');
+	await save(dialog).click();
+	await expect(dialog).toHaveCount(0);
+	await page.getByRole('button', { name: /E2E top/ }).click();
+	await expect(page.getByRole('dialog').getByLabel('Description')).toBeVisible();
+	await expect(page.getByRole('dialog').getByLabel('Description')).toHaveValue('E2E top');
+});
+
 test('description_limit_and_touch_targets', async ({ page }, info) => {
 	await setup(page, info, 'limits');
 	const dialog = await openForm(page);
-	await dialog.getByRole('button', { name: 'Show more' }).click();
 	await dialog.getByLabel('Description').fill('x'.repeat(600));
 	await expect(dialog.getByLabel('Description')).toHaveValue('x'.repeat(500));
 	await expect(dialog.getByText('500/500')).toBeVisible();
