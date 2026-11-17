@@ -1,6 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
-import { PW, HASH_WAIT, makeUser, signIn, totp, uniq } from './helpers';
+import { PW, makeUser, signIn, totp, uniq } from './helpers';
+
+// Every step that hashes a password (Argon2) gets headroom: a loaded box must not turn a slow confirm into a failure.
+const HASH_WAIT = { timeout: 15_000 };
 
 const shot = async (page: Page, name: string) => {
 	if (process.env.GAPS_SHOTS) await page.screenshot({ path: `${process.env.GAPS_SHOTS}/${name}-${test.info().project.name.replace('policy-', '')}.png`, fullPage: true });
@@ -11,6 +14,7 @@ const shot = async (page: Page, name: string) => {
 const createAdmin = (email: string) => execFileSync('cargo', ['run', '-q', '--bin', 'coincraft-cli', '--', 'create-admin', '--email', email], { cwd: '../backend', input: `${PW}\n`, stdio: ['pipe', 'inherit', 'inherit'] });
 
 test('require 2FA: the admin switches it on, a signed-in user without 2FA is sent to the forced setup and gets in after it', async ({ page, browser }) => {
+	test.setTimeout(120_000); // create-admin runs cargo and several steps hash passwords: the default 30 s is tight under load
 	const tag = test.info().project.name;
 	const boss = uniq(`e2e-boss-${tag}@example.test`);
 	createAdmin(boss);
@@ -43,7 +47,7 @@ test('require 2FA: the admin switches it on, a signed-in user without 2FA is sen
 		await confirm.getByLabel('Your administrator password').fill('wrong wrong wrong');
 		await confirm.getByLabel('Your two-step verification code').fill(totp(secret, Date.now() + 30_000));
 		await confirm.getByRole('button', { name: 'Confirm' }).click();
-		await expect(panel.getByRole('alert')).toBeVisible(HASH_WAIT);
+		await expect(panel.getByRole('alert')).toHaveText('Wrong email, password or code.', HASH_WAIT);
 		await expect(toggle).toHaveAttribute('aria-checked', 'false');
 		await confirm.getByLabel('Your administrator password').fill(PW);
 		await confirm.getByLabel('Your two-step verification code').fill(totp(secret, Date.now() + 30_000));
@@ -67,7 +71,7 @@ test('require 2FA: the admin switches it on, a signed-in user without 2FA is sen
 		await p2.getByLabel('6-digit code').fill('000000');
 		await p2.getByLabel('Password', { exact: true }).fill(PW);
 		await p2.getByRole('button', { name: 'Turn on and continue' }).click();
-		await expect(p2.getByRole('alert')).toBeVisible(HASH_WAIT);
+		await expect(p2.getByRole('alert')).toHaveText('That code is not valid. Check the time on your phone and try again.', HASH_WAIT);
 		await p2.getByLabel('6-digit code').fill(totp(key, Date.now() + 30_000));
 		await p2.getByLabel('Password', { exact: true }).fill(PW);
 		await p2.getByRole('button', { name: 'Turn on and continue' }).click();
