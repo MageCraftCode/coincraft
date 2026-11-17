@@ -29,14 +29,16 @@
 
 	let orderError = $state('');
 	// Optimistic: show the new order now; the saver reloads the server's list if a save fails. Archived accounts follow the live ones.
-	const save = orderSaver((ids) => client.PUT('/accounts/order', { body: { ids } }), () => refresh(), (code) => (orderError = errorText(code)));
+	const save = orderSaver((ids) => client.PUT('/accounts/order', { body: { ids } }), (isCurrent) => refresh(isCurrent), (code) => (orderError = errorText(code)));
 	function reorder(next: Schemas['AccountOut'][]) {
 		accounts = [...next, ...accounts.filter((a) => a.archived)];
 		orderError = '';
 		save(accounts.map((a) => a.id));
 	}
-	async function refresh() {
-		accounts = await ok(client.GET('/accounts'));
+	async function refresh(isCurrent = () => true) {
+		const fresh = await ok(client.GET('/accounts'));
+		if (!isCurrent()) return;
+		accounts = fresh;
 		pruneExcluded(accounts.filter((a) => !a.archived).map((a) => a.id));
 	}
 	onMount(() => {

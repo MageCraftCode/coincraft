@@ -186,6 +186,37 @@ test.describe('account order', () => {
 		await expect(rows(page)).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
 	});
 
+	test('order_move_during_resync_survives_stale_reload', async ({ page }, info) => {
+		await seed(page, info, 'stale');
+		await page.goto('/settings?tab=accounts');
+		await expect(rows(page)).toHaveCount(3);
+		let release!: () => void;
+		const held = new Promise<void>((r) => (release = r));
+		let failedOnce = false,
+			holding = false;
+		await page.route('**/api/accounts/order', (route) => {
+			if (failedOnce) return route.continue();
+			failedOnce = true;
+			return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'invalid_account_order', message: 'x' }) });
+		});
+		// The reload that follows the failed save answers only once the user has moved something else.
+		await page.route('**/api/accounts', async (route) => {
+			if (route.request().method() !== 'GET' || !failedOnce || holding) return route.continue();
+			holding = true;
+			const res = await route.fetch(); // the server's order at this moment: the stale one
+			await held;
+			return route.fulfill({ response: res });
+		});
+		await page.getByRole('button', { name: 'Move E2E Charlie up' }).click();
+		await expect.poll(() => holding).toBe(true);
+		await page.getByRole('button', { name: 'Move E2E Alpha down' }).click();
+		const second = page.waitForResponse((r) => r.request().method() === 'PUT' && r.url().endsWith('/api/accounts/order'));
+		release();
+		await second; // the queued save runs only after the stale reload has landed (or been dropped)
+		await expect(rows(page)).toHaveText([/E2E Charlie/, /E2E Alpha/, /E2E Bravo/]);
+		await expect.poll(async () => (await (await page.request.get('/api/accounts')).json()).map((a: { name: string }) => a.name)).toEqual(['E2E Charlie', 'E2E Alpha', 'E2E Bravo']);
+	});
+
 	test('order_keyboard_moves_repeat', async ({ page }, info) => {
 		await seed(page, info, 'kbd');
 		await page.goto('/settings?tab=accounts');
