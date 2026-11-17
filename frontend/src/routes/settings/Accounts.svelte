@@ -5,12 +5,11 @@
 	import { formatMoney } from '#lib/money.ts';
 	import Loader from '#lib/ui/Loader.svelte';
 	import Busy from '#lib/ui/Busy.svelte';
+	import { orderSaver } from '#lib/orderSaver.ts';
 	import SortableList from '#lib/ui/SortableList.svelte';
 
 	type Account = Schemas['AccountOut'];
-	// Last list the server confirmed: a refused save puts this back, even when saves overlap.
-	let confirmed: Account[] = [],
-		accounts = $state<Account[]>([]),
+	let accounts = $state<Account[]>([]),
 		loading = $state(true),
 		loadError = $state(''),
 		formError = $state(''),
@@ -29,7 +28,7 @@
 
 	async function load() {
 		try {
-			accounts = confirmed = await ok(client.GET('/accounts'));
+			accounts = await ok(client.GET('/accounts'));
 		} catch (err) {
 			loadError = errorText(codeOf(err));
 		} finally {
@@ -37,17 +36,12 @@
 		}
 	}
 
-	// Optimistic: show the new order now, put it back if the server refuses.
-	async function reorder(next: Account[]) {
+	// Optimistic: show the new order now; the saver reloads the server's list if a save fails.
+	const save = orderSaver((ids) => client.PUT('/accounts/order', { body: { ids } }), async () => (accounts = await ok(client.GET('/accounts'))), (code) => (orderError = errorText(code)));
+	function reorder(next: Account[]) {
 		accounts = next;
 		orderError = '';
-		try {
-			await client.PUT('/accounts/order', { body: { ids: next.map((a) => a.id) } });
-			confirmed = next;
-		} catch (err) {
-			accounts = confirmed;
-			orderError = errorText(codeOf(err));
-		}
+		save(next.map((a) => a.id));
 	}
 
 	function openNew() {
@@ -76,7 +70,7 @@
 					}
 				})
 			);
-			accounts = confirmed = await ok(client.GET('/accounts'));
+			accounts = await ok(client.GET('/accounts'));
 			dialog.close();
 		} catch (err) {
 			formError = errorText(codeOf(err));

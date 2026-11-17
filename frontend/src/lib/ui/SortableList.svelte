@@ -1,5 +1,5 @@
 <script lang="ts" generics="T extends { id: string; name: string }">
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { ChevronDown, ChevronUp, GripVertical } from '@lucide/svelte';
 	import { t } from '#lib/i18n.svelte.ts';
 
@@ -59,10 +59,13 @@
 		drag = null;
 		if (commit && next.some((it, i) => it.id !== items[i].id)) onreorder(next);
 	}
-	function key(e: KeyboardEvent, i: number) {
+	async function key(e: KeyboardEvent, i: number, id: string) {
 		if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
 		e.preventDefault();
 		move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
+		// The keyed row moves in the DOM and drops focus: put it back so the next arrow press works.
+		await tick();
+		ul?.querySelector<HTMLElement>(`li[data-id="${id}"] button`)?.focus();
 	}
 	const arrow = 'grid size-10 shrink-0 place-items-center rounded-lg text-muted disabled:opacity-30';
 </script>
@@ -86,7 +89,7 @@
 				onpointermove={over}
 				onpointerup={() => end(true)}
 				onpointercancel={() => end(false)}
-				onkeydown={(e) => key(e, i)}
+				onkeydown={(e) => key(e, i, item.id)}
 			><GripVertical class="size-5" aria-hidden="true" /></button>
 			{@render children(item)}
 			<span class="flex shrink-0">

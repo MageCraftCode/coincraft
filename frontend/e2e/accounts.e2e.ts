@@ -161,6 +161,46 @@ test.describe('account order', () => {
 		await expect(rows(page)).toHaveText([/E2E Alpha/, /E2E Bravo/, /E2E Charlie/]);
 	});
 
+	test('order_overlapping_saves_end_consistent', async ({ page }, info) => {
+		await seed(page, info, 'overlap');
+		await page.goto('/settings?tab=accounts');
+		await expect(rows(page)).toHaveCount(3);
+		let puts = 0;
+		await page.route('**/api/accounts/order', async (route) => {
+			if (route.request().method() !== 'PUT') return route.continue();
+			// First save is slow and fine, the second is refused.
+			if (++puts === 1) {
+				await new Promise((r) => setTimeout(r, 700));
+				return route.continue();
+			}
+			return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'invalid_account_order', message: 'x' }) });
+		});
+		await page.getByRole('button', { name: 'Move E2E Charlie up' }).click();
+		await page.getByRole('button', { name: 'Move E2E Alpha down' }).click();
+		await expect(page.getByRole('alert')).toHaveText('The account order could not be saved. Reload and try again.');
+		// UI shows what the server kept (the first save), also after a reload.
+		await expect(rows(page)).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
+		expect(puts).toBe(2);
+		await page.unroute('**/api/accounts/order');
+		await page.reload();
+		await expect(rows(page)).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
+	});
+
+	test('order_keyboard_moves_repeat', async ({ page }, info) => {
+		await seed(page, info, 'kbd');
+		await page.goto('/settings?tab=accounts');
+		await expect(rows(page)).toHaveCount(3);
+		const grip = page.getByRole('button', { name: 'Reorder E2E Alpha by dragging' });
+		await grip.focus();
+		// page.keyboard (not locator.press) so a lost focus would show.
+		await page.keyboard.press('ArrowDown');
+		await page.keyboard.press('ArrowDown');
+		await expect(rows(page)).toHaveText([/E2E Bravo/, /E2E Charlie/, /E2E Alpha/]);
+		await expect(grip).toBeFocused();
+		await page.keyboard.press('ArrowUp');
+		await expect(rows(page)).toHaveText([/E2E Bravo/, /E2E Alpha/, /E2E Charlie/]);
+	});
+
 	test('order_by_drag_in_panel', async ({ page }, info) => {
 		await seed(page, info, 'drag');
 		await page.goto('/expenses');

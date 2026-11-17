@@ -8,6 +8,7 @@
 	import { formatMoney } from '#lib/money.ts';
 	import { bounds, labelOf, neighbourMonth, period, pruneExcluded, rangeError, rangeLabel, rangeNumeric, setExcluded, setMonth, setRange, shiftMonth, toggleAccount } from '#lib/period.svelte.ts';
 	import { loadSummary, summary } from '#lib/summary.svelte.ts';
+	import { orderSaver } from '#lib/orderSaver.ts';
 	import SortableList from './SortableList.svelte';
 	import TransferForm from './TransferForm.svelte';
 
@@ -27,23 +28,15 @@
 	const icon = (a: Schemas['AccountOut']) => (a.shared ? Users : ({ cash: Wallet, bank: Landmark, card: CreditCard, savings: PiggyBank } as Record<string, typeof Wallet>)[a.type] ?? Landmark);
 
 	let orderError = $state('');
-	// Last list the server confirmed: a refused save puts this back, even when saves overlap.
-	let confirmed: Schemas['AccountOut'][] = [];
-	// Optimistic: show the new order now, put it back if the server refuses. Archived accounts follow the live ones.
-	async function reorder(next: Schemas['AccountOut'][]) {
-		const full = [...next, ...accounts.filter((a) => a.archived)];
-		accounts = full;
+	// Optimistic: show the new order now; the saver reloads the server's list if a save fails. Archived accounts follow the live ones.
+	const save = orderSaver((ids) => client.PUT('/accounts/order', { body: { ids } }), () => refresh(), (code) => (orderError = errorText(code)));
+	function reorder(next: Schemas['AccountOut'][]) {
+		accounts = [...next, ...accounts.filter((a) => a.archived)];
 		orderError = '';
-		try {
-			await client.PUT('/accounts/order', { body: { ids: full.map((a) => a.id) } });
-			confirmed = full;
-		} catch (err) {
-			accounts = confirmed;
-			orderError = errorText(codeOf(err));
-		}
+		save(accounts.map((a) => a.id));
 	}
 	async function refresh() {
-		accounts = confirmed = await ok(client.GET('/accounts'));
+		accounts = await ok(client.GET('/accounts'));
 		pruneExcluded(accounts.filter((a) => !a.archived).map((a) => a.id));
 	}
 	onMount(() => {
