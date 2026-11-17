@@ -7,10 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
-New migrations 0036 to 0050 (two-factor-disabled notice, instance settings, activity log, admin users, required two-step verification, bank-template overrides, rule matching, review undo, account idempotency, recurring transfers, hidden accounts, remembered sign-in, OAuth): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade.
+New migrations 0036 to 0052 (two-factor-disabled notice, instance settings, activity log, admin users, required two-step verification, bank-template overrides, rule matching, review undo, account idempotency, recurring transfers, hidden accounts, remembered sign-in, OAuth, side of the + button, account order): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade.
 
 ### Added
 
+- Account order: each user orders their accounts by dragging or with the arrows, in the accounts panel and in Settings, Accounts; the entry form, the panel and the MCP `accounts` tool follow it (`PUT /accounts/order`; `sort_order` stays as a tiebreak; migration 0052).
+- Settings: choose the side of the + button on small screens (migration 0051); the tag picker searches as you type and offers to create the tag, and Enter picks an exact match or creates it.
 - `just deploy` (`deploy/deploy.sh`): one command to upgrade the stack in `COINCRAFT_STACK`. It builds the committed `main`, dumps the database, migrates, switches and waits for health; it rolls back to the previous image if the switch fails before any migration ran, and otherwise leaves the app stopped with the dump path printed. Prunes old rollback images and dumps (`COINCRAFT_DEPLOY_KEEP`).
 - Connect the Claude app to `/mcp` with OAuth 2.1 (needs `PUBLIC_URL`; migration 0050): sign in, choose the permissions on a consent page, and revoke the app in Settings, API tokens, Connected apps.
 - Sign-in: "Keep me signed in" (30 days idle / 90 absolute), "Don't ask for the code on this device for 30 days" (trusted devices, listed and removable in Settings, Security; migration 0049) and "Remember my username".

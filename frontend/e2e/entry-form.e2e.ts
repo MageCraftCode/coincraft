@@ -321,21 +321,19 @@ test('select_caret_is_inside_the_clickable_select', async ({ page }, info) => {
 	}
 });
 
-test('tag_search_enter_picks_first_match_else_creates', async ({ page }, info) => {
+test('tag_search_enter_picks_exact_else_creates', async ({ page }, info) => {
 	await setup(page, info, 'tagenter');
 	for (const name of ['streaming', 'streamer', 'upstream']) await post(page, info, '/api/tags', { name });
 	const dialog = await openForm(page);
 	const search = dialog.getByLabel('New tag');
-	await search.fill('stream'); // no exact match, three matches: Enter takes the first rendered one only
-	const chips = dialog.locator('button[aria-pressed]');
-	await expect(chips).toHaveCount(3);
-	const first = (await chips.first().innerText()).trim();
+	await search.fill('stream'); // three fuzzy matches but no exact one: Enter creates, it never picks a lookalike
+	await expect(dialog.locator('button[aria-pressed]')).toHaveCount(3);
 	await search.press('Enter');
-	await expect(dialog.getByRole('button', { name: first })).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.getByRole('button', { name: 'stream', exact: true })).toHaveAttribute('aria-pressed', 'true');
 	await expect(dialog.locator('button[aria-pressed=true]')).toHaveCount(1);
-	await search.fill('gimnasio'); // nothing matches: Enter creates
+	await search.fill('STREAMER'); // exact match ignoring case: Enter selects the existing tag
 	await search.press('Enter');
-	await expect(dialog.getByRole('button', { name: 'gimnasio' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(dialog.getByRole('button', { name: 'streamer' })).toHaveAttribute('aria-pressed', 'true');
 	const tags = (await (await page.request.get('/api/tags')).json()) as { name: string }[];
-	expect(tags.map((t) => t.name).sort()).toEqual(['gimnasio', 'streamer', 'streaming', 'upstream']);
+	expect(tags.map((t) => t.name).sort()).toEqual(['stream', 'streamer', 'streaming', 'upstream']);
 });

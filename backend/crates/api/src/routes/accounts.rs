@@ -31,6 +31,7 @@ pub struct AccountOut {
     pub balance_limit: Option<String>,
     pub below_limit: bool,
     pub archived: bool,
+    /// Tiebreak for accounts the viewer has not placed; the list itself comes in the viewer's own order.
     pub sort_order: i32,
     pub access: String,
     pub shared: bool,
@@ -129,7 +130,8 @@ pub struct OrderIn {
 }
 
 /// `PUT /api/accounts/order`: the caller's own display order of the accounts they can see; accounts
-/// left out sort last. Never touches other users' order.
+/// left out sort last, by `sort_order` and then name. `sort_order` stays only as that tiebreak. Never
+/// touches other users' order.
 #[utoipa::path(put, path = "/accounts/order", request_body = OrderIn, responses((status = 204, description = "Saved")))]
 pub async fn put_order(
     State(st): State<AppState>,
@@ -393,6 +395,7 @@ pub struct AccountPatch {
     balance_limit: Option<Option<String>>,
     #[serde(default, deserialize_with = "crate::util::double_option")]
     archived: Option<Option<bool>>,
+    /// Tiebreak only; a user's own order is set with `PUT /accounts/order`.
     #[serde(default, deserialize_with = "crate::util::double_option")]
     sort_order: Option<Option<i32>>,
 }

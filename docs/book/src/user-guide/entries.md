@@ -17,6 +17,8 @@
 
 A short tap on **+** adds the kind of the page you are on (an expense on Expenses, an income on Incomes). Press and hold it, right-click it, or press `Shift+Enter` or the up arrow with the button focused, to choose **Transfer**, **Income** or **Expense**. The page's own kind sits closest to the button, marked "Default here". **Transfer** needs two accounts you can write to (not archived, not view-only); with fewer it is disabled and says why.
 
+On small screens the button sits on the right by default; Settings lets you move it to the left.
+
 ## Recurring transfers
 
 In the transfer form tick **Repeat** to move money on a schedule (frequency, every N, optional end date). The date you pick is the first occurrence. A recurring transfer sends a fixed amount from the source account; if the two accounts have different currencies, the received amount is converted on each occurrence with the exchange rate of that day (one of the two accounts must be in colones). Both accounts must have the same owner.
