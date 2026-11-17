@@ -123,9 +123,9 @@ export function loadExcluded(ids: string[]): void {
 export function setExcluded(ids: string[]): void {
 	const before = period.excluded;
 	period.excluded = ids;
-	client.PATCH('/me', { body: { hidden_accounts: ids } }).then(({ error }) => {
-		if (error) period.excluded = before;
-	}, () => (period.excluded = before));
+	const send = () => client.PATCH('/me', { body: { hidden_accounts: ids } });
+	// The client throws on any non-2xx. The PATCH sets a whole list, so repeating it is safe: one retry rides out a transient 5xx.
+	send().catch(send).catch(() => (period.excluded = before));
 }
 
 /** Forget excluded ids that are no longer listed (archived or unshared accounts). */

@@ -59,6 +59,21 @@ test('panel_lists_accounts', async ({ page }, info) => {
 	await expect(p.getByRole('link', { name: 'Edit accounts' })).toHaveAttribute('href', '/settings?tab=accounts');
 });
 
+test('toggle_survives_one_failed_save', async ({ page }, info) => {
+	await seed(page, info, 'patch503');
+	let patches = 0;
+	await page.route('**/api/me', (route) => {
+		if (route.request().method() !== 'PATCH' || ++patches > 1) return route.continue();
+		return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'x' }) });
+	});
+	await page.goto('/expenses');
+	const p = await openPanel(page);
+	await p.getByRole('switch', { name: 'Include E2E A' }).click();
+	await expect.poll(() => patches).toBe(2); // the one retry went through
+	await page.waitForTimeout(500);
+	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
+});
+
 test('exclude_account_updates_totals', async ({ page }, info) => {
 	const { a, b, expense } = await seed(page, info, 'excl');
 	const today = crToday();
