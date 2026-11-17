@@ -13,6 +13,9 @@ getrandom = "0.3"
 axum = { version = "0.8.9", features = ["macros", "multipart"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10"
+# Bundled tz data: the runtime image ships no tzdata. Replaces chrono/chrono-tz (RUSTSEC-2026-0543/0555) once callers move.
+jiff = { version = "1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
+time = { version = "0.3", features = ["serde-well-known", "formatting", "parsing", "macros"] }
 clap = { version = "4", features = ["derive"] }
 hex = "0.4"
 ipnet = "2"
