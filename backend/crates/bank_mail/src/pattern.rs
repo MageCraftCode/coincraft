@@ -705,8 +705,8 @@ mod tests {
     use rust_decimal::Decimal;
     use std::str::FromStr;
 
-    fn z(s: &str) -> chrono::DateTime<chrono::Utc> {
-        s.parse().unwrap()
+    fn z(s: &str) -> time::OffsetDateTime {
+        time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).unwrap()
     }
 
     fn pat(j: &str) -> Pattern {
@@ -732,7 +732,7 @@ mod tests {
             subject: "Compra aprobada".into(),
             text: String::new(),
             html: Some(html.into()),
-            sent: Some("2026-11-10T20:00:00Z".parse().unwrap()),
+            sent: Some(z("2026-11-10T20:00:00Z")),
         }
     }
 

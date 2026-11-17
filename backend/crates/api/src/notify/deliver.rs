@@ -3,6 +3,7 @@
 //! expire, so the row is retried, not lost.
 use super::{Channel, Fanout, Kind, New, SendError, message, send};
 use crate::{AppState, db::as_user, error::AppError};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 pub const BACKOFF_MIN: [i64; 3] = [1, 5, 25];
@@ -32,7 +33,7 @@ pub struct Claimed {
     pub kind: Kind,
     pub name: String,
     /// The lease expiry this claim wrote; `record` only acts while it is still the row's `next_at`.
-    pub token: chrono::DateTime<chrono::Utc>,
+    pub token: OffsetDateTime,
 }
 
 /// Sweeps pending rows of channels that are off, then leases due rows. Worst case is an email

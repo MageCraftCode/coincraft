@@ -3,7 +3,7 @@
 #[macro_use]
 mod common;
 mod bac;
-mod dates;
+pub(crate) mod dates;
 mod davibank;
 mod html;
 mod money;
@@ -15,13 +15,13 @@ pub use html::labelled;
 pub use money::{Format, parse_money};
 
 use crate::senders::sender_domain;
-use chrono::{DateTime, Utc};
 use regex::Regex;
 use rust_decimal::Decimal;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
+use time::OffsetDateTime;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -54,7 +54,7 @@ pub struct ParsedTxn {
     pub hint: Hint,
     pub amount: Decimal,
     pub currency: &'static str,
-    pub occurred_at: DateTime<Utc>,
+    pub occurred_at: OffsetDateTime,
     pub merchant: String,
     pub payer: Option<String>,
     pub txn_key: Option<String>,
@@ -89,7 +89,7 @@ pub struct Mail {
     pub text: String,
     pub html: Option<String>,
     /// `Date:` header; templates whose body prints no time use it as the occurrence time.
-    pub sent: Option<DateTime<Utc>>,
+    pub sent: Option<OffsetDateTime>,
 }
 
 pub struct Template {
@@ -178,7 +178,7 @@ pub fn decode(raw: &[u8]) -> Result<Mail, &'static str> {
         html: msg.body_html(0).map(|t| nfc(&t)),
         sent: msg
             .date()
-            .and_then(|d| DateTime::from_timestamp(d.to_timestamp(), 0)),
+            .and_then(|d| OffsetDateTime::from_unix_timestamp(d.to_timestamp()).ok()),
     })
 }
 

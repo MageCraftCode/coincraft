@@ -18,9 +18,10 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
-use chrono::{Days, Months, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, io::Write, path::PathBuf};
+use time::Date;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 const MAX_ROWS: usize = 100_000;
@@ -66,8 +67,8 @@ fn dir(st: &AppState) -> PathBuf {
     st.attachment_dir.join("exports")
 }
 
-fn day(s: &str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+fn day(s: &str) -> Result<Date, AppError> {
+    crate::dates::try_parse_iso(s)
         .ok()
         .filter(|_| s.len() == 10)
         .ok_or(AppError::Validation("invalid_date"))
@@ -114,20 +115,17 @@ pub async fn create(
     if to_day < from_day {
         return Err(AppError::Validation("invalid_range"));
     }
-    if from_day
-        .checked_add_months(Months::new(120))
-        .is_none_or(|limit| to_day >= limit)
-    {
+    if crate::tz::add_months(from_day, 120).is_none_or(|limit| to_day >= limit) {
         return Err(AppError::Validation("range_too_long"));
     }
     let tz = &u.timezone;
     let from = bound(&r.from, tz)?;
     let to = to_day
-        .checked_add_days(Days::new(1))
+        .next_day()
         .and_then(|d| crate::state::local_midnight(d, tz))
         .ok_or(AppError::Validation("invalid_date"))?;
-    let tzp: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::UTC);
-    let now = Utc::now();
+    let tzp = crate::tz::Tz::parse_or_utc(tz);
+    let now = OffsetDateTime::now_utc();
 
     let mut tx = as_user(&st.pool, u.id).await?;
     let lang = Lang::from_code(
@@ -292,7 +290,7 @@ pub async fn create(
             format: format.into(),
             size: data.len() as i64,
             count: rows.len() as i32,
-            created_at: created_at.to_rfc3339(),
+            created_at: crate::dates::rfc3339_si(created_at, false),
         }),
     ))
 }
@@ -326,7 +324,7 @@ pub async fn list(
         format: r.format,
         size: r.size,
         count: r.row_count,
-        created_at: r.created_at.to_rfc3339(),
+        created_at: crate::dates::rfc3339_si(r.created_at, false),
     })
     .collect();
     tx.commit().await?;

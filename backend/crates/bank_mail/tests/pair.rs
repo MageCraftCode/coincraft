@@ -1,7 +1,7 @@
 use bank_mail::pair::{AccountRef, Movement, Msg, pair};
 use bank_mail::parse::{Hint, Kind, ParsedTxn};
-use chrono::{Duration, TimeZone, Utc};
 use rust_decimal::Decimal;
+use time::{Duration, macros::datetime};
 use uuid::Uuid;
 
 // Same shape as `bank_mail::pattern::template_id`: user:<domain>:<8 hex>.
@@ -31,8 +31,7 @@ fn msg_at(
             hint,
             amount: "42".parse::<Decimal>().unwrap(),
             currency: "CRC",
-            occurred_at: Utc.with_ymd_and_hms(2026, 1, 2, 12, 0, 0).unwrap()
-                + Duration::minutes(minute),
+            occurred_at: datetime!(2026-01-02 12:00 UTC) + Duration::minutes(minute),
             merchant: "test".into(),
             payer: None,
             txn_key: key.map(str::to_owned),

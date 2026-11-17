@@ -5,18 +5,21 @@
 //!
 //! Recurring rules, installments and the imported-data reconciliation stay on calendar dates.
 
+use crate::tz::add_months;
 use crate::{error::AppError, state};
-use chrono::{DateTime, Datelike, Months, NaiveDate, Utc};
+use time::{Date, OffsetDateTime};
 
 /// First day of the period labelled by the month containing `label`.
-pub fn period_start(label: NaiveDate, start_day: u32) -> NaiveDate {
-    label.with_day(start_day.clamp(1, 28)).unwrap_or(label)
+pub fn period_start(label: Date, start_day: u32) -> Date {
+    label
+        .replace_day(start_day.clamp(1, 28) as u8)
+        .unwrap_or(label)
 }
 
 /// The period named after `year`-`month`: `(first day, first day of the next period)`.
-pub fn period_bounds(year: i32, month: u32, start_day: u32) -> Option<(NaiveDate, NaiveDate)> {
-    let label = NaiveDate::from_ymd_opt(year, month, 1)?;
-    let next = label.checked_add_months(Months::new(1))?;
+pub fn period_bounds(year: i32, month: u32, start_day: u32) -> Option<(Date, Date)> {
+    let label = crate::dates::ymd(year, month, 1)?;
+    let next = add_months(label, 1)?;
     Some((
         period_start(label, start_day),
         period_start(next, start_day),
@@ -24,12 +27,12 @@ pub fn period_bounds(year: i32, month: u32, start_day: u32) -> Option<(NaiveDate
 }
 
 /// The first-of-month label of the period holding `date`.
-pub fn label_of(date: NaiveDate, start_day: u32) -> NaiveDate {
-    let first = date.with_day(1).unwrap_or(date);
-    if date.day() >= start_day.clamp(1, 28) {
+pub fn label_of(date: Date, start_day: u32) -> Date {
+    let first = date.replace_day(1).unwrap_or(date);
+    if u32::from(date.day()) >= start_day.clamp(1, 28) {
         first
     } else {
-        first.checked_sub_months(Months::new(1)).unwrap_or(first)
+        add_months(first, -1).unwrap_or(first)
     }
 }
 
@@ -38,9 +41,9 @@ pub fn month_range(
     m: &str,
     start_day: u32,
     tz: &str,
-) -> Result<(DateTime<Utc>, DateTime<Utc>), AppError> {
+) -> Result<(OffsetDateTime, OffsetDateTime), AppError> {
     let (s, e) = parse_label(m)
-        .and_then(|l| period_bounds(l.year(), l.month(), start_day))
+        .and_then(|l| period_bounds(l.year(), l.month() as u32, start_day))
         .ok_or(AppError::Validation("invalid_date"))?;
     let at = |d| state::local_midnight(d, tz);
     Ok((
@@ -49,18 +52,19 @@ pub fn month_range(
     ))
 }
 
-fn parse_label(m: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(&format!("{m}-01"), "%Y-%m-%d")
-        .ok()
-        .filter(|d| d.format("%Y-%m").to_string() == m)
+fn parse_label(m: &str) -> Option<Date> {
+    crate::dates::parse_iso(&format!("{m}-01")).filter(|d| {
+        d.format(time::macros::format_description!("[year]-[month]"))
+            .is_ok_and(|s| s == m)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    fn d(y: i32, m: u32, day: u32) -> Date {
+        crate::dates::ymd(y, m, day).unwrap()
     }
 
     #[test]
@@ -111,10 +115,10 @@ mod tests {
         assert!(month_range("2026-1", 15, "UTC").is_err());
         let (a, b) = month_range("2026-11", 15, "UTC").unwrap();
         assert_eq!(
-            (a.to_rfc3339(), b.to_rfc3339()),
+            (a, b),
             (
-                "2026-11-15T00:00:00+00:00".into(),
-                "2026-12-15T00:00:00+00:00".into()
+                time::macros::datetime!(2026-11-15 00:00 UTC),
+                time::macros::datetime!(2026-12-15 00:00 UTC)
             )
         );
     }

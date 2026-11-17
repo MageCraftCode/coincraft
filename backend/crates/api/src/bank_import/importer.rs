@@ -9,10 +9,10 @@ use bank_mail::{
     pattern::classify_layers,
     senders,
 };
-use chrono::{DateTime, NaiveDate, Utc};
 use secrecy::SecretString;
 use sqlx::PgConnection;
 use std::collections::HashSet;
+use time::{Date, Duration, OffsetDateTime, UtcOffset, macros::format_description};
 use uuid::Uuid;
 
 fn trunc_chars(s: &str, n: usize) -> String {
@@ -55,7 +55,7 @@ pub struct Preview {
     pub merchant: String,
     pub amount: rust_decimal::Decimal,
     pub currency: String,
-    pub occurred_at: DateTime<Utc>,
+    pub occurred_at: OffsetDateTime,
     /// `would_create`, or the waiting code (`unmapped`, `currency_mismatch`, `ambiguous_*`, `unpaired_transfer`).
     pub status: String,
     /// The category a rule would give it.
@@ -64,14 +64,14 @@ pub struct Preview {
 
 pub struct RawMail {
     pub msgid: u64,
-    pub internal_date: DateTime<Utc>,
+    pub internal_date: OffsetDateTime,
     pub raw: Vec<u8>,
 }
 
 /// One line of a sender's mail list: no body is downloaded for it.
 pub struct SenderMail {
     pub msgid: u64,
-    pub internal_date: DateTime<Utc>,
+    pub internal_date: OffsetDateTime,
     pub subject: String,
 }
 
@@ -86,7 +86,7 @@ pub trait Fetch {
         &self,
         address: &str,
         password: &SecretString,
-        since: NaiveDate,
+        since: Date,
         known: &HashSet<u64>,
         extra: &[String],
     ) -> Result<Vec<RawMail>, MailError>;
@@ -97,7 +97,7 @@ pub trait Fetch {
         address: &str,
         password: &SecretString,
         domain: &str,
-        since: NaiveDate,
+        since: Date,
     ) -> Result<Vec<SenderMail>, MailError>;
 
     /// Bodies of the newest mails (at most `MAX_SENDER_MAILS`) from one sender domain, or only those in `only`.
@@ -106,7 +106,7 @@ pub trait Fetch {
         address: &str,
         password: &SecretString,
         domain: &str,
-        since: NaiveDate,
+        since: Date,
         only: Option<&[u64]>,
     ) -> Result<Vec<RawMail>, MailError>;
 
@@ -115,7 +115,7 @@ pub trait Fetch {
         &self,
         address: &str,
         password: &SecretString,
-        since: NaiveDate,
+        since: Date,
     ) -> Result<usize, MailError>;
 
     /// Mails per other-bank domain (`senders::OTHER_BANKS`) since `since`, header-only searches, domains with none
@@ -124,7 +124,7 @@ pub trait Fetch {
         &self,
         address: &str,
         password: &SecretString,
-        since: NaiveDate,
+        since: Date,
     ) -> Result<Vec<(&'static str, usize)>, MailError>;
 
     /// The raw message with Gmail id `msgid` (read-only, `BODY.PEEK`), or None when it is no longer in the mailbox.
@@ -199,10 +199,7 @@ mod fake {
         if address.contains("+today") {
             let first = std::fs::read(format!("{dir}/bac/purchase-1.fixture.txt"))
                 .expect("fake mailbox fixture");
-            let now = (Utc::now() - chrono::Duration::minutes(1))
-                .with_timezone(&chrono_tz::America::Costa_Rica)
-                .format("%b %-d, %Y, %H:%M")
-                .to_string();
+            let now = mail_time(OffsetDateTime::now_utc() - Duration::minutes(1));
             let raw = String::from_utf8_lossy(&first)
                 .replace("476527", "476529")
                 .replace("CRC 32,339.51", "CRC 20,000.00")
@@ -286,9 +283,24 @@ mod fake {
     }
 }
 
-fn imap_date(s: &str) -> DateTime<Utc> {
-    DateTime::parse_from_str(s.trim(), "%d-%b-%Y %H:%M:%S %z")
-        .map_or_else(|_| Utc::now(), |d| d.to_utc())
+/// A BAC mail's local time ("Nov 9, 2023, 18:29"), for the fake mailbox.
+#[cfg(any(test, feature = "e2e-fake-mail"))]
+fn mail_time(now: OffsetDateTime) -> String {
+    crate::tz::local_datetime(now, &crate::tz::Tz::parse(crate::tz::DEFAULT_TZ))
+        .format(format_description!(
+            "[month repr:short] [day padding:none], [year], [hour]:[minute]"
+        ))
+        .expect("a local date-time formats")
+}
+
+fn imap_date(s: &str) -> OffsetDateTime {
+    OffsetDateTime::parse(
+        s.trim(),
+        format_description!(
+            "[day padding:none]-[month repr:short case_sensitive:false]-[year] [hour]:[minute]:[second] [offset_hour sign:mandatory][offset_minute]"
+        ),
+    )
+    .map_or_else(|_| OffsetDateTime::now_utc(), |d| d.to_offset(UtcOffset::UTC))
 }
 
 /// UIDs grow with arrival: the last ones are the newest.
@@ -304,7 +316,7 @@ impl Fetch for Imap {
         &self,
         address: &str,
         password: &SecretString,
-        since: NaiveDate,
+        since: Date,
         known: &HashSet<u64>,
         extra: &[String],
     ) -> Result<Vec<RawMail>, MailError> {
@@ -325,7 +337,7 @@ impl Fetch for Imap {
                 .filter(|(id, _)| !known.contains(id))
                 .map(|(id, raw)| RawMail {
                     msgid: id,
-                    internal_date: Utc::now(),
+                    internal_date: OffsetDateTime::now_utc(),
                     raw,
                 })
                 .collect());
@@ -362,17 +374,17 @@ impl Fetch for Imap {
         address: &str,
         password: &SecretString,
         domain: &str,
-        since: NaiveDate,
+        since: Date,
     ) -> Result<Vec<SenderMail>, MailError> {
         #[cfg(feature = "e2e-fake-mail")]
         if fake::mails().is_some() {
             fake::login(password)?;
-            let base = Utc::now() - chrono::Duration::days(1);
+            let base = OffsetDateTime::now_utc() - Duration::days(1);
             return Ok(fake::unknown(domain, address)
                 .into_iter()
                 .map(|(msgid, raw)| SenderMail {
                     msgid,
-                    internal_date: base - chrono::Duration::hours(msgid as i64),
+                    internal_date: base - Duration::hours(msgid as i64),
                     subject: parse::decode(&raw).map(|d| d.subject).unwrap_or_default(),
                 })
                 .collect());
@@ -401,7 +413,7 @@ impl Fetch for Imap {
         address: &str,
         password: &SecretString,
         domain: &str,
-        since: NaiveDate,
+        since: Date,
         only: Option<&[u64]>,
     ) -> Result<Vec<RawMail>, MailError> {
         #[cfg(feature = "e2e-fake-mail")]
@@ -412,7 +424,7 @@ impl Fetch for Imap {
                 .filter(|(id, _)| only.is_none_or(|o| o.contains(id)))
                 .map(|(msgid, raw)| RawMail {
                     msgid,
-                    internal_date: Utc::now(),
+                    internal_date: OffsetDateTime::now_utc(),
                     raw,
                 })
                 .collect());
@@ -471,7 +483,7 @@ impl Fetch for Imap {
         &self,
         address: &str,
         password: &SecretString,
-        since: NaiveDate,
+        since: Date,
     ) -> Result<usize, MailError> {
         #[cfg(feature = "e2e-fake-mail")]
         if let Some(m) = fake::mails() {
@@ -493,7 +505,7 @@ impl Fetch for Imap {
         &self,
         address: &str,
         password: &SecretString,
-        since: NaiveDate,
+        since: Date,
     ) -> Result<Vec<(&'static str, usize)>, MailError> {
         #[cfg(feature = "e2e-fake-mail")]
         if fake::mails().is_some() {
@@ -526,7 +538,7 @@ pub async fn run_source(
     st: &AppState,
     owner: Uuid,
     source_id: Uuid,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Result<RunReport, AppError> {
     run_with(st, owner, source_id, now, &Imap).await
 }
@@ -543,7 +555,7 @@ pub async fn tick(st: &AppState) {
         Err(e) => return drop(AppError::from(e)),
     };
     for d in due {
-        if let Err(e) = run_source(st, d.owner, d.source_id, Utc::now()).await {
+        if let Err(e) = run_source(st, d.owner, d.source_id, OffsetDateTime::now_utc()).await {
             tracing::warn!(source = %d.source_id, error = ?e, "bank import run failed");
         }
     }
@@ -557,7 +569,7 @@ pub async fn run_with<F: Fetch>(
     st: &AppState,
     owner: Uuid,
     source_id: Uuid,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
     fetch: &F,
 ) -> Result<RunReport, AppError> {
     let Some(_lock) = lock(st, owner, source_id).await? else {
@@ -594,7 +606,7 @@ pub async fn release(
     st: &AppState,
     owner: Uuid,
     source_id: Uuid,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Result<RunReport, AppError> {
     let Some(_lock) = lock(st, owner, source_id).await? else {
         // the run in progress, or the next tick, pairs it with the new map
@@ -615,7 +627,7 @@ async fn run_locked<F: Fetch>(
     st: &AppState,
     owner: Uuid,
     source_id: Uuid,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
     fetch: &F,
 ) -> Result<RunReport, AppError> {
     let src = store::source(&mut *as_user(&st.pool, owner).await?, source_id).await?;
@@ -720,7 +732,7 @@ async fn stop(
     src: &store::Source,
     mode: &str,
     secret: Option<Uuid>,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
     code: &str,
     notify_user: bool,
 ) -> Result<RunReport, AppError> {
@@ -738,7 +750,7 @@ async fn stop(
                 dedup_key: format!(
                     "mail_paused:{}:{}",
                     src.id,
-                    src.last_ok_at.map_or(0, |t| t.timestamp())
+                    src.last_ok_at.map_or(0, |t| t.unix_timestamp())
                 ),
             },
             notify::Fanout::All,
@@ -766,7 +778,7 @@ pub async fn pause_rejected(
         src,
         &src.state,
         secret,
-        Utc::now(),
+        OffsetDateTime::now_utc(),
         "auth_failed",
         true,
     )
@@ -869,8 +881,8 @@ pub(super) fn account_key(txn: &parse::ParsedTxn) -> Option<(String, String, Str
 async fn pair_pending(
     st: &AppState,
     owner: Uuid,
-    now: DateTime<Utc>,
-    book_from: Option<NaiveDate>,
+    now: OffsetDateTime,
+    book_from: Option<Date>,
     dry_run: bool,
     report: &mut RunReport,
 ) -> Result<(), AppError> {
@@ -1052,11 +1064,11 @@ fn movement_msgids(m: &Movement) -> &[u64] {
 async fn apply(
     st: &AppState,
     owner: Uuid,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
     dry_run: bool,
     movement: &Movement,
     mismatch: &impl Fn(u64) -> bool,
-) -> Result<(usize, usize, Option<(Uuid, DateTime<Utc>)>), AppError> {
+) -> Result<(usize, usize, Option<(Uuid, OffsetDateTime)>), AppError> {
     let mut tx = as_user(&st.pool, owner).await?;
     let mut booked = None;
     let out = match movement {
@@ -1173,7 +1185,7 @@ enum Link {
 #[derive(Debug, Clone)]
 struct Occurrence {
     rule: Uuid,
-    day: NaiveDate,
+    day: Date,
     /// The occurrence entry, when the job already made it.
     entry: Option<Uuid>,
     /// Signed amount the occurrence plans.
@@ -1187,7 +1199,7 @@ struct Occurrence {
 
 /// Closest amount, then closest date; a tie on both is ambiguous. Only occurrences within their rule's amount
 /// margin count; if some fit by date but none by amount, Review decides.
-fn pick(found: Vec<Occurrence>, day: NaiveDate) -> Link {
+fn pick(found: Vec<Occurrence>, day: Date) -> Link {
     let any = !found.is_empty();
     let mut found: Vec<_> = found
         .into_iter()
@@ -1202,7 +1214,7 @@ fn pick(found: Vec<Occurrence>, day: NaiveDate) -> Link {
     let key = |o: &Occurrence| {
         (
             (o.expected - o.amount).abs(),
-            (o.day - day).num_days().abs(),
+            (o.day - day).whole_days().abs(),
         )
     };
     found.sort_by_key(key);
@@ -1234,7 +1246,7 @@ async fn occurrence_for(tx: &mut PgConnection, movement: &Movement) -> Result<Li
         .fetch_one(&mut *tx)
         .await?;
     let day = crate::state::local_date(txn.occurred_at, &tz);
-    let widest = chrono::Days::new(15);
+    let widest = Duration::days(15);
     let ids: Vec<Uuid> = rules.iter().map(|r| r.id).collect();
     let made =
         store::made_occurrences(tx, &ids, day - widest, day + widest, *account, kind).await?;
@@ -1243,14 +1255,11 @@ async fn occurrence_for(tx: &mut PgConnection, movement: &Movement) -> Result<Li
         let Some(freq) = crate::recurrence::Freq::parse(&r.freq) else {
             continue;
         };
-        let window = chrono::Days::new(r.match_days.max(0) as u64);
+        let window = Duration::days(i64::from(r.match_days.max(0)));
         let start = r
             .anchor
             .max(crate::state::local_date(r.created_at, &tz))
-            .max(
-                r.done_through
-                    .map_or(NaiveDate::MIN, |d| d + chrono::Days::new(1)),
-            );
+            .max(r.done_through.map_or(Date::MIN, |d| d + Duration::days(1)));
         let planned = money::signed(signed_kind, r.amount);
         let amount = money::signed(signed_kind, txn.amount);
         for d in crate::recurrence::occurrences(
@@ -1289,7 +1298,7 @@ async fn book_new(
     owner: Uuid,
     movement: &Movement,
     link: &Link,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Result<(usize, Uuid, bool), AppError> {
     let msgids = movement_msgids(movement);
     let first = *msgids.first().ok_or(AppError::Internal)?;
@@ -1457,7 +1466,7 @@ mod tests {
             );
             self.mails.lock().unwrap().push(RawMail {
                 msgid,
-                internal_date: Utc::now(),
+                internal_date: OffsetDateTime::now_utc(),
                 raw: if from.is_empty() {
                     std::fs::read(path).unwrap()
                 } else {
@@ -1476,7 +1485,7 @@ mod tests {
             &self,
             _: &str,
             _: &SecretString,
-            _: NaiveDate,
+            _: Date,
             _: &HashSet<u64>,
             _: &[String],
         ) -> Result<Vec<RawMail>, MailError> {
@@ -1503,7 +1512,7 @@ mod tests {
             _: &str,
             _: &SecretString,
             _: &str,
-            _: NaiveDate,
+            _: Date,
         ) -> Result<Vec<SenderMail>, MailError> {
             Ok(vec![])
         }
@@ -1513,7 +1522,7 @@ mod tests {
             _: &str,
             _: &SecretString,
             _: &str,
-            _: NaiveDate,
+            _: Date,
             _: Option<&[u64]>,
         ) -> Result<Vec<RawMail>, MailError> {
             Ok(vec![])
@@ -1534,7 +1543,7 @@ mod tests {
                 .map(|m| m.raw.clone()))
         }
 
-        async fn count(&self, _: &str, _: &SecretString, _: NaiveDate) -> Result<usize, MailError> {
+        async fn count(&self, _: &str, _: &SecretString, _: Date) -> Result<usize, MailError> {
             if *self.auth_fails.lock().unwrap() {
                 return Err(MailError::Auth);
             }
@@ -1545,7 +1554,7 @@ mod tests {
             &self,
             _: &str,
             _: &SecretString,
-            _: NaiveDate,
+            _: Date,
         ) -> Result<Vec<(&'static str, usize)>, MailError> {
             Ok(Vec::new())
         }
@@ -1621,7 +1630,7 @@ mod tests {
     }
 
     async fn run(e: &Env, f: &Fake) -> RunReport {
-        run_with(&e.st, e.owner, e.source, Utc::now(), f)
+        run_with(&e.st, e.owner, e.source, OffsetDateTime::now_utc(), f)
             .await
             .unwrap()
     }
@@ -1779,9 +1788,7 @@ mod tests {
         let e = notifying_env(pool).await;
         let f = Fake::new();
         // Costa Rica is UTC-6: the mail's local date, set to the current local time
-        let today = (Utc::now() - chrono::Duration::hours(6))
-            .format("%b %-d, %Y, %H:%M")
-            .to_string();
+        let today = mail_time(OffsetDateTime::now_utc());
         f.add_replacing("bac", "purchase-1", 11, "Nov 9, 2023, 18:29", &today);
         assert_eq!(run(&e, &f).await.entries_created, 1);
         let notices = entry_notices(&e).await;
@@ -2036,13 +2043,20 @@ mod tests {
                 to: b,
                 amount: "32339.51".parse().unwrap(),
                 currency: "CRC".into(),
-                occurred_at: Utc::now(),
+                occurred_at: time::OffsetDateTime::now_utc(),
                 merchant: "Traslado".into(),
             }),
         };
-        apply(&e.st, e.owner, Utc::now(), false, &up, &|_| false)
-            .await
-            .unwrap();
+        apply(
+            &e.st,
+            e.owner,
+            OffsetDateTime::now_utc(),
+            false,
+            &up,
+            &|_| false,
+        )
+        .await
+        .unwrap();
     }
 
     #[sqlx::test(migrations = "../../migrations")]
@@ -2069,7 +2083,7 @@ mod tests {
         let raw = format!("From: avisos{}baccredomatic.com\r\nSubject: Traslado propio\r\nDate: Mon, 10 Nov 2025 12:00:00 +0000\r\nContent-Type: text/plain\r\n\r\nMonto: CRC 5000.00\r\nFecha: 10/11/2025\r\nComercio: Traslado\r\nterminada en 4444\r\n", '@').into_bytes();
         f.mails.lock().unwrap().push(RawMail {
             msgid: 31,
-            internal_date: Utc::now(),
+            internal_date: OffsetDateTime::now_utc(),
             raw,
         });
         // read by the own pattern (txn), then waiting for its other leg: a user pattern carries no bare reference, so
@@ -2206,9 +2220,16 @@ mod tests {
             into_msgid: 11,
             msgids: vec![12],
         };
-        apply(&e.st, e.owner, Utc::now(), false, &merge, &|_| false)
-            .await
-            .unwrap();
+        apply(
+            &e.st,
+            e.owner,
+            OffsetDateTime::now_utc(),
+            false,
+            &merge,
+            &|_| false,
+        )
+        .await
+        .unwrap();
         let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
         let same = sqlx::query_scalar!(
             r#"SELECT count(DISTINCT entry_id) AS "n!" FROM inbound_message WHERE x_gm_msgid IN (11, 12)"#
@@ -2268,7 +2289,7 @@ mod tests {
         apply(
             &e.st,
             e.owner,
-            Utc::now(),
+            OffsetDateTime::now_utc(),
             false,
             &single(vec![11]),
             &|_| false,
@@ -2278,7 +2299,7 @@ mod tests {
         let second = apply(
             &e.st,
             e.owner,
-            Utc::now(),
+            OffsetDateTime::now_utc(),
             false,
             &single(vec![12, 11]),
             &|_| false,
@@ -2334,7 +2355,7 @@ mod tests {
         assert_eq!(seen, 0);
         drop(tx);
         let f = Fake::new();
-        let r = run_with(&e.st, other, e.source, Utc::now(), &f).await;
+        let r = run_with(&e.st, other, e.source, OffsetDateTime::now_utc(), &f).await;
         assert!(matches!(r, Err(AppError::NotFound)));
         assert_eq!(f.calls.load(Ordering::SeqCst), 0);
     }
@@ -2346,7 +2367,7 @@ mod tests {
         slow.delay = std::time::Duration::from_secs(30);
         let cut = tokio::time::timeout(
             std::time::Duration::from_millis(300),
-            run_with(&e.st, e.owner, e.source, Utc::now(), &slow),
+            run_with(&e.st, e.owner, e.source, OffsetDateTime::now_utc(), &slow),
         )
         .await;
         assert!(cut.is_err());
@@ -2372,7 +2393,7 @@ mod tests {
         let quick = Fake::new();
         let (mine, theirs) = tokio::join!(run(&e, &slow), async {
             tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-            run_with(&e.st, other, e.source, Utc::now(), &quick).await
+            run_with(&e.st, other, e.source, OffsetDateTime::now_utc(), &quick).await
         });
         assert!(!mine.skipped);
         assert!(matches!(theirs, Err(AppError::NotFound)));
@@ -2412,7 +2433,7 @@ mod tests {
             amount.parse::<rust_decimal::Decimal>().unwrap(),
             text,
             variable,
-            anchor.parse::<NaiveDate>().unwrap()
+            crate::testutil::day(&anchor)
         )
         .fetch_one(&mut *tx)
         .await
@@ -2473,7 +2494,7 @@ mod tests {
             monthly_report: u.monthly_report,
             month_start_day: u.month_start_day,
         };
-        crate::notify::triggers::recurring(&e.st, &u, now.parse().unwrap())
+        crate::notify::triggers::recurring(&e.st, &u, crate::testutil::at(now))
             .await
             .unwrap()
     }
@@ -2487,7 +2508,7 @@ mod tests {
         review: String,
         mail: bool,
         time_known: bool,
-        at: DateTime<Utc>,
+        at: OffsetDateTime,
     }
 
     async fn booked(e: &Env) -> Vec<Booked> {
@@ -2527,7 +2548,7 @@ mod tests {
             .replace("Nov 9, 2023, 18:29", when);
         f.mails.lock().unwrap().push(RawMail {
             msgid,
-            internal_date: Utc::now(),
+            internal_date: OffsetDateTime::now_utc(),
             raw: raw.into_bytes(),
         });
     }
@@ -2581,11 +2602,7 @@ mod tests {
                 "none"
             )
         );
-        assert!(
-            b.mail
-                && b.time_known
-                && b.at == "2023-11-10T00:29:00Z".parse::<DateTime<Utc>>().unwrap()
-        );
+        assert!(b.mail && b.time_known && b.at == crate::testutil::at("2023-11-10T00:29:00Z"));
         let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
         let points = sqlx::query_scalar!("SELECT entry_id FROM inbound_message")
             .fetch_one(&mut *tx)

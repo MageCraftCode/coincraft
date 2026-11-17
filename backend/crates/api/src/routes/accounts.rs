@@ -14,6 +14,7 @@ use crate::{
 use axum::{Json, extract::State, http::StatusCode};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -64,7 +65,7 @@ pub(crate) async fn account_out(
     .fetch_all(&mut *tx)
     .await?;
     let main = me.main_currency;
-    let now = chrono::Utc::now();
+    let now = OffsetDateTime::now_utc();
     let day = sharing::cr_date(now);
     let rates = if rows.iter().any(|r| r.currency != main) {
         sharing::load_rates(tx, day, day).await?
@@ -199,9 +200,9 @@ pub async fn adjust(
         .as_deref()
         .map(|s| parse_time(s, &u.timezone))
         .transpose()?
-        .unwrap_or_else(chrono::Utc::now);
+        .unwrap_or_else(OffsetDateTime::now_utc);
     // A correction to today's bank balance is never planned (and a due-day alert must not fire).
-    if at > chrono::Utc::now() {
+    if at > OffsetDateTime::now_utc() {
         return Err(AppError::Validation("adjust_in_future"));
     }
     let note = r.note.filter(|n| !n.trim().is_empty());
@@ -1508,12 +1509,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(pair, None, "the other leg survives, unpaired");
-        let from = chrono::DateTime::parse_from_rfc3339("2026-10-01T00:00:00Z")
-            .unwrap()
-            .to_utc();
-        let to = chrono::DateTime::parse_from_rfc3339("2026-11-01T00:00:00Z")
-            .unwrap()
-            .to_utc();
+        let from = crate::testutil::at("2026-10-01T00:00:00Z");
+        let to = crate::testutil::at("2026-11-01T00:00:00Z");
         let v = crate::sharing::entries_for(&mut tx, from, to)
             .await
             .unwrap();

@@ -11,6 +11,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     sync::atomic::Ordering,
 };
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 macro_rules! kinds {
@@ -174,7 +175,7 @@ impl FromRequestParts<AppState> for ClientIp {
 
 /// The notification tick runs every minute; the prune runs once a day (`st.audit_pruned` holds the day).
 pub async fn prune_if_due(st: &AppState) {
-    let day = chrono::Utc::now().timestamp() / 86_400;
+    let day = OffsetDateTime::now_utc().unix_timestamp() / 86_400;
     if st.audit_pruned.swap(day, Ordering::Relaxed) == day {
         return;
     }

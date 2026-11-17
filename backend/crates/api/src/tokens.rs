@@ -9,6 +9,7 @@ use crate::{
 };
 use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -154,10 +155,10 @@ pub async fn list(
                 created: fmt_local_date(r.created_at, tz),
                 expires: fmt_local_date(r.expires_at, tz),
                 last_used: r.last_used_at.map(|d| fmt_local(d, tz)),
-                created_at: r.created_at.to_rfc3339(),
-                expires_at: r.expires_at.to_rfc3339(),
-                last_used_at: r.last_used_at.map(|d| d.to_rfc3339()),
-                expires_soon: r.expires_at < chrono::Utc::now() + chrono::Duration::days(14),
+                created_at: crate::dates::rfc3339_si(r.created_at, false),
+                expires_at: crate::dates::rfc3339_si(r.expires_at, false),
+                last_used_at: r.last_used_at.map(|d| crate::dates::rfc3339_si(d, false)),
+                expires_soon: r.expires_at < OffsetDateTime::now_utc() + time::Duration::days(14),
             })
             .collect(),
     ))

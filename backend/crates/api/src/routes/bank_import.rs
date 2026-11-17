@@ -24,10 +24,10 @@ use crate::{
 };
 use axum::{Json, extract::State, http::StatusCode};
 use bank_mail::{MailError, parse::Hint};
-use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgConnection;
+use time::{Date, Duration, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -154,12 +154,13 @@ async fn load(st: &AppState, u: &crate::session::AuthUser) -> Result<SourceOut, 
     Ok(SourceOut {
         state: src.as_ref().map_or("none".into(), |s| s.state.clone()),
         address: src.as_ref().map(|s| s.address.clone()),
-        since: src.as_ref().map(|s| s.since.format("%d/%m/%y").to_string()),
+        since: src.as_ref().map(|s| crate::dates::fmt_dmy(s.since)),
         book_from: src
             .as_ref()
             .and_then(|s| s.book_from)
             .map(|d| d.to_string()),
-        today: crate::state::fmt_local_input(Utc::now(), &u.timezone)[..10].to_owned(),
+        today: crate::state::fmt_local_input(OffsetDateTime::now_utc(), &u.timezone)[..10]
+            .to_owned(),
         paused_from: src.as_ref().and_then(|s| s.paused_from.clone()),
         last_run_at: src.as_ref().and_then(|s| s.last_run_at).map(fmt),
         last_ok_at: src.as_ref().and_then(|s| s.last_ok_at).map(fmt),
@@ -207,12 +208,9 @@ pub async fn put_source(
     let book_from = b
         .book_from
         .as_deref()
-        .map(|d| {
-            NaiveDate::parse_from_str(d, "%Y-%m-%d")
-                .map_err(|_| AppError::Validation("invalid_date"))
-        })
+        .map(|d| crate::dates::try_parse_iso(d).map_err(|_| AppError::Validation("invalid_date")))
         .transpose()?;
-    let since = Utc::now().date_naive() - Duration::days(LOOKBACK_DAYS);
+    let since = OffsetDateTime::now_utc().date() - Duration::days(LOOKBACK_DAYS);
     let mut tx = as_user(&st.pool, u.id).await?;
     // Once reading was active, moving the cutoff back would book mails the ledger may already cover.
     if let Some(new) = book_from {
@@ -338,7 +336,7 @@ pub async fn probe<F: Fetch>(
     };
     let since = src
         .map(|s| s.since)
-        .unwrap_or_else(|| Utc::now().date_naive() - Duration::days(LOOKBACK_DAYS));
+        .unwrap_or_else(|| OffsetDateTime::now_utc().date() - Duration::days(LOOKBACK_DAYS));
     let secret = secrecy::SecretString::from(password.as_str());
     drop(password);
     Ok(match fetch.count(&address, &secret, since).await {
@@ -398,7 +396,7 @@ pub async fn dry_run_with<F: Fetch>(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    bank_import::run_with(st, owner, src.id, Utc::now(), fetch).await
+    bank_import::run_with(st, owner, src.id, OffsetDateTime::now_utc(), fetch).await
 }
 
 /// "Leer ahora": one run of an active or dry-run source.
@@ -411,7 +409,7 @@ pub async fn run_now_with<F: Fetch>(
     if !matches!(src.state.as_str(), "dry_run" | "active") {
         return Err(AppError::Conflict("not_running"));
     }
-    bank_import::run_with(st, owner, src.id, Utc::now(), fetch).await
+    bank_import::run_with(st, owner, src.id, OffsetDateTime::now_utc(), fetch).await
 }
 
 #[derive(Serialize, ToSchema)]
@@ -840,7 +838,7 @@ async fn release(st: &AppState, owner: Uuid) -> Result<RunReport, AppError> {
         .fetch_optional(&mut *as_user(&st.pool, owner).await?)
         .await?;
     match src {
-        Some(id) => bank_import::release(st, owner, id, Utc::now()).await,
+        Some(id) => bank_import::release(st, owner, id, OffsetDateTime::now_utc()).await,
         None => Ok(RunReport::default()),
     }
 }
@@ -1365,7 +1363,7 @@ fn suggest(
     rates: &sharing::Rates,
     cur: &str,
     amount: rust_decimal::Decimal,
-    d: NaiveDate,
+    d: Date,
 ) -> Vec<ReviewSuggestion> {
     let leg = |c: &str| match c {
         "CRC" => Some((None, rust_decimal::Decimal::ONE)),
@@ -1382,12 +1380,7 @@ fn suggest(
             Some(ReviewSuggestion {
                 currency: t.to_owned(),
                 amount: money::fmt2((amount * from / to).round_dp(2)),
-                day: d0
-                    .into_iter()
-                    .chain(d1)
-                    .min()?
-                    .format("%d/%m/%y")
-                    .to_string(),
+                day: d0.into_iter().chain(d1).min().map(crate::dates::fmt_dmy)?,
             })
         })
         .collect()
@@ -1407,7 +1400,7 @@ fn direction(outcome: &str, t: Option<&bank_mail::parse::ParsedTxn>) -> Option<S
 
 struct Row {
     id: Uuid,
-    internal_date: DateTime<Utc>,
+    internal_date: OffsetDateTime,
     bank: Option<String>,
     template: Option<String>,
     outcome: String,
@@ -1656,7 +1649,7 @@ async fn message(
 ) -> Result<
     (
         i64,
-        DateTime<Utc>,
+        OffsetDateTime,
         String,
         Option<bank_mail::parse::ParsedTxn>,
     ),
@@ -1779,7 +1772,7 @@ pub async fn create_entry(
         .await?
         .ok_or(AppError::Validation("invalid_category"))?;
     }
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     if !store::claim(&mut tx, &[id], now).await? {
         return Err(AppError::Conflict("already_booked"));
     }
@@ -1865,7 +1858,7 @@ pub async fn link_occurrence(
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(b): ApiJson<ReviewLinkIn>,
 ) -> Result<Json<OkOut>, AppError> {
-    let day = NaiveDate::parse_from_str(&b.occurrence_date, "%Y-%m-%d")
+    let day = crate::dates::try_parse_iso(&b.occurrence_date)
         .map_err(|_| AppError::Validation("invalid_date"))?;
     let mut tx = as_user(&st.pool, u.id).await?;
     link::link(
@@ -1875,7 +1868,7 @@ pub async fn link_occurrence(
         b.rule_id,
         day,
         b.remember,
-        Utc::now(),
+        OffsetDateTime::now_utc(),
     )
     .await?;
     tx.commit().await?;
@@ -2093,7 +2086,7 @@ mod tests {
             &self,
             _: &str,
             _: &secrecy::SecretString,
-            _: chrono::NaiveDate,
+            _: Date,
             _: &HashSet<u64>,
             _: &[String],
         ) -> Result<Vec<bank_import::RawMail>, MailError> {
@@ -2106,7 +2099,7 @@ mod tests {
                 .iter()
                 .map(|(msgid, raw)| bank_import::RawMail {
                     msgid: *msgid,
-                    internal_date: Utc::now(),
+                    internal_date: OffsetDateTime::now_utc(),
                     raw: raw.clone(),
                 })
                 .collect())
@@ -2117,7 +2110,7 @@ mod tests {
             _: &str,
             _: &secrecy::SecretString,
             _: &str,
-            _: chrono::NaiveDate,
+            _: Date,
         ) -> Result<Vec<bank_import::SenderMail>, MailError> {
             Ok(vec![])
         }
@@ -2127,7 +2120,7 @@ mod tests {
             _: &str,
             _: &secrecy::SecretString,
             _: &str,
-            _: chrono::NaiveDate,
+            _: Date,
             _: Option<&[u64]>,
         ) -> Result<Vec<bank_import::RawMail>, MailError> {
             Ok(vec![])
@@ -2153,7 +2146,7 @@ mod tests {
             &self,
             _: &str,
             _: &secrecy::SecretString,
-            _: chrono::NaiveDate,
+            _: Date,
         ) -> Result<Vec<(&'static str, usize)>, MailError> {
             self.error().map_or(Ok(self.others.clone()), Err)
         }
@@ -2162,7 +2155,7 @@ mod tests {
             &self,
             _: &str,
             _: &secrecy::SecretString,
-            _: chrono::NaiveDate,
+            _: Date,
         ) -> Result<usize, MailError> {
             self.error().map_or(Ok(self.mails.len()), Err)
         }
@@ -2622,9 +2615,15 @@ mod tests {
         let before = fake.fetches.load(Ordering::SeqCst);
         // a manual pause stays paused, even through a new password and a job pass
         e.connect().await;
-        let r = bank_import::run_with(&e.st, e.a, store_source(&e).await, Utc::now(), &fake)
-            .await
-            .unwrap();
+        let r = bank_import::run_with(
+            &e.st,
+            e.a,
+            store_source(&e).await,
+            OffsetDateTime::now_utc(),
+            &fake,
+        )
+        .await
+        .unwrap();
         assert_eq!(r, RunReport::default());
         assert_eq!(fake.fetches.load(Ordering::SeqCst), before);
         assert_eq!(
@@ -2906,9 +2905,11 @@ mod tests {
         // no rate yet: nothing to suggest
         assert_eq!(item["suggestions"], json!([]));
         // rates of the purchase day win over older and later ones (GBP and USD per CRC)
-        let day =
-            chrono::NaiveDate::parse_from_str(&item["occurred"].as_str().unwrap()[..8], "%d/%m/%y")
-                .unwrap();
+        let day = {
+            let s = item["occurred"].as_str().unwrap();
+            let n = |r: std::ops::Range<usize>| s[r].parse::<i32>().unwrap();
+            crate::dates::ymd(2000 + n(6..8), n(3..5) as u32, n(0..2) as u32).unwrap()
+        };
         for (d, base, rate) in [
             (day, "GBP", 660),
             (day, "USD", 510),
@@ -2927,8 +2928,8 @@ mod tests {
         assert_eq!(
             item["suggestions"],
             json!([
-                {"currency": "CRC", "amount": "50470.20", "day": day.format("%d/%m/%y").to_string()},
-                {"currency": "USD", "amount": "98.96", "day": day.format("%d/%m/%y").to_string()}
+                {"currency": "CRC", "amount": "50470.20", "day": crate::dates::fmt_dmy(day)},
+                {"currency": "USD", "amount": "98.96", "day": crate::dates::fmt_dmy(day)}
             ])
         );
         let id = item["id"].as_str().unwrap();
@@ -3059,9 +3060,15 @@ mod tests {
         assert_eq!(out["counts"]["imported"], 1);
         // nothing reads the mailbox any more, and a source cannot be run or activated
         let before = fake.fetches.load(Ordering::SeqCst);
-        let r = bank_import::run_with(&e.st, e.a, store_source(&e).await, Utc::now(), &fake)
-            .await
-            .unwrap();
+        let r = bank_import::run_with(
+            &e.st,
+            e.a,
+            store_source(&e).await,
+            OffsetDateTime::now_utc(),
+            &fake,
+        )
+        .await
+        .unwrap();
         assert_eq!(r, RunReport::default());
         assert_eq!(fake.fetches.load(Ordering::SeqCst), before);
         assert_eq!(

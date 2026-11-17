@@ -27,11 +27,12 @@ use bank_mail::{
         is_host, template_id,
     },
 };
-use chrono::{Duration, Utc};
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use time::Duration;
+use time::{Date, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -78,8 +79,8 @@ async fn mailbox(st: &AppState, u: &AuthUser) -> Result<(String, SecretString), 
     Ok((src.address, pw))
 }
 
-fn since() -> chrono::NaiveDate {
-    Utc::now().date_naive() - Duration::days(LOOKBACK_DAYS)
+fn since() -> Date {
+    OffsetDateTime::now_utc().date() - Duration::days(LOOKBACK_DAYS)
 }
 
 fn msgids(ids: &[String]) -> Result<Vec<u64>, AppError> {
@@ -584,7 +585,7 @@ struct Row {
     disabled: bool,
     muted: bool,
     mine: bool,
-    created_at: chrono::DateTime<Utc>,
+    created_at: OffsetDateTime,
     creator: Option<String>,
 }
 
@@ -885,7 +886,7 @@ mod tests {
                 .iter()
                 .map(|(msgid, raw)| RawMail {
                     msgid: *msgid,
-                    internal_date: Utc::now(),
+                    internal_date: OffsetDateTime::now_utc(),
                     raw: raw.clone(),
                 })
                 .collect()
@@ -897,7 +898,7 @@ mod tests {
             &self,
             _: &str,
             _: &SecretString,
-            _: chrono::NaiveDate,
+            _: Date,
             _: &HashSet<u64>,
             extra: &[String],
         ) -> Result<Vec<RawMail>, MailError> {
@@ -909,7 +910,7 @@ mod tests {
             _: &str,
             _: &SecretString,
             _: &str,
-            _: chrono::NaiveDate,
+            _: Date,
         ) -> Result<Vec<SenderMail>, MailError> {
             Ok(self
                 .raw()
@@ -926,7 +927,7 @@ mod tests {
             _: &str,
             _: &SecretString,
             _: &str,
-            _: chrono::NaiveDate,
+            _: Date,
             only: Option<&[u64]>,
         ) -> Result<Vec<RawMail>, MailError> {
             Ok(self
@@ -935,12 +936,7 @@ mod tests {
                 .filter(|m| only.is_none_or(|o| o.contains(&m.msgid)))
                 .collect())
         }
-        async fn count(
-            &self,
-            _: &str,
-            _: &SecretString,
-            _: chrono::NaiveDate,
-        ) -> Result<usize, MailError> {
+        async fn count(&self, _: &str, _: &SecretString, _: Date) -> Result<usize, MailError> {
             Ok(0)
         }
         async fn one(
@@ -956,7 +952,7 @@ mod tests {
             &self,
             _: &str,
             _: &SecretString,
-            _: chrono::NaiveDate,
+            _: Date,
         ) -> Result<Vec<(&'static str, usize)>, MailError> {
             Ok(vec![])
         }
@@ -1105,7 +1101,7 @@ mod tests {
                 .fetch_one(&self.su)
                 .await
                 .unwrap();
-            bank_import::run_with(&self.st, u.id, id, Utc::now(), f)
+            bank_import::run_with(&self.st, u.id, id, OffsetDateTime::now_utc(), f)
                 .await
                 .unwrap();
         }

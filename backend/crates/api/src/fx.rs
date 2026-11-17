@@ -1,7 +1,6 @@
 //! USD/CRC and EUR/CRC rates from the admin-configured source (BCCR preset, any JSON API, or manual only):
 //! an SSRF-guarded HTTP client, the parsers, the fetch job and its bookkeeping in `job`.
 use crate::{AppState, error::AppError};
-use chrono::{Days, NaiveDate};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -11,6 +10,8 @@ use std::{
     path::Path,
     time::Duration,
 };
+use time::Date;
+use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 pub const BCCR_URL: &str = "https://apim.bccr.fi.cr/SDDE/api/Bccr.Ge.SDDE.Publico.Indicadores.API";
@@ -49,7 +50,7 @@ pub const HACIENDA_URL_ENV: &str = "COINCRAFT_FX_HACIENDA_URL";
 const MAX_BODY: usize = 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// Days fetched back from today, so a few missed runs fill themselves in.
-const WINDOW_DAYS: u64 = 7;
+const WINDOW_DAYS: i64 = 7;
 
 /// Unit variants only: `job.last_error` stores `name()`, never upstream text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,7 +159,7 @@ impl FxSource {
                 buy_field,
                 sell_field,
             } => {
-                let d = NaiveDate::MIN;
+                let d = Date::MIN;
                 url.contains("{from}")
                     && url.contains("{to}")
                     && url.len() <= 500
@@ -198,34 +199,7 @@ pub(crate) fn url_ok(s: &str, allow_private: bool) -> bool {
 /// Only literals and date items (year, month, day, weekday, ordinal, week): a bare date
 /// cannot format time or zone items.
 fn date_format_ok(f: &str) -> bool {
-    use chrono::format::{Fixed as F, Item, Numeric as N, StrftimeItems};
-    !f.is_empty()
-        && f.chars().count() <= 20
-        && StrftimeItems::new(f).all(|i| match i {
-            Item::Literal(_) | Item::OwnedLiteral(_) | Item::Space(_) | Item::OwnedSpace(_) => true,
-            Item::Numeric(n, _) => matches!(
-                n,
-                N::Year
-                    | N::YearDiv100
-                    | N::YearMod100
-                    | N::IsoYear
-                    | N::IsoYearDiv100
-                    | N::IsoYearMod100
-                    | N::Month
-                    | N::Day
-                    | N::WeekFromSun
-                    | N::WeekFromMon
-                    | N::IsoWeek
-                    | N::NumDaysFromSun
-                    | N::WeekdayFromMon
-                    | N::Ordinal
-            ),
-            Item::Fixed(x) => matches!(
-                x,
-                F::ShortMonthName | F::LongMonthName | F::ShortWeekdayName | F::LongWeekdayName
-            ),
-            _ => false,
-        })
+    !f.is_empty() && f.chars().count() <= 20 && crate::strftime::parse(f).is_some()
 }
 
 /// A plain header name that is not hop-by-hop, framing, routing or a credential header
@@ -257,25 +231,20 @@ fn path_ok(p: &str) -> bool {
 
 /// `{from}`/`{to}` formatted with `f` and percent-encoded (all but unreserved bytes), so a
 /// date can never change the URL's structure. `None` if `f` cannot format a date.
-fn fill(url: &str, from: NaiveDate, to: NaiveDate, f: &str) -> Option<String> {
+fn fill(url: &str, from: Date, to: Date, f: &str) -> Option<String> {
     use std::fmt::Write;
-    let enc = |d: NaiveDate| -> Option<String> {
-        let mut s = String::new();
-        // write! reports an unformattable item as fmt::Error; to_string would panic.
-        write!(s, "{}", d.format(f)).ok()?;
-        Some(s.bytes().fold(String::new(), |mut o, b| {
+    let fmt = crate::strftime::parse(f)?;
+    let enc = |d: Date| -> String {
+        fmt.format(d).bytes().fold(String::new(), |mut o, b| {
             if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
                 o.push(b as char);
             } else {
                 let _ = write!(o, "%{b:02X}");
             }
             o
-        }))
+        })
     };
-    Some(
-        url.replace("{from}", &enc(from)?)
-            .replace("{to}", &enc(to)?),
-    )
+    Some(url.replace("{from}", &enc(from)).replace("{to}", &enc(to)))
 }
 
 pub async fn load_source(pool: &sqlx::PgPool) -> Result<FxSource, AppError> {
@@ -398,14 +367,14 @@ fn rate(v: &Value) -> Option<Decimal> {
 }
 
 /// `fmt` if given, else RFC 3339 (its own local date), else a leading `YYYY-MM-DD`.
-fn day(s: &str, fmt: Option<&str>) -> Option<NaiveDate> {
-    fmt.and_then(|f| NaiveDate::parse_from_str(s, f).ok())
+fn day(s: &str, fmt: Option<&str>) -> Option<Date> {
+    fmt.and_then(|f| crate::strftime::parse(f)?.parse_date(s))
         .or_else(|| {
-            chrono::DateTime::parse_from_rfc3339(s)
+            OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339)
                 .ok()
-                .map(|d| d.date_naive())
+                .map(OffsetDateTime::date)
         })
-        .or_else(|| NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok())
+        .or_else(|| crate::dates::parse_iso(s.get(..10)?))
 }
 
 fn at<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
@@ -414,7 +383,7 @@ fn at<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
 
 /// BCCR SDDE `{estado, mensaje, datos:[{series:[{fecha, valorDatoPorPeriodo}]}]}`.
 /// `mensaje` is never read: it is upstream text and could echo anything.
-pub fn parse_bccr(body: &[u8]) -> Result<Vec<(NaiveDate, Decimal)>, FxError> {
+pub fn parse_bccr(body: &[u8]) -> Result<Vec<(Date, Decimal)>, FxError> {
     use FxError::Unavailable;
     let v: Value = serde_json::from_slice(body).map_err(|_| Unavailable)?;
     match v.get("estado") {
@@ -437,7 +406,7 @@ pub fn parse_bccr(body: &[u8]) -> Result<Vec<(NaiveDate, Decimal)>, FxError> {
 
 /// One `fx-probe` line body: indicator name (control characters dropped, it is upstream text
 /// printed to a terminal) and the last point of the series.
-pub type Probed = (Option<String>, Option<(NaiveDate, Decimal)>);
+pub type Probed = (Option<String>, Option<(Date, Decimal)>);
 
 pub fn parse_probe(body: &[u8]) -> Result<Probed, FxError> {
     let last = parse_bccr(body)?.into_iter().max_by_key(|p| p.0);
@@ -450,7 +419,7 @@ pub fn parse_probe(body: &[u8]) -> Result<Probed, FxError> {
 
 /// Looks up BCCR indicator `code` over the last week with the stored token; the line carries
 /// no token. `code` must be digits only (it goes into the URL path).
-pub async fn probe(st: &AppState, code: &str, today: NaiveDate) -> Result<String, FxError> {
+pub async fn probe(st: &AppState, code: &str, today: Date) -> Result<String, FxError> {
     if code.is_empty() || !code.bytes().all(|b| b.is_ascii_digit()) {
         return Err(FxError::Blocked);
     }
@@ -458,11 +427,11 @@ pub async fn probe(st: &AppState, code: &str, today: NaiveDate) -> Result<String
         .await?
         .ok_or(FxError::NoToken)?;
     let bearer = Zeroizing::new([b"Bearer ".as_slice(), &token].concat());
-    let from = today - Days::new(WINDOW_DAYS);
+    let from = today - time::Duration::days(WINDOW_DAYS);
     let u = format!(
         "{BCCR_URL}/indicadoresEconomicos/{code}/series?fechaInicio={}&fechaFin={}&idioma=ES",
-        from.format("%Y/%m/%d"),
-        today.format("%Y/%m/%d")
+        crate::dates::fmt_slash(from),
+        crate::dates::fmt_slash(today)
     );
     let body = guarded_get(st, &u, Some(("Authorization", bearer.as_slice()))).await?;
     let (name, last) = parse_probe(&body)?;
@@ -474,17 +443,14 @@ pub async fn probe(st: &AppState, code: &str, today: NaiveDate) -> Result<String
 }
 
 /// Hacienda `{fecha, dolares, colones}`: CRC per EUR is `colones`, one reference value for buy and sell.
-pub fn parse_hacienda(body: &[u8]) -> Result<(NaiveDate, Decimal), FxError> {
+pub fn parse_hacienda(body: &[u8]) -> Result<(Date, Decimal), FxError> {
     let v: Value = serde_json::from_slice(body).map_err(|_| FxError::Unavailable)?;
     let when = v["fecha"].as_str().and_then(|f| day(f, None));
     when.zip(rate(&v["colones"])).ok_or(FxError::Unavailable)
 }
 
 /// `(day, buy, sell)` from a `json` source's response; sell = buy without `sell_field`.
-pub fn parse_json(
-    body: &[u8],
-    src: &FxSource,
-) -> Result<Vec<(NaiveDate, Decimal, Decimal)>, FxError> {
+pub fn parse_json(body: &[u8], src: &FxSource) -> Result<Vec<(Date, Decimal, Decimal)>, FxError> {
     use FxError::Unavailable;
     let FxSource::Json {
         date_format,
@@ -693,8 +659,8 @@ async fn fetch_inner(
 /// Consecutive failed attempts (hourly ticks) before the admins are told.
 const NOTIFY_AFTER_ATTEMPTS: i32 = 3;
 
-pub fn cr_today() -> NaiveDate {
-    crate::sharing::cr_date(chrono::Utc::now())
+pub fn cr_today() -> Date {
+    crate::sharing::cr_date(OffsetDateTime::now_utc())
 }
 
 /// One fetch with today's Costa Rica date.
@@ -705,19 +671,15 @@ pub async fn run_once(st: &AppState) -> Result<usize, FxError> {
 /// Fetches `[today − 7, today]` from the active source and upserts the rows (a manual row
 /// is never overwritten); `record` also writes the raw bodies there (rates only).
 /// Manual source ⇒ `Ok(0)`, no request. Paused job ⇒ `Unauthorized`, no request.
-pub async fn run_for(
-    st: &AppState,
-    today: NaiveDate,
-    record: Option<&Path>,
-) -> Result<usize, FxError> {
-    run_from(st, today - Days::new(WINDOW_DAYS), today, record).await
+pub async fn run_for(st: &AppState, today: Date, record: Option<&Path>) -> Result<usize, FxError> {
+    run_from(st, today - time::Duration::days(WINDOW_DAYS), today, record).await
 }
 
 /// `run_for` over `[from, today]`; the backfill calls it per chunk.
 pub async fn run_from(
     st: &AppState,
-    from: NaiveDate,
-    today: NaiveDate,
+    from: Date,
+    today: Date,
     record: Option<&Path>,
 ) -> Result<usize, FxError> {
     let src = load_source(&st.pool).await?;
@@ -789,7 +751,7 @@ pub async fn run_from(
 
 /// Hacienda EUR with its own job row (`fx_eur`): its outage never marks the USD job failing, but
 /// alerts the admins like it (third miss, once per day). Returns the rows stored (0 on failure).
-async fn hacienda_eur(st: &AppState, today: NaiveDate, record: Option<&Path>) -> usize {
+async fn hacienda_eur(st: &AppState, today: Date, record: Option<&Path>) -> usize {
     let Some(url) = st.fx_hacienda_url.as_deref() else {
         return 0;
     };
@@ -800,7 +762,7 @@ async fn hacienda_eur(st: &AppState, today: NaiveDate, record: Option<&Path>) ->
         )
         .execute(&st.pool)
         .await?;
-        let from = today - Days::new(WINDOW_DAYS);
+        let from = today - time::Duration::days(WINDOW_DAYS);
         fetch_hacienda(st, url, from, today, record).await
     }
     .await;
@@ -835,8 +797,8 @@ async fn hacienda_eur(st: &AppState, today: NaiveDate, record: Option<&Path>) ->
 async fn fetch_hacienda(
     st: &AppState,
     url: &str,
-    from: NaiveDate,
-    today: NaiveDate,
+    from: Date,
+    today: Date,
     record: Option<&Path>,
 ) -> Result<usize, FxError> {
     let body = guarded_get(st, url, None).await.map_err(|e| match e {
@@ -858,10 +820,10 @@ async fn fetch_hacienda(
 async fn reference(
     st: &AppState,
     src: &FxSource,
-    from: NaiveDate,
-    today: NaiveDate,
+    from: Date,
+    today: Date,
     record: Option<&Path>,
-    usd: &[(NaiveDate, Decimal, Decimal)],
+    usd: &[(Date, Decimal, Decimal)],
 ) -> usize {
     let mut eur = 0;
     for &(cur, code, per_unit) in REFERENCE {
@@ -901,11 +863,11 @@ async fn reference(
 async fn fetch_indicator(
     st: &AppState,
     src: &FxSource,
-    from: NaiveDate,
-    today: NaiveDate,
+    from: Date,
+    today: Date,
     record: Option<&Path>,
     code: &str,
-) -> Result<BTreeMap<NaiveDate, Decimal>, FxError> {
+) -> Result<BTreeMap<Date, Decimal>, FxError> {
     let FxSource::Bccr { url } = src else {
         return Err(FxError::Blocked);
     };
@@ -916,8 +878,8 @@ async fn fetch_indicator(
     let u = format!(
         "{}/indicadoresEconomicos/{code}/series?fechaInicio={}&fechaFin={}&idioma=ES",
         url.trim_end_matches('/'),
-        from.format("%Y/%m/%d"),
-        today.format("%Y/%m/%d")
+        crate::dates::fmt_slash(from),
+        crate::dates::fmt_slash(today)
     );
     let body = guarded_get(st, &u, Some(("Authorization", bearer.as_slice()))).await?;
     if let Some(dir) = record {
@@ -930,8 +892,8 @@ async fn fetch_indicator(
 
 async fn plausible_eur(
     st: &AppState,
-    mut rows: Vec<(NaiveDate, Decimal, Decimal)>,
-) -> Result<Vec<(NaiveDate, Decimal, Decimal)>, FxError> {
+    mut rows: Vec<(Date, Decimal, Decimal)>,
+) -> Result<Vec<(Date, Decimal, Decimal)>, FxError> {
     let usd = sqlx::query_scalar!(
         "SELECT greatest(buy, sell) FROM fx_rate WHERE base = 'USD' AND quote = 'CRC' ORDER BY day DESC LIMIT 1"
     )
@@ -957,11 +919,11 @@ fn eur_plausible(buy: Decimal, sell: Decimal, usd: Decimal) -> bool {
 async fn fetch(
     st: &AppState,
     src: &FxSource,
-    from: NaiveDate,
-    today: NaiveDate,
+    from: Date,
+    today: Date,
     record: Option<&Path>,
     (_, buy_ind, sell_ind): (&str, &str, &str),
-) -> Result<Vec<(NaiveDate, Decimal, Decimal)>, FxError> {
+) -> Result<Vec<(Date, Decimal, Decimal)>, FxError> {
     src.validate(st.fx_allow_private)
         .map_err(|_| FxError::Blocked)?;
     let token = match src.needs_token() {
@@ -988,8 +950,8 @@ async fn fetch(
             let auth = bearer.as_deref().map(|b| ("Authorization", b.as_slice()));
             let q = format!(
                 "fechaInicio={}&fechaFin={}&idioma=ES",
-                from.format("%Y/%m/%d"),
-                today.format("%Y/%m/%d")
+                crate::dates::fmt_slash(from),
+                crate::dates::fmt_slash(today)
             );
             let mut series = Vec::new();
             for ind in [buy_ind, sell_ind] {
@@ -1034,9 +996,9 @@ async fn fetch(
 async fn store(
     st: &AppState,
     base: &str,
-    rows: Vec<(NaiveDate, Decimal, Decimal)>,
-    from: NaiveDate,
-    today: NaiveDate,
+    rows: Vec<(Date, Decimal, Decimal)>,
+    from: Date,
+    today: Date,
     kind: &str,
 ) -> Result<usize, FxError> {
     let rows: BTreeMap<_, _> = rows
@@ -1044,7 +1006,7 @@ async fn store(
         .filter(|r| (from..=today).contains(&r.0))
         .map(|(d, b, s)| (d, (b, s)))
         .collect();
-    let days: Vec<NaiveDate> = rows.keys().copied().collect();
+    let days: Vec<Date> = rows.keys().copied().collect();
     let buys: Vec<Decimal> = rows.values().map(|r| r.0).collect();
     let sells: Vec<Decimal> = rows.values().map(|r| r.1).collect();
     let n = sqlx::query!(
@@ -1187,8 +1149,8 @@ mod tests {
         }
     }
 
-    fn d(s: &str) -> NaiveDate {
-        s.parse().unwrap()
+    fn d(s: &str) -> Date {
+        crate::testutil::day(s)
     }
 
     fn dec(s: &str) -> Decimal {
@@ -1212,7 +1174,7 @@ mod tests {
         st
     }
 
-    async fn rates(st: &AppState) -> Vec<(NaiveDate, Decimal, Decimal, String)> {
+    async fn rates(st: &AppState) -> Vec<(Date, Decimal, Decimal, String)> {
         sqlx::query!("SELECT day, buy, sell, source FROM fx_rate ORDER BY day")
             .fetch_all(&st.pool)
             .await
@@ -1972,7 +1934,7 @@ mod tests {
         st
     }
 
-    async fn crc(st: &AppState, base: &str) -> Vec<(NaiveDate, Decimal, Decimal, String)> {
+    async fn crc(st: &AppState, base: &str) -> Vec<(Date, Decimal, Decimal, String)> {
         sqlx::query!(
             "SELECT day, buy, sell, source FROM fx_rate WHERE base = $1 ORDER BY day",
             base

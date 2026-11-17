@@ -1,4 +1,7 @@
-use chrono::NaiveDate;
+use time::{Date, macros::format_description};
+
+const DAY: &[time::format_description::BorrowedFormatItem<'static>] =
+    format_description!("[year]/[month]/[day]");
 
 pub const BANK_DOMAINS: &[&str] = &[
     "baccredomatic.cr",
@@ -10,12 +13,12 @@ pub const BANK_DOMAINS: &[&str] = &[
 ];
 
 /// Gmail's `from:` matches subdomains, so the bare domains are enough.
-pub fn search_query(since: NaiveDate, until: Option<NaiveDate>) -> String {
+pub fn search_query(since: Date, until: Option<Date>) -> String {
     search_query_with(&[], since, until)
 }
 
 /// `search_query` plus the sender domains of saved patterns; `extra` must be validated hosts (no quotes or spaces).
-pub fn search_query_with(extra: &[String], since: NaiveDate, until: Option<NaiveDate>) -> String {
+pub fn search_query_with(extra: &[String], since: Date, until: Option<Date>) -> String {
     let domains: Vec<&str> = BANK_DOMAINS
         .iter()
         .copied()
@@ -24,10 +27,10 @@ pub fn search_query_with(extra: &[String], since: NaiveDate, until: Option<Naive
     let mut q = format!(
         "X-GM-RAW \"from:({}) after:{}",
         domains.join(" OR "),
-        since.format("%Y/%m/%d")
+        since.format(DAY).expect("date formats")
     );
     if let Some(u) = until {
-        q.push_str(&format!(" before:{}", u.format("%Y/%m/%d")));
+        q.push_str(&format!(" before:{}", u.format(DAY).expect("date formats")));
     }
     q.push('"');
     q
@@ -49,10 +52,10 @@ pub const OTHER_BANKS: &[(&str, &str)] = &[
 ];
 
 /// Header-only search for one sender domain (Gmail's `from:` matches subdomains); only UIDs come back.
-pub fn domain_query(domain: &str, since: NaiveDate) -> String {
+pub fn domain_query(domain: &str, since: Date) -> String {
     format!(
         "X-GM-RAW \"from:{domain} after:{}\"",
-        since.format("%Y/%m/%d")
+        since.format(DAY).expect("date formats")
     )
 }
 
@@ -98,6 +101,7 @@ pub fn bank_of(domain: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use time::macros::date;
 
     #[test]
     fn other_banks_are_not_supported_ones_and_queries_are_header_only() {
@@ -107,24 +111,24 @@ mod tests {
                 "{d}"
             );
         }
-        let q = domain_query("bncr.fi.cr", "2025-11-10".parse().unwrap());
+        let q = domain_query("bncr.fi.cr", date!(2025 - 11 - 10));
         assert_eq!(q, "X-GM-RAW \"from:bncr.fi.cr after:2025/11/10\"");
     }
 
     #[test]
     fn search_query_with_adds_pattern_domains() {
-        let d = NaiveDate::from_ymd_opt(2025, 11, 10).unwrap();
+        let d = date!(2025 - 11 - 10);
         let q = search_query_with(&["banco.example".into()], d, None);
         assert!(q.contains("scotiabank.com OR banco.example) after:2025/11/10"));
     }
 
     #[test]
     fn search_query_format() {
-        let d = NaiveDate::from_ymd_opt(2025, 11, 10).unwrap();
+        let d = date!(2025 - 11 - 10);
         let q = search_query(d, None);
         assert!(q.starts_with("X-GM-RAW \"from:(baccredomatic.cr OR "));
         assert!(q.ends_with(" after:2025/11/10\""));
-        let u = NaiveDate::from_ymd_opt(2025, 12, 1).unwrap();
+        let u = date!(2025 - 12 - 01);
         assert!(search_query(d, Some(u)).ends_with(" after:2025/11/10 before:2025/12/01\""));
     }
 
