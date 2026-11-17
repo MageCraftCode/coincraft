@@ -135,6 +135,7 @@
 						{/snippet}
 					</SortableList>
 					<p class="mt-2 flex items-start gap-1.5 px-2 text-xs text-muted"><GripVertical class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('accounts.reorder_hint_all')}</p>
+					{#if period.excludedFailed}<p role="alert" class="mt-2 px-2 text-sm text-exp">{t('panel.excluded_failed')}</p>{/if}
 					{#if orderError}<p role="alert" class="mt-2 px-2 text-sm text-exp">{orderError}</p>{/if}
 				{/if}
 			</div>

@@ -60,8 +60,10 @@ function read(): Stored {
  * has answered, queries omit `exclude` and the server applies the stored set itself. `synced` is
  * deliberately not reactive: flipping it must not refetch what the server already answered.
  */
-export const period: Stored & { excluded: string[] } = $state({ ...read(), excluded: [] });
+export const period: Stored & { excluded: string[]; excludedFailed: boolean } = $state({ ...read(), excluded: [], excludedFailed: false });
 let synced = false;
+let confirmed: string[] = []; // the set the server is known to hold: where a refused toggle goes back to
+let gen = 0; // only the latest toggle may retry or revert, an older one must not undo a newer tap
 let earlyListed: string[] | null = null;
 const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to }));
 const day = (iso: string, delta = 0) => new Date(Date.parse(`${iso}T00:00:00Z`) + delta * 864e5);
@@ -113,6 +115,7 @@ export function setRange(from: string, to: string): void {
 /** The server's set, from `GET /me`. */
 export function loadExcluded(ids: string[]): void {
 	if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
+	confirmed = ids;
 	synced = true;
 	const l = earlyListed;
 	earlyListed = null; // once: a later /me refresh must not prune with a stale account list
@@ -121,11 +124,21 @@ export function loadExcluded(ids: string[]): void {
 
 /** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
 export function setExcluded(ids: string[]): void {
-	const before = period.excluded;
+	const my = ++gen;
 	period.excluded = ids;
+	period.excludedFailed = false;
 	const send = () => client.PATCH('/me', { body: { hidden_accounts: ids } });
-	// The client throws on any non-2xx. The PATCH sets a whole list, so repeating it is safe: one retry rides out a transient 5xx.
-	send().catch(send).catch(() => (period.excluded = before));
+	// The client throws on any non-2xx. The PATCH sets a whole list, so repeating it is safe: one retry rides out a transient 5xx, unless a newer toggle has superseded this one.
+	send()
+		.catch((e) => (my === gen ? send() : Promise.reject(e)))
+		.then(
+			() => (confirmed = ids),
+			() => {
+				if (my !== gen) return;
+				period.excluded = confirmed;
+				period.excludedFailed = true;
+			}
+		);
 }
 
 /** Forget excluded ids that are no longer listed (archived or unshared accounts). */

@@ -74,6 +74,37 @@ test('toggle_survives_one_failed_save', async ({ page }, info) => {
 	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
 });
 
+test('late_retry_never_overwrites_newer_toggle', async ({ page }, info) => {
+	await seed(page, info, 'twotoggles');
+	let patches = 0;
+	await page.route('**/api/me', async (route) => {
+		if (route.request().method() !== 'PATCH') return route.continue();
+		if (++patches > 1) return route.continue();
+		await new Promise((r) => setTimeout(r, 600)); // the first save fails late, after the second toggle was sent
+		return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'x' }) });
+	});
+	await page.goto('/expenses');
+	const p = await openPanel(page);
+	await p.getByRole('switch', { name: 'Include E2E A' }).click();
+	await p.getByRole('switch', { name: 'Include E2E B' }).click();
+	await page.waitForTimeout(1500);
+	expect(patches).toBe(2); // no retry of the superseded save
+	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
+	await expect(p.getByRole('switch', { name: 'Include E2E B' })).toHaveAttribute('aria-checked', 'false');
+	const me = (await (await page.request.get('/api/me')).json()) as { hidden_accounts: string[] };
+	expect(me.hidden_accounts).toHaveLength(2);
+});
+
+test('toggle_refused_twice_reverts_and_says_so', async ({ page }, info) => {
+	await seed(page, info, 'patchfail');
+	await page.route('**/api/me', (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'x' }) }) : route.continue()));
+	await page.goto('/expenses');
+	const p = await openPanel(page);
+	await p.getByRole('switch', { name: 'Include E2E A' }).click();
+	await expect(p.getByRole('alert')).toHaveText('Could not save the accounts you switched off. Try again.');
+	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'true');
+});
+
 test('exclude_account_updates_totals', async ({ page }, info) => {
 	const { a, b, expense } = await seed(page, info, 'excl');
 	const today = crToday();
