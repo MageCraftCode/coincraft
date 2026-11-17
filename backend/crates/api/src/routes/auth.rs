@@ -220,6 +220,8 @@ pub struct MeOut {
     is_admin: bool,
     language: String,
     theme: String,
+    /// Side the + button sits on below the lg breakpoint: `left` or `right`.
+    fab_side: String,
     timezone: String,
     main_currency: String,
     totp_enabled: bool,
@@ -241,7 +243,7 @@ pub struct MeOut {
 #[utoipa::path(get, path = "/me", responses((status = 200, body = MeOut)))]
 pub async fn me(State(st): State<AppState>, u: AuthUser) -> Result<Json<MeOut>, AppError> {
     let r = sqlx::query!(
-        "SELECT display_name, language, theme, timezone, main_currency, monthly_report, notify_entries, month_start_day, hidden_accounts FROM app_user WHERE id = $1",
+        "SELECT display_name, language, theme, fab_side, timezone, main_currency, monthly_report, notify_entries, month_start_day, hidden_accounts FROM app_user WHERE id = $1",
         u.id
     )
     .fetch_one(&st.pool)
@@ -270,6 +272,7 @@ pub async fn me(State(st): State<AppState>, u: AuthUser) -> Result<Json<MeOut>, 
         is_admin: u.is_admin,
         language: r.language,
         theme: r.theme,
+        fab_side: r.fab_side,
         timezone: r.timezone,
         main_currency: r.main_currency,
         totp_enabled: totp,
@@ -302,6 +305,8 @@ pub struct MePatch {
     language: Option<Option<String>>,
     #[serde(default, deserialize_with = "crate::util::double_option")]
     theme: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::util::double_option")]
+    fab_side: Option<Option<String>>,
     #[serde(default, deserialize_with = "crate::util::double_option")]
     timezone: Option<Option<String>>,
     #[serde(default, deserialize_with = "crate::util::double_option")]
@@ -342,6 +347,13 @@ pub async fn update_me(
     {
         return Err(AppError::Validation("invalid_theme"));
     }
+    let fab_side = crate::util::present(r.fab_side)?;
+    if fab_side
+        .as_deref()
+        .is_some_and(|s| !matches!(s, "left" | "right"))
+    {
+        return Err(AppError::Validation("invalid_fab_side"));
+    }
     let timezone = crate::util::present(r.timezone)?;
     if timezone
         .as_deref()
@@ -374,7 +386,8 @@ pub async fn update_me(
                 monthly_report = COALESCE($6, monthly_report),
                 notify_entries = COALESCE($8, notify_entries),
                 month_start_day = COALESCE($9, month_start_day),
-                hidden_accounts = COALESCE($10, hidden_accounts)
+                hidden_accounts = COALESCE($10, hidden_accounts),
+                fab_side = COALESCE($11, fab_side)
          WHERE id = $1",
         u.id,
         currency,
@@ -385,7 +398,8 @@ pub async fn update_me(
         display_name,
         crate::util::present(r.notify_entries)?,
         month_start_day,
-        r.hidden_accounts.as_deref()
+        r.hidden_accounts.as_deref(),
+        fab_side
     )
     .execute(&st.pool)
     .await?;
@@ -1348,6 +1362,10 @@ mod tests {
             (b["theme"].as_str(), b["language"].as_str()),
             (Some("light"), Some("en"))
         );
+        let (_, _, b) = call(a.clone(), Method::GET, "/api/me", Some(&c), None).await;
+        assert_eq!(b["fab_side"].as_str(), Some("right"));
+        let (s, _, b) = patch(json!({"fab_side": "left"})).await;
+        assert_eq!((s, b["fab_side"].as_str()), (StatusCode::OK, Some("left")));
         for (body, code) in [
             (
                 json!({"hidden_accounts": vec![uuid::Uuid::nil(); 501]}),
@@ -1355,6 +1373,7 @@ mod tests {
             ),
             (json!({"language": "pt"}), "invalid_language"),
             (json!({"theme": "blue"}), "invalid_theme"),
+            (json!({"fab_side": "top"}), "invalid_fab_side"),
             (json!({"timezone": "Mars/Base"}), "invalid_timezone"),
             (json!({"month_start_day": 0}), "invalid_month_start_day"),
             (json!({"month_start_day": 29}), "invalid_month_start_day"),

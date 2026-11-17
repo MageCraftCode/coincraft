@@ -2,7 +2,7 @@
 	import { Moon, Sun } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, setLang, t } from '#lib/i18n.svelte.ts';
-	import { me as profile } from '#lib/me.svelte.ts';
+	import { me as profile, setFabSide } from '#lib/me.svelte.ts';
 	import { periodStart, setMonth, currentLabel, spanText } from '#lib/period.svelte.ts';
 	import { applyTheme, type Theme } from '#lib/theme.ts';
 
@@ -27,6 +27,7 @@
 			const m = await ok(client.PATCH('/me', { body }));
 			profile.timezone = m.timezone;
 			profile.monthStartDay = m.month_start_day;
+			setFabSide(m.fab_side);
 			// the viewed period follows the new rule: back to the one holding today
 			if (m.month_start_day !== before) setMonth(currentLabel(m.timezone, m.month_start_day));
 			await reload();
@@ -43,6 +44,7 @@
 	const pickTheme = async (th: Theme) => {
 		if (await patch({ theme: th })) applyTheme(th);
 	};
+	const pickFab = (fab_side: 'left' | 'right') => patch({ fab_side });
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
 		return patch({ timezone, main_currency: currency, month_start_day: startDay });
@@ -67,6 +69,13 @@
 			<div role="radiogroup" aria-label={t('settings.theme')} class="inline-flex rounded-lg bg-surface2 p-1 text-sm font-medium">
 				<button type="button" role="radio" aria-checked={theme === 'dark'} class={seg(theme === 'dark')} onclick={() => pickTheme('dark')}><Moon class="size-4" aria-hidden="true" />{t('settings.theme.dark')}</button>
 				<button type="button" role="radio" aria-checked={theme === 'light'} class={seg(theme === 'light')} onclick={() => pickTheme('light')}><Sun class="size-4" aria-hidden="true" />{t('settings.theme.light')}</button>
+			</div>
+		</div>
+		<div class={row}>
+			<div class="min-w-0"><p class="font-semibold">{t('settings.fab_side')}</p><p class="mt-0.5 text-sm text-muted">{t('settings.fab_side.hint')}</p></div>
+			<div role="radiogroup" aria-label={t('settings.fab_side')} class="inline-flex rounded-lg bg-surface2 p-1 text-sm font-medium">
+				<button type="button" role="radio" aria-checked={profile.fabSide !== 'left'} class={seg(profile.fabSide !== 'left')} onclick={() => pickFab('right')}>{t('settings.fab_side.right')}</button>
+				<button type="button" role="radio" aria-checked={profile.fabSide === 'left'} class={seg(profile.fabSide === 'left')} onclick={() => pickFab('left')}>{t('settings.fab_side.left')}</button>
 			</div>
 		</div>
 	</div>

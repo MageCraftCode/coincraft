@@ -3304,6 +3304,8 @@ export interface components {
             /** @description Shown to people you share accounts with; empty = the part of the email before `@`. */
             display_name: string;
             email: string;
+            /** @description Side the + button sits on below the lg breakpoint: `left` or `right`. */
+            fab_side: string;
             /** @description Accounts switched off: left out of totals, graphs and planning unless a request passes `exclude`. */
             hidden_accounts: string[];
             /** Format: uuid */
@@ -3332,6 +3334,7 @@ export interface components {
         };
         MePatch: {
             display_name?: string | null;
+            fab_side?: string | null;
             /** @description Replaces the whole set. */
             hidden_accounts?: string[] | null;
             language?: string | null;

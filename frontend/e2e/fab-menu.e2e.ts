@@ -157,3 +157,42 @@ test('menu_in_spanish', async ({ page }, info) => {
 	await expect(page.getByRole('menuitem', { name: /^Transferencia/ })).toBeVisible();
 	await expect(page.getByRole('menuitem', { name: /^Gasto/ })).toContainText('Predeterminado aquí');
 });
+
+test('fab_side_setting_moves_button_below_lg_only', async ({ page }, info) => {
+	await setup(page, info, 2);
+	const width = page.viewportSize()!.width;
+	const centre = async () => {
+		const box = (await fab(page).boundingBox())!;
+		return box.x + box.width / 2;
+	};
+	// Default is right on every width.
+	expect(await centre()).toBeGreaterThan(width / 2);
+	await page.goto('/settings?tab=general');
+	await page.getByRole('radio', { name: 'Left' }).click();
+	await expect(page.getByRole('radio', { name: 'Left' })).toHaveAttribute('aria-checked', 'true');
+	await page.goto('/expenses');
+	// Phone: left. Desktop: unaffected, still right.
+	// The side arrives with GET /me, after the first paint.
+	if (width < 1024) await expect.poll(centre).toBeLessThan(width / 2);
+	else expect(await centre()).toBeGreaterThan(width / 2);
+	await page.goto('/settings?tab=general');
+	await page.getByRole('radio', { name: 'Right' }).click();
+	await expect(page.getByRole('radio', { name: 'Right' })).toHaveAttribute('aria-checked', 'true');
+	await page.goto('/expenses');
+	expect(await centre()).toBeGreaterThan(width / 2);
+});
+
+test('stored_left_side_is_used_before_me_answers', async ({ page }, info) => {
+	await setup(page, info, 1);
+	await page.addInitScript(() => localStorage.setItem('pw.fab_side', 'left'));
+	await page.route('**/api/me', async (route) => {
+		await new Promise((r) => setTimeout(r, 1500));
+		await route.continue();
+	});
+	await page.goto('/expenses');
+	const width = page.viewportSize()!.width;
+	const box = (await fab(page).boundingBox())!;
+	// /me is still pending, so this is the stored value, not the server's.
+	if (width < 1024) expect(box.x + box.width / 2).toBeLessThan(width / 2);
+	else expect(box.x + box.width / 2).toBeGreaterThan(width / 2);
+});
