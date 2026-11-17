@@ -958,8 +958,9 @@ pub async fn update(
         // old account (a duplicate), so it changes account on the recurrence instead.
         let e = sqlx::query!(
             r#"SELECT e.installment_plan_id, e.currency AS "currency!",
-                      e.rule_id IS NOT NULL AND (r.done_through IS NULL OR e.occurrence_date > r.done_through) AS "owed!"
-               FROM entry e LEFT JOIN recurrence_rule r ON r.id = e.rule_id WHERE e.id = $1"#,
+                      EXISTS (SELECT 1 FROM recurrence_rule r WHERE r.id = e.rule_id
+                              AND (r.done_through IS NULL OR e.occurrence_date > r.done_through)) AS "owed!"
+               FROM entry e WHERE e.id = $1"#,
             id
         )
         .fetch_one(&mut *tx)

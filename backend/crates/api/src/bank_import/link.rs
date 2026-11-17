@@ -139,8 +139,10 @@ async fn find(tx: &mut PgConnection, tz: &str, txn: &ParsedTxn) -> Result<Option
     .await?;
     let rules = sqlx::query!(
         r#"SELECT r.id, r.description, r.variable, r.bank_rule_id, r.amount_tolerance, r.match_days,
-                  c.name AS "category_name?", c.icon AS "category_icon?", c.color AS "category_color?"
-           FROM recurrence_rule r JOIN account a ON a.id = r.account_id LEFT JOIN category c ON c.id = r.category_id
+                  (SELECT name FROM category WHERE id = r.category_id) AS "category_name?",
+                  (SELECT icon FROM category WHERE id = r.category_id) AS "category_icon?",
+                  (SELECT color FROM category WHERE id = r.category_id) AS "category_color?"
+           FROM recurrence_rule r JOIN account a ON a.id = r.account_id
            WHERE r.account_id = $1 AND r.kind = $2 AND a.owner_id = pw_uid()"#,
         account,
         kind.as_str()
