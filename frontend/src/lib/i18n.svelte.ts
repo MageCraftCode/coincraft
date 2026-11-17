@@ -556,7 +556,7 @@ const en = {
 	'accounts.shared': 'Shared account',
 	'accounts.reorder_hint': 'Drag or use the arrows to reorder',
 	'accounts.reorder_hint_all': 'Drag or use the arrows to reorder. The order is used in every selector.',
-	'accounts.drag': 'Drag to reorder {name}',
+	'accounts.drag': 'Reorder {name} by dragging',
 	'accounts.move_up': 'Move {name} up',
 	'accounts.move_down': 'Move {name} down',
 	'accounts.back': 'Accounts',

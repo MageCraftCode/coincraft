@@ -168,7 +168,7 @@ test.describe('account order', () => {
 		const panel = page.getByRole('dialog', { name: 'Period and accounts' });
 		const list = panel.locator('li[data-id]');
 		await expect(list).toHaveText([/E2E Alpha/, /E2E Bravo/, /E2E Charlie/]);
-		const grip = (await panel.getByRole('button', { name: 'Drag to reorder E2E Charlie' }).boundingBox())!;
+		const grip = (await panel.getByRole('button', { name: 'Reorder E2E Charlie by dragging' }).boundingBox())!;
 		const top = (await list.first().boundingBox())!;
 		await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
 		await page.mouse.down();
@@ -180,7 +180,7 @@ test.describe('account order', () => {
 		]);
 		await expect(list).toHaveText([/E2E Charlie/, /E2E Alpha/, /E2E Bravo/]);
 		// Keyboard on the grip moves the row too.
-		await panel.getByRole('button', { name: 'Drag to reorder E2E Charlie' }).press('ArrowDown');
+		await panel.getByRole('button', { name: 'Reorder E2E Charlie by dragging' }).press('ArrowDown');
 		await expect(list).toHaveText([/E2E Alpha/, /E2E Charlie/, /E2E Bravo/]);
 		await page.reload();
 		await panelBtn(page).click();
