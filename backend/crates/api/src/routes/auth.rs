@@ -1375,6 +1375,7 @@ mod tests {
             (json!({"theme": "blue"}), "invalid_theme"),
             (json!({"fab_side": "top"}), "invalid_fab_side"),
             (json!({"timezone": "Mars/Base"}), "invalid_timezone"),
+            (json!({"timezone": "america/new_york"}), "invalid_timezone"),
             (json!({"month_start_day": 0}), "invalid_month_start_day"),
             (json!({"month_start_day": 29}), "invalid_month_start_day"),
         ] {

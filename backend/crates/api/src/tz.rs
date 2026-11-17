@@ -23,8 +23,21 @@ impl Tz {
         Self::try_parse(name).unwrap_or(Tz(TimeZone::UTC))
     }
 
+    /// Exact IANA name (links such as `US/Pacific` included); jiff matches case-insensitively, so the
+    /// name must be in the database's listed spellings, as chrono-tz's exact match did.
     pub fn try_parse(name: &str) -> Option<Tz> {
-        TimeZone::get(name).ok().map(Tz)
+        static NAMES: std::sync::OnceLock<std::collections::HashSet<String>> =
+            std::sync::OnceLock::new();
+        NAMES
+            .get_or_init(|| {
+                jiff::tz::db()
+                    .available()
+                    .map(|n| n.as_str().to_owned())
+                    .collect()
+            })
+            .contains(name)
+            .then(|| TimeZone::get(name).ok().map(Tz))
+            .flatten()
     }
 }
 
@@ -234,18 +247,26 @@ mod tests {
 
     #[test]
     fn zone_names() {
-        // IANA links resolve; unknown names do not; matching ignores case (chrono-tz did not).
+        // IANA links resolve; unknown names and wrong case do not (chrono-tz was exact too).
         for name in [
             "US/Pacific",
             "Etc/UTC",
             "GMT",
+            "UTC",
             "Asia/Calcutta",
             "EST",
-            "america/costa_rica",
+            "America/Costa_Rica",
         ] {
             assert!(Tz::try_parse(name).is_some(), "{name}");
         }
-        for name in ["Nope/Zone", ""] {
+        for name in [
+            "Nope/Zone",
+            "",
+            "america/costa_rica",
+            "AMERICA/NEW_YORK",
+            "utc",
+            "us/pacific",
+        ] {
             assert!(Tz::try_parse(name).is_none(), "{name:?}");
         }
     }
