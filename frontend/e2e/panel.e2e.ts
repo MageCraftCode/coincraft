@@ -74,7 +74,7 @@ test('toggle_survives_one_failed_save', async ({ page }, info) => {
 	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
 });
 
-test('late_retry_never_overwrites_newer_toggle', async ({ page }, info) => {
+test('failed_first_save_then_second_toggle_ends_with_both', async ({ page }, info) => {
 	await seed(page, info, 'twotoggles');
 	let patches = 0;
 	await page.route('**/api/me', async (route) => {
@@ -88,11 +88,33 @@ test('late_retry_never_overwrites_newer_toggle', async ({ page }, info) => {
 	await p.getByRole('switch', { name: 'Include E2E A' }).click();
 	await p.getByRole('switch', { name: 'Include E2E B' }).click();
 	await page.waitForTimeout(1500);
-	expect(patches).toBe(2); // no retry of the superseded save
 	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
 	await expect(p.getByRole('switch', { name: 'Include E2E B' })).toHaveAttribute('aria-checked', 'false');
 	const me = (await (await page.request.get('/api/me')).json()) as { hidden_accounts: string[] };
 	expect(me.hidden_accounts).toHaveLength(2);
+});
+
+test('slow_first_save_cannot_land_after_the_second', async ({ page }, info) => {
+	await seed(page, info, 'order');
+	let patches = 0;
+	await page.route('**/api/me', async (route) => {
+		if (route.request().method() !== 'PATCH') return route.continue();
+		if (++patches === 1) await new Promise((r) => setTimeout(r, 1000)); // the first save is slow but fine
+		return route.continue();
+	});
+	await page.goto('/expenses');
+	const p = await openPanel(page);
+	await p.getByRole('switch', { name: 'Include E2E A' }).click();
+	await p.getByRole('switch', { name: 'Include E2E B' }).click();
+	await page.waitForTimeout(2000);
+	const hidden = async () => ((await (await page.request.get('/api/me')).json()) as { hidden_accounts: string[] }).hidden_accounts;
+	await expect(p.getByRole('switch', { name: 'Include E2E B' })).toHaveAttribute('aria-checked', 'false');
+	expect(await hidden()).toHaveLength(2); // the server holds the last state the screen shows
+	await page.reload();
+	await expect(toggleBtn(page)).toContainText('Custom');
+	await openPanel(page);
+	await expect(panel(page).getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
+	await expect(panel(page).getByRole('switch', { name: 'Include E2E B' })).toHaveAttribute('aria-checked', 'false');
 });
 
 test('toggle_refused_twice_reverts_and_says_so', async ({ page }, info) => {

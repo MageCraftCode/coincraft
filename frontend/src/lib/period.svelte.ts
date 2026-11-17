@@ -1,4 +1,5 @@
 import { client } from './api';
+import { orderSaver } from './orderSaver';
 import { localInputNow } from './date';
 import { me } from './me.svelte';
 import * as math from './periodMath';
@@ -63,7 +64,6 @@ function read(): Stored {
 export const period: Stored & { excluded: string[]; excludedFailed: boolean } = $state({ ...read(), excluded: [], excludedFailed: false });
 let synced = false;
 let confirmed: string[] = []; // the set the server is known to hold: where a refused toggle goes back to
-let gen = 0; // only the latest toggle may retry or revert, an older one must not undo a newer tap
 let earlyListed: string[] | null = null;
 const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to }));
 const day = (iso: string, delta = 0) => new Date(Date.parse(`${iso}T00:00:00Z`) + delta * 864e5);
@@ -122,23 +122,26 @@ export function loadExcluded(ids: string[]): void {
 	if (l) pruneExcluded(l);
 }
 
+// Saves run one at a time in tap order, so a slow earlier PATCH can never land after a later one. Each PATCH sets
+// the whole list, so it is safe to repeat: one retry rides out a transient 5xx.
+const saveExcluded = orderSaver(
+	async (ids) => {
+		const send = () => client.PATCH('/me', { body: { hidden_accounts: ids } });
+		await send().catch(send);
+		confirmed = ids;
+		period.excludedFailed = false;
+	},
+	async (isCurrent) => {
+		if (isCurrent()) period.excluded = confirmed;
+	},
+	() => (period.excludedFailed = true)
+);
+
 /** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
 export function setExcluded(ids: string[]): void {
-	const my = ++gen;
 	period.excluded = ids;
 	period.excludedFailed = false;
-	const send = () => client.PATCH('/me', { body: { hidden_accounts: ids } });
-	// The client throws on any non-2xx. The PATCH sets a whole list, so repeating it is safe: one retry rides out a transient 5xx, unless a newer toggle has superseded this one.
-	send()
-		.catch((e) => (my === gen ? send() : Promise.reject(e)))
-		.then(
-			() => (confirmed = ids),
-			() => {
-				if (my !== gen) return;
-				period.excluded = confirmed;
-				period.excludedFailed = true;
-			}
-		);
+	saveExcluded(ids);
 }
 
 /** Forget excluded ids that are no longer listed (archived or unshared accounts). */
