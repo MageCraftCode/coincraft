@@ -153,7 +153,7 @@ async fn find(tx: &mut PgConnection, tz: &str, txn: &ParsedTxn) -> Result<Option
     )
     .fetch_optional(&mut *tx)
     .await?;
-    let day = crate::state::local_date(txn.occurred_at, tz);
+    let day = crate::state::local_date(crate::chrono_bridge::dt_out(txn.occurred_at), tz);
     let (from, to) = (day - Days::new(WINDOW), day + Days::new(WINDOW));
     let ids: Vec<Uuid> = rules.iter().map(|r| r.id).collect();
     let made = store::made_occurrences(tx, &ids, from, to, account, kind.as_str()).await?;
@@ -430,7 +430,15 @@ pub async fn link(
             })
             .ok_or(AppError::Conflict("occurrence_taken"))?;
             // the user chose it: reviewed, whatever the amount
-            store::fulfil_occurrence(tx, e, amount, txn.occurred_at, Some(m.id), "none").await?;
+            store::fulfil_occurrence(
+                tx,
+                e,
+                amount,
+                crate::chrono_bridge::dt_out(txn.occurred_at),
+                Some(m.id),
+                "none",
+            )
+            .await?;
             (e, Some(b))
         }
         None => {
@@ -440,7 +448,7 @@ pub async fn link(
                 rule,
                 day,
                 amount,
-                txn.occurred_at,
+                crate::chrono_bridge::dt_out(txn.occurred_at),
                 key,
                 Some(m.id),
                 "none",

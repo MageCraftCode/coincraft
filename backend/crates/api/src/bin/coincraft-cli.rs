@@ -163,7 +163,10 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
             };
             let mut s = bank_mail::connect_tls(host).await?;
             s.login(user, &pw).await?;
-            let q = bank_mail::senders::search_query(*since, *until);
+            let q = bank_mail::senders::search_query(
+                coincraft::chrono_bridge::date_in(*since),
+                until.map(coincraft::chrono_bridge::date_in),
+            );
             let rep = bank_mail::capture(&mut s, &q, &out).await?;
             // report first: a dropped connection at logout must not hide flag diffs
             let code = report(&rep);

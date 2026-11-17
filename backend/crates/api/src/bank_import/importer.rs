@@ -334,7 +334,11 @@ impl Fetch for Imap {
         s.login(address, password).await?;
         s.examine(FOLDER).await?;
         let uids = s
-            .search_raw(&senders::search_query_with(extra, since, None))
+            .search_raw(&senders::search_query_with(
+                extra,
+                crate::chrono_bridge::date_in(since),
+                None,
+            ))
             .await?;
         let mut out = Vec::new();
         'all: for chunk in uids.chunks(200) {
@@ -380,7 +384,13 @@ impl Fetch for Imap {
         let mut s = bank_mail::connect_tls(HOST).await?;
         s.login(address, password).await?;
         s.examine(FOLDER).await?;
-        let uids = newest(s.search_raw(&senders::domain_query(domain, since)).await?);
+        let uids = newest(
+            s.search_raw(&senders::domain_query(
+                domain,
+                crate::chrono_bridge::date_in(since),
+            ))
+            .await?,
+        );
         let mut out = Vec::new();
         for chunk in uids.chunks(200) {
             for (m, head) in s.fetch_headers(chunk).await? {
@@ -420,7 +430,13 @@ impl Fetch for Imap {
         let mut s = bank_mail::connect_tls(HOST).await?;
         s.login(address, password).await?;
         s.examine(FOLDER).await?;
-        let uids = newest(s.search_raw(&senders::domain_query(domain, since)).await?);
+        let uids = newest(
+            s.search_raw(&senders::domain_query(
+                domain,
+                crate::chrono_bridge::date_in(since),
+            ))
+            .await?,
+        );
         let mut out = Vec::new();
         for chunk in uids.chunks(200) {
             for meta in s.fetch_meta(chunk).await? {
@@ -482,7 +498,10 @@ impl Fetch for Imap {
         s.login(address, password).await?;
         s.examine(FOLDER).await?;
         let n = s
-            .search_raw(&senders::search_query(since, None))
+            .search_raw(&senders::search_query(
+                crate::chrono_bridge::date_in(since),
+                None,
+            ))
             .await?
             .len();
         let _ = s.logout().await;
@@ -509,7 +528,10 @@ impl Fetch for Imap {
         let mut out = Vec::new();
         for (domain, _) in senders::OTHER_BANKS {
             let n = s
-                .search_raw(&senders::domain_query(domain, since))
+                .search_raw(&senders::domain_query(
+                    domain,
+                    crate::chrono_bridge::date_in(since),
+                ))
                 .await?
                 .len();
             if n > 0 {
@@ -806,7 +828,7 @@ fn inbound(mail: &RawMail, patterns: &store::Active, review: &HashSet<String>) -
             template: Some(p.template.to_string()),
             outcome: "txn",
             parsed: Some(store::txn_json(&p)),
-            occurred_at: Some(p.occurred_at),
+            occurred_at: Some(crate::chrono_bridge::dt_out(p.occurred_at)),
             ..base
         },
         // An overridable ignore rule the user sends to Review: stored like an unreadable mail, never booked by itself.
@@ -880,7 +902,10 @@ async fn pair_pending(
     let (pending, recent, map) = {
         let mut tx = as_user(&st.pool, owner).await?;
         let pending = store::pending(&mut tx, book_from.map(|d| (d, tz.as_str()))).await?;
-        let times: Vec<_> = pending.iter().map(|m| m.txn.occurred_at).collect();
+        let times: Vec<_> = pending
+            .iter()
+            .map(|m| crate::chrono_bridge::dt_out(m.txn.occurred_at))
+            .collect();
         let recent = store::recent(&mut tx, &times).await?;
         (pending, recent, store::account_map(&mut tx).await?)
     };
@@ -994,7 +1019,7 @@ async fn preview(
                     merchant: merchant.clone(),
                     amount: *amount,
                     currency: currency.clone(),
-                    occurred_at: *occurred_at,
+                    occurred_at: crate::chrono_bridge::dt_out(*occurred_at),
                     status: "would_create".into(),
                     category: None,
                 });
@@ -1023,7 +1048,7 @@ async fn preview(
             merchant: txn.merchant.clone(),
             amount: txn.amount,
             currency: txn.currency.to_owned(),
-            occurred_at: txn.occurred_at,
+            occurred_at: crate::chrono_bridge::dt_out(txn.occurred_at),
             category: if status == "would_create" {
                 match (
                     store::rule_category(&mut tx, &txn.merchant, kind).await?,
@@ -1094,8 +1119,12 @@ async fn apply(
                 link => {
                     let (n, entry, fresh) = book_new(&mut tx, owner, movement, &link, now).await?;
                     let at = match movement {
-                        Movement::Single { txn, .. } => txn.occurred_at,
-                        Movement::Transfer { occurred_at, .. } => *occurred_at,
+                        Movement::Single { txn, .. } => {
+                            crate::chrono_bridge::dt_out(txn.occurred_at)
+                        }
+                        Movement::Transfer { occurred_at, .. } => {
+                            crate::chrono_bridge::dt_out(*occurred_at)
+                        }
                         _ => now,
                     };
                     // an occurrence the job already made and announced is not announced again
@@ -1233,7 +1262,7 @@ async fn occurrence_for(tx: &mut PgConnection, movement: &Movement) -> Result<Li
     let tz = sqlx::query_scalar!("SELECT timezone FROM app_user WHERE id = pw_uid()")
         .fetch_one(&mut *tx)
         .await?;
-    let day = crate::state::local_date(txn.occurred_at, &tz);
+    let day = crate::state::local_date(crate::chrono_bridge::dt_out(txn.occurred_at), &tz);
     let widest = chrono::Days::new(15);
     let ids: Vec<Uuid> = rules.iter().map(|r| r.id).collect();
     let made =
@@ -1311,8 +1340,15 @@ async fn book_new(
         };
         let (count, entry) = match o.entry {
             Some(id) => {
-                store::fulfil_occurrence(tx, id, amount, txn.occurred_at, primary, review_state)
-                    .await?;
+                store::fulfil_occurrence(
+                    tx,
+                    id,
+                    amount,
+                    crate::chrono_bridge::dt_out(txn.occurred_at),
+                    primary,
+                    review_state,
+                )
+                .await?;
                 (0, id)
             }
             None => {
@@ -1321,7 +1357,7 @@ async fn book_new(
                     o.rule,
                     o.day,
                     amount,
-                    txn.occurred_at,
+                    crate::chrono_bridge::dt_out(txn.occurred_at),
                     key,
                     primary,
                     review_state,
@@ -1362,7 +1398,7 @@ async fn book_new(
                     kind,
                     amount: money::signed(signed_kind, txn.amount),
                     currency: txn.currency,
-                    occurred_at: txn.occurred_at,
+                    occurred_at: crate::chrono_bridge::dt_out(txn.occurred_at),
                     description: &trunc_chars(&txn.merchant, 500),
                     key,
                     message: primary,
@@ -1392,7 +1428,7 @@ async fn book_new(
                 kind: "transfer",
                 amount,
                 currency,
-                occurred_at: *occurred_at,
+                occurred_at: crate::chrono_bridge::dt_out(*occurred_at),
                 description: &description,
                 key,
                 message,
@@ -2036,7 +2072,7 @@ mod tests {
                 to: b,
                 amount: "32339.51".parse().unwrap(),
                 currency: "CRC".into(),
-                occurred_at: Utc::now(),
+                occurred_at: time::OffsetDateTime::now_utc(),
                 merchant: "Traslado".into(),
             }),
         };

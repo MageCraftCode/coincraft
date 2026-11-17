@@ -138,7 +138,7 @@ pub(super) async fn stage(
             category,
             accs.as_deref(),
             p.carry,
-            p.start_month
+            crate::chrono_bridge::date_out(p.start_month)
         )
         .fetch_one(&mut *tx)
         .await?;
@@ -146,7 +146,7 @@ pub(super) async fn stage(
             "INSERT INTO budget_limit (budget_id, from_month, amount, carry, category_id, account_ids)
              VALUES ($1, $2, $3, $4, $5, $6)",
             id,
-            p.start_month,
+            crate::chrono_bridge::date_out(p.start_month),
             p.limit,
             p.carry,
             category,
@@ -235,7 +235,7 @@ pub(super) async fn stage(
             p.description,
             p.freq,
             p.interval,
-            p.anchor,
+            crate::chrono_bridge::date_out(p.anchor),
             seen.today
         )
         .fetch_one(&mut *tx)

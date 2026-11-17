@@ -1,7 +1,6 @@
 use crate::source::{Entry, Tag, display_name, exact};
-use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
-use chrono_tz::Tz;
 use rust_decimal::{Decimal, RoundingStrategy};
+use time::{Date, format_description::BorrowedFormatItem, macros::format_description};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -57,13 +56,10 @@ pub fn split_marker(desc: &str) -> (String, Option<String>) {
     }
     (trimmed.to_owned(), None)
 }
-pub fn local_noon(date: NaiveDate, tz: &str) -> DateTime<Utc> {
-    let zone = tz.parse::<Tz>().unwrap_or(chrono_tz::America::Costa_Rica);
-    let local = date.and_hms_opt(12, 0, 0);
-    match local.and_then(|v| zone.from_local_datetime(&v).single()) {
-        Some(v) => v.with_timezone(&Utc),
-        None => Utc.from_utc_datetime(&date.and_hms_opt(12, 0, 0).unwrap_or_default()),
-    }
+const DAY: &[BorrowedFormatItem<'static>] =
+    format_description!("[year]-[month padding:none]-[day padding:none]");
+fn parse_day(s: &str) -> Option<Date> {
+    Date::parse(s, DAY).ok()
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Planned {
@@ -71,7 +67,7 @@ pub struct Planned {
     pub account: String,
     pub kind: Kind,
     pub amount: Decimal,
-    pub date: NaiveDate,
+    pub date: Date,
     pub description: String,
     pub truncated: bool,
     pub external_ref: Option<String>,
@@ -105,7 +101,7 @@ pub fn plan_entry(
     e: &Entry,
     account_currency: &str,
     main: &str,
-    today: NaiveDate,
+    today: Date,
     m: &MarkerTags,
 ) -> Result<Planned, Skip> {
     if e.repeat.as_ref().and_then(|r| r.template) == Some(true) || e.id.ends_with('T') {
@@ -117,7 +113,7 @@ pub fn plan_entry(
     {
         return Err(Skip::BadDate);
     }
-    let date = NaiveDate::parse_from_str(&e.date, "%Y-%m-%d").map_err(|_| Skip::BadDate)?;
+    let date = parse_day(&e.date).ok_or(Skip::BadDate)?;
     if date > today {
         return Err(Skip::Future);
     }
@@ -208,7 +204,7 @@ pub struct PlannedBudget {
     pub name: String,
     pub limit: Decimal,
     pub carry: bool,
-    pub start_month: NaiveDate,
+    pub start_month: Date,
     pub category: String,
     pub accounts: Vec<String>,
 }
@@ -258,8 +254,8 @@ pub fn plan_budget(b: &crate::source::Budget, main: &str) -> Result<PlannedBudge
     }
     let start_month = rec
         .and_then(|r| r.start.as_deref())
-        .and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok())
-        .and_then(|d| d.with_day(1))
+        .and_then(parse_day)
+        .and_then(|d| d.replace_day(1).ok())
         .ok_or("bad_date")?;
     Ok(PlannedBudget {
         source_id: series_id(&b.id).to_owned(),
@@ -284,7 +280,7 @@ pub struct PlannedRule {
     pub description: String,
     pub freq: &'static str,
     pub interval: i32,
-    pub anchor: NaiveDate,
+    pub anchor: Date,
 }
 
 /// A recurring template (`repeat.template`) as a rule. Err = reason shown in the report.
@@ -317,7 +313,7 @@ pub fn plan_rule(e: &Entry, account_currency: &str) -> Result<PlannedRule, &'sta
         return Err("bad_amount");
     }
     let date = rep.and_then(|r| r.start.as_deref()).unwrap_or(&e.date);
-    let anchor = NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| "bad_date")?;
+    let anchor = parse_day(date).ok_or("bad_date")?;
     let kind = if e.category.as_deref() == Some("reconciliation") {
         return Err("reconciliation");
     } else if amount.is_sign_negative() {

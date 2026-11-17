@@ -1,7 +1,7 @@
+use crate::parse::dates::COSTA_RICA;
 use crate::parse::{Hint, Kind, ParsedTxn};
-use chrono::{DateTime, Duration, Utc};
-use chrono_tz::America::Costa_Rica;
 use rust_decimal::Decimal;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 /// Input is scoped to one owner by the caller; this pure module cannot mix users.
@@ -30,7 +30,7 @@ pub enum Movement {
         to: Uuid,
         amount: Decimal,
         currency: String,
-        occurred_at: DateTime<Utc>,
+        occurred_at: OffsetDateTime,
         merchant: String,
     },
     /// New mails of a movement already imported from `into_msgid`; the movement itself is unchanged.
@@ -57,7 +57,7 @@ pub fn movement_key(txn: &ParsedTxn, msgid: u64) -> String {
         Hint::Account(v) => format!("account:{v}"),
         Hint::None => "none".into(),
     };
-    let local_date = txn.occurred_at.with_timezone(&Costa_Rica).date_naive();
+    let local_date = txn.occurred_at.to_offset(COSTA_RICA).date();
     let key = txn
         .txn_key
         .as_deref()
@@ -325,14 +325,13 @@ fn within_window(a: &Msg, b: &Msg) -> bool {
 }
 
 fn same_local_day(a: &Msg, b: &Msg) -> bool {
-    a.txn.occurred_at.with_timezone(&Costa_Rica).date_naive()
-        == b.txn.occurred_at.with_timezone(&Costa_Rica).date_naive()
+    a.txn.occurred_at.to_offset(COSTA_RICA).date() == b.txn.occurred_at.to_offset(COSTA_RICA).date()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+    use time::macros::datetime;
 
     #[allow(clippy::too_many_arguments)]
     fn txn(
@@ -352,8 +351,7 @@ mod tests {
             hint,
             amount: amount.parse().unwrap(),
             currency,
-            occurred_at: Utc.with_ymd_and_hms(2026, 1, 2, 12, 0, 0).unwrap()
-                + chrono::Duration::minutes(minute),
+            occurred_at: datetime!(2026-01-02 12:00 UTC) + Duration::minutes(minute),
             merchant: "test".into(),
             txn_key: key.map(str::to_owned),
             instrument: None,
@@ -473,7 +471,7 @@ mod tests {
         };
         let mut b = a.clone();
         b.msgid = 2;
-        b.txn.occurred_at += chrono::Duration::minutes(10);
+        b.txn.occurred_at += Duration::minutes(10);
         assert!(matches!(
             pair(&[a.clone(), b], &[], mapped).as_slice(),
             [Movement::Single { .. }, Movement::Single { .. }]

@@ -266,8 +266,6 @@ name = "bank_mail"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "chrono",
- "chrono-tz",
  "mail-parser",
  "regex",
  "regex-syntax",
@@ -278,6 +276,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "tempfile",
+ "time",
  "tokio",
  "tokio-rustls",
  "toml",
@@ -1623,11 +1622,10 @@ dependencies = [
 name = "import_ext"
 version = "0.1.0"
 dependencies = [
- "chrono",
- "chrono-tz",
  "rust_decimal",
  "serde",
  "serde_json",
+ "time",
  "url",
 ]
 

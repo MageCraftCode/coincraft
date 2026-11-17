@@ -1517,7 +1517,9 @@ pub(crate) async fn review_items(
         for r in rows.iter().filter(|r| wants_rate(r)) {
             if let Some(t) = r.parsed.as_ref().and_then(store::txn_from_json) {
                 bases.push(t.currency);
-                days.push(sharing::cr_date(t.occurred_at));
+                days.push(sharing::cr_date(crate::chrono_bridge::dt_out(
+                    t.occurred_at,
+                )));
             }
         }
         match (days.iter().min(), days.iter().max()) {
@@ -1622,7 +1624,9 @@ pub(crate) async fn review_items(
                 currency: t.as_ref().map(|t| t.currency.to_owned()),
                 hint,
                 digits,
-                occurred: t.as_ref().map(|t| fmt(t.occurred_at)),
+                occurred: t
+                    .as_ref()
+                    .map(|t| fmt(crate::chrono_bridge::dt_out(t.occurred_at))),
                 related,
                 entry: match (r.entry_id, r.e_account, r.e_state) {
                     (Some(id), Some(account_id), Some(review_state)) => Some(ReviewEntry {
@@ -1639,7 +1643,7 @@ pub(crate) async fn review_items(
                         &rates,
                         t.currency,
                         t.amount,
-                        sharing::cr_date(t.occurred_at),
+                        sharing::cr_date(crate::chrono_bridge::dt_out(t.occurred_at)),
                     ),
                     _ => Vec::new(),
                 },
@@ -1754,7 +1758,7 @@ pub async fn create_entry(
     check_description(&description)?;
     let at = match (&b.occurred_at, &txn) {
         (Some(s), _) => parse_time(s, &u.timezone)?,
-        (None, Some(t)) => t.occurred_at,
+        (None, Some(t)) => crate::chrono_bridge::dt_out(t.occurred_at),
         (None, None) => received,
     };
     let currency = sqlx::query_scalar!(

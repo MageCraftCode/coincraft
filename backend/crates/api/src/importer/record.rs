@@ -208,7 +208,7 @@ pub async fn census(src: &Source, today: NaiveDate) -> Result<Vec<String>, Impor
         if e.repeat.is_some() {
             recurring += 1;
         }
-        match plan_entry(e, ac, &main, today, &m) {
+        match plan_entry(e, ac, &main, crate::chrono_bridge::date_in(today), &m) {
             Err(s) => count(&mut skips, s.code()),
             Ok(p) => {
                 count(&mut kinds, p.kind.as_str());

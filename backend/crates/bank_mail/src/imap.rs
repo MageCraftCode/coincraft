@@ -597,7 +597,7 @@ mod tests {
         .await;
         s.login("u@example.com", &pw("pw")).await.unwrap();
         assert_eq!(s.examine("[Gmail]/All Mail").await.unwrap(), 99);
-        let q = crate::senders::search_query("2025-11-10".parse().unwrap(), None);
+        let q = crate::senders::search_query(time::macros::date!(2025 - 11 - 10), None);
         assert_eq!(s.search_raw(&q).await.unwrap(), vec![7]);
         assert_eq!(s.fetch_meta(&[7]).await.unwrap()[0].msgid, 42);
         let (m, b) = s.fetch_body(7).await.unwrap();
@@ -668,7 +668,7 @@ mod tests {
             true,
         )
         .await;
-        let q = crate::senders::search_query("2025-11-10".parse().unwrap(), None);
+        let q = crate::senders::search_query(time::macros::date!(2025 - 11 - 10), None);
         assert_eq!(s.search_raw(&q).await.unwrap(), vec![1, 22, 333]);
     }
 
@@ -706,7 +706,7 @@ mod tests {
             false,
         )
         .await;
-        let q = crate::senders::search_query("2025-11-10".parse().unwrap(), None);
+        let q = crate::senders::search_query(time::macros::date!(2025 - 11 - 10), None);
         assert!(s.search_raw(&q).await.unwrap().is_empty());
         assert_eq!(s.search_raw(&q).await.unwrap(), vec![4, 5]);
         assert!(s.search_raw("ALL").await.is_err());
@@ -742,7 +742,7 @@ mod tests {
         let (c, _h) = serve(vec![say("* OK\r\n"), Read, Silent], false);
         let mut s = Session::new(c).await.unwrap();
         s.read_timeout = Duration::from_millis(50);
-        let q = crate::senders::search_query("2025-11-10".parse().unwrap(), None);
+        let q = crate::senders::search_query(time::macros::date!(2025 - 11 - 10), None);
         assert!(matches!(s.search_raw(&q).await, Err(MailError::Io)));
     }
 

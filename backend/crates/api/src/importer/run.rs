@@ -2,9 +2,9 @@
 //! ids in `source_ref`, so a rerun updates instead of duplicating.
 use super::{ImportError, Source};
 use crate::{AppState, db::as_user, error::AppError};
-use chrono::{Datelike, NaiveDate, Utc};
+use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use import_ext::{
-    plan::{Kind, MarkerTags, Planned, local_noon, marker_tags, plan_entry},
+    plan::{Kind, MarkerTags, Planned, marker_tags, plan_entry},
     source::{Account, Category, Entry, Me, Tag, display_name, exact},
 };
 use serde::{Deserialize, Serialize};
@@ -479,6 +479,20 @@ async fn entries(
     Ok(seen_all)
 }
 
+/// Local noon of a source date, as UTC. Moved here from `import_ext` so that crate carries no zones;
+/// step 4 of the chrono removal rewrites it on `tz`.
+fn local_noon(date: time::Date, tz: &str) -> chrono::DateTime<Utc> {
+    let date = crate::chrono_bridge::date_out(date);
+    let zone = tz
+        .parse::<chrono_tz::Tz>()
+        .unwrap_or(chrono_tz::America::Costa_Rica);
+    let local = date.and_hms_opt(12, 0, 0);
+    match local.and_then(|v| zone.from_local_datetime(&v).single()) {
+        Some(v) => v.with_timezone(&Utc),
+        None => Utc.from_utc_datetime(&date.and_hms_opt(12, 0, 0).unwrap_or_default()),
+    }
+}
+
 async fn entry(
     tx: &mut PgConnection,
     ctx: &Ctx,
@@ -494,7 +508,13 @@ async fn entry(
         bump(counts, "entries", "unsupported_currency");
         return Ok(());
     }
-    let p = match plan_entry(e, cur, &ctx.main, ctx.today, &ctx.markers) {
+    let p = match plan_entry(
+        e,
+        cur,
+        &ctx.main,
+        crate::chrono_bridge::date_in(ctx.today),
+        &ctx.markers,
+    ) {
         Ok(p) => p,
         Err(skip) => {
             *seen
@@ -507,7 +527,12 @@ async fn entry(
             return Ok(());
         }
     };
-    seen.first = Some(seen.first.map_or(p.date, |f| f.min(p.date)));
+    seen.first = Some(
+        seen.first
+            .map_or(crate::chrono_bridge::date_out(p.date), |f| {
+                f.min(crate::chrono_bridge::date_out(p.date))
+            }),
+    );
     let Some(&account) = ctx.maps.accounts.get(&p.account) else {
         bump(counts, "entries", "skipped_deleted");
         return Ok(());
@@ -1027,6 +1052,23 @@ pub(crate) mod tests {
     };
     use sqlx::PgPool;
 
+    #[test]
+    fn local_noon_keeps_the_date() {
+        let date = time::macros::date!(2026 - 10 - 31);
+        assert_eq!(
+            local_noon(date, "America/Costa_Rica").to_rfc3339(),
+            "2026-10-31T18:00:00+00:00"
+        );
+        assert_eq!(
+            local_noon(date, "Europe/Madrid").to_rfc3339(),
+            "2026-10-31T11:00:00+00:00"
+        );
+        assert_eq!(
+            local_noon(date, "Bad/Zone"),
+            local_noon(date, "America/Costa_Rica")
+        );
+    }
+
     pub fn fixtures(name: &str) -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../import_ext/tests/fixtures")
@@ -1324,7 +1366,7 @@ pub(crate) mod tests {
             .iter()
             .filter_map(|e| {
                 let cur = &accounts.iter().find(|a| a.id == e.account)?.currency.code;
-                plan_entry(e, cur, &main, today(), &m).ok()
+                plan_entry(e, cur, &main, crate::chrono_bridge::date_in(today()), &m).ok()
             })
             .collect()
     }
@@ -1421,7 +1463,9 @@ pub(crate) mod tests {
             let p = want.iter().find(|p| p.source_id == row.source_id).unwrap();
             assert_eq!(
                 crate::state::fmt_local_date(row.occurred_at, "America/Costa_Rica"),
-                p.date.format("%d/%m/%y").to_string()
+                crate::chrono_bridge::date_out(p.date)
+                    .format("%d/%m/%y")
+                    .to_string()
             );
         }
     }

@@ -312,7 +312,7 @@ pub fn txn_json(p: &ParsedTxn) -> Value {
         "template": p.template, "kind": kind_str(p.kind), "bank": p.bank,
         "hint": hint, "digits": digits,
         "amount": p.amount.to_string(), "currency": p.currency,
-        "occurred_at": p.occurred_at.to_rfc3339(), "merchant": p.merchant, "payer": p.payer, "txn_key": p.txn_key,
+        "occurred_at": crate::chrono_bridge::dt_out(p.occurred_at).to_rfc3339(), "merchant": p.merchant, "payer": p.payer, "txn_key": p.txn_key,
         "instrument": p.instrument,
     })
 }
@@ -361,7 +361,7 @@ pub fn txn_from_json(v: &Value) -> Option<ParsedTxn> {
         currency: ["CRC", "USD", "EUR", "GBP"]
             .into_iter()
             .find(|c| Some(*c) == s("currency"))?,
-        occurred_at: s("occurred_at")?.parse().ok()?,
+        occurred_at: crate::chrono_bridge::dt_in(s("occurred_at")?.parse().ok()?),
         merchant: s("merchant")?.to_owned(),
         payer: s("payer").map(str::to_owned),
         txn_key: s("txn_key").map(str::to_owned),
@@ -931,7 +931,6 @@ pub async fn delete_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     #[test]
     fn parsed_json_round_trips() {
@@ -942,7 +941,7 @@ mod tests {
             hint: Hint::Card("1111".into()),
             amount: "1500.25".parse().unwrap(),
             currency: "CRC",
-            occurred_at: Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap(),
+            occurred_at: time::macros::datetime!(2026-01-02 03:04:05 UTC),
             merchant: "Café".into(),
             payer: Some("Ana".into()),
             txn_key: None,
@@ -970,7 +969,7 @@ mod tests {
             hint: Hint::None,
             amount: "10.5".parse().unwrap(),
             currency: "CRC",
-            occurred_at: Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap(),
+            occurred_at: time::macros::datetime!(2026-01-02 03:04:05 UTC),
             merchant: "x".into(),
             payer: None,
             txn_key: None,

@@ -5,6 +5,7 @@ extern crate self as coincraft;
 pub mod audit;
 pub mod bank_import;
 pub mod budgets;
+pub mod chrono_bridge;
 pub mod cli;
 pub mod db;
 pub mod email;

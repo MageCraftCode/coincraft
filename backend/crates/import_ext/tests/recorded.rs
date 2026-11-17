@@ -1,9 +1,9 @@
-use chrono::NaiveDate;
 use import_ext::{
     plan::{Kind, marker_tags, plan_entry},
     source::{Account, Entry, Tag},
 };
 use std::path::Path;
+use time::macros::date;
 
 fn load<T: serde::de::DeserializeOwned>(name: &str) -> T {
     let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/recorded");
@@ -20,7 +20,7 @@ fn recorded_fixtures_parse_and_plan() {
     let _: std::collections::BTreeMap<String, Vec<import_ext::source::CategorySum>> =
         load("category_sums.json");
     let m = marker_tags(&tags);
-    let today = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+    let today = date!(2026 - 11 - 01);
     let planned: Vec<_> = entries
         .iter()
         .map(|e| {

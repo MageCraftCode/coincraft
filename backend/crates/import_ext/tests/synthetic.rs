@@ -1,11 +1,11 @@
-use chrono::NaiveDate;
 use import_ext::{
     anonymize::{Recorded, anonymize},
     http::{next_link, retry_after},
-    plan::{Kind, MarkerTags, Skip, local_noon, marker_tags, plan_entry},
+    plan::{Kind, MarkerTags, Skip, marker_tags, plan_entry},
     source::{Entry, exact},
 };
 use serde_json::value::RawValue;
+use time::macros::date;
 
 fn raw(value: &str) -> Box<RawValue> {
     RawValue::from_string(value.into()).unwrap()
@@ -34,7 +34,7 @@ fn exact_reads_number_text() {
 
 #[test]
 fn plan_entry_kinds() {
-    let today = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+    let today = date!(2026 - 01 - 05);
     let markers = MarkerTags {
         unreviewed: vec![],
         guessed: vec![],
@@ -95,7 +95,7 @@ fn plan_entry_kinds() {
 /// those); midpoints go away from zero.
 #[test]
 fn plan_entry_cross_currency_rounds_each_entry_to_cents() {
-    let today = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+    let today = date!(2026 - 01 - 05);
     let m = MarkerTags::default();
     for (amount, rate, want) in [
         ("-1", "8", "-0.13"),
@@ -113,7 +113,7 @@ fn plan_entry_cross_currency_rounds_each_entry_to_cents() {
 
 #[test]
 fn plan_entry_cross_currency() {
-    let today = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+    let today = date!(2026 - 01 - 05);
     let mut e = entry("-10");
     e.currency.code = "USD".into();
     e.currency.rate = Some(raw("0.002"));
@@ -146,23 +146,6 @@ fn plan_entry_cross_currency() {
             }
         ),
         Err(Skip::BadAmount)
-    );
-}
-
-#[test]
-fn local_noon_keeps_the_date() {
-    let date = NaiveDate::from_ymd_opt(2026, 10, 31).unwrap();
-    assert_eq!(
-        local_noon(date, "America/Costa_Rica").to_rfc3339(),
-        "2026-10-31T18:00:00+00:00"
-    );
-    assert_eq!(
-        local_noon(date, "Europe/Madrid").to_rfc3339(),
-        "2026-10-31T11:00:00+00:00"
-    );
-    assert_eq!(
-        local_noon(date, "Bad/Zone"),
-        local_noon(date, "America/Costa_Rica")
     );
 }
 
@@ -324,14 +307,7 @@ fn plan_entry_markers() {
         unreviewed: vec!["unrev".into()],
         guessed: vec!["guessed".into()],
     };
-    let p = plan_entry(
-        &e,
-        "CRC",
-        "CRC",
-        NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(),
-        &m,
-    )
-    .unwrap();
+    let p = plan_entry(&e, "CRC", "CRC", date!(2026 - 01 - 05), &m).unwrap();
     assert_eq!(
         (p.review_state, p.tags, p.description, p.external_ref),
         (
@@ -342,14 +318,7 @@ fn plan_entry_markers() {
         )
     );
     e.desc = Some("x".repeat(600));
-    let p = plan_entry(
-        &e,
-        "CRC",
-        "CRC",
-        NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(),
-        &m,
-    )
-    .unwrap();
+    let p = plan_entry(&e, "CRC", "CRC", date!(2026 - 01 - 05), &m).unwrap();
     assert_eq!((p.description.len(), p.truncated), (500, true));
 }
 
@@ -358,7 +327,7 @@ fn plan_entry_rates_and_location() {
     let mut e = entry("1");
     e.currency.code = "USD".into();
     e.currency.main_rate = Some(raw("0.002"));
-    let today = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+    let today = date!(2026 - 01 - 05);
     let m = MarkerTags::default();
     assert_eq!(
         plan_entry(&e, "USD", "CRC", today, &m).unwrap().crc_per_usd,
@@ -432,7 +401,7 @@ fn synthetic_fixtures_parse() {
                 e,
                 &account.currency.code,
                 &me.currency.main,
-                NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(),
+                date!(2026 - 01 - 05),
                 &markers
             )
             .is_ok()
@@ -440,7 +409,7 @@ fn synthetic_fixtures_parse() {
                     e,
                     &account.currency.code,
                     &me.currency.main,
-                    NaiveDate::from_ymd_opt(2026, 1, 5).unwrap(),
+                    date!(2026 - 01 - 05),
                     &markers
                 )
                 .unwrap_err()
@@ -575,7 +544,7 @@ fn marker_tags_keep_every_id() {
     ]);
     assert_eq!(m.unreviewed, ["1", "3"]);
     assert_eq!(m.guessed, ["2", "4"]);
-    let today = NaiveDate::from_ymd_opt(2026, 1, 5).unwrap();
+    let today = date!(2026 - 01 - 05);
     for (tags, want, left) in [
         (vec!["3", "5"], "unreviewed", vec!["5"]),
         (vec!["4", "2"], "guessed", vec![]),

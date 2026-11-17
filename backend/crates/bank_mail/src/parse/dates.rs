@@ -1,11 +1,14 @@
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
-use chrono_tz::America::Costa_Rica;
 use regex::Regex;
 use std::sync::OnceLock;
+use time::{Date, Month, OffsetDateTime, Time, UtcOffset, macros::offset};
+
+/// Costa Rica has been UTC-6 all year with no DST since 1992; bank mails are recent.
+/// shortcut: a fixed offset, not the tz database, so pre-1992 dates would be an hour off.
+pub(crate) const COSTA_RICA: UtcOffset = offset!(-6);
 
 /// Costa Rica local `DD-MM-YYYY` / `DD/MM/YYYY` / `D/M/YYYY` + `HH:MM[:SS]` with optional
 /// `a.m.`/`p.m.`/`AM`/`PM`, as UTC. `12:xx a.m.` is 00:xx, `12:xx p.m.` is 12:xx.
-pub fn local_dt(date: &str, time: &str) -> Option<DateTime<Utc>> {
+pub fn local_dt(date: &str, time: &str) -> Option<OffsetDateTime> {
     static RE: OnceLock<[Regex; 2]> = OnceLock::new();
     let [dre, tre] = RE.get_or_init(|| {
         [
@@ -14,18 +17,19 @@ pub fn local_dt(date: &str, time: &str) -> Option<DateTime<Utc>> {
         ]
     });
     let dc = dre.captures(date.trim())?;
-    let day = NaiveDate::from_ymd_opt(
+    let day = Date::from_calendar_date(
         dc[3].parse().ok()?,
-        dc[2].parse().ok()?,
+        Month::try_from(dc[2].parse::<u8>().ok()?).ok()?,
         dc[1].parse().ok()?,
-    )?;
+    )
+    .ok()?;
     let t: String = time
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '.')
         .collect::<String>()
         .to_lowercase();
     let tc = tre.captures(&t)?;
-    let mut h: u32 = tc[1].parse().ok()?;
+    let mut h: u8 = tc[1].parse().ok()?;
     if let Some(ap) = tc.get(4).map(|m| m.as_str()) {
         if !(1..=12).contains(&h) {
             return None;
@@ -33,12 +37,11 @@ pub fn local_dt(date: &str, time: &str) -> Option<DateTime<Utc>> {
         h = h % 12 + if ap == "pm" { 12 } else { 0 };
     }
     let s = tc.get(3).map_or(Some(0), |m| m.as_str().parse().ok())?;
-    let naive = day.and_hms_opt(h, tc[2].parse().ok()?, s)?;
+    let t = Time::from_hms(h, tc[2].parse().ok()?, s).ok()?;
     Some(
-        Costa_Rica
-            .from_local_datetime(&naive)
-            .single()?
-            .with_timezone(&Utc),
+        day.with_time(t)
+            .assume_offset(COSTA_RICA)
+            .to_offset(UtcOffset::UTC),
     )
 }
 
@@ -46,8 +49,8 @@ pub fn local_dt(date: &str, time: &str) -> Option<DateTime<Utc>> {
 mod tests {
     use super::*;
 
-    fn z(s: &str) -> Option<DateTime<Utc>> {
-        Some(s.parse().unwrap())
+    fn z(s: &str) -> Option<OffsetDateTime> {
+        Some(OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339).unwrap())
     }
 
     #[test]
