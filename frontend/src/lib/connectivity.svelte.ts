@@ -31,6 +31,36 @@ const sessionCancellations = new Set<() => void>();
 const connectivityCleanups = new Set<() => void>();
 const apiRecoveryOwners = new Set<{ epoch: number; recover: (epoch: number, profileLoaded: boolean) => void }>();
 setApiObservationEpoch(sessionEpoch);
+const PROFILE_REQUIRED_KEY = 'coincraft.profile-required';
+let profileRequiredAfterLogin = (() => {
+	try {
+		return sessionStorage.getItem(PROFILE_REQUIRED_KEY) === 'true';
+	} catch {
+		return false;
+	}
+})();
+
+export function requireServerProfile() {
+	profileRequiredAfterLogin = true;
+	try {
+		sessionStorage.setItem(PROFILE_REQUIRED_KEY, 'true');
+	} catch {
+		// The in-memory guard still protects this page when session storage is unavailable.
+	}
+}
+
+export function serverProfileRequired() {
+	return profileRequiredAfterLogin;
+}
+
+function acceptServerProfile() {
+	profileRequiredAfterLogin = false;
+	try {
+		sessionStorage.removeItem(PROFILE_REQUIRED_KEY);
+	} catch {
+		// The in-memory state remains authoritative for this page.
+	}
+}
 
 function updateStatus() {
 	if (healthState === 'serverUnavailable' || authState === 'serverUnavailable' || transportState === 'serverUnavailable') connectivity.status = 'serverUnavailable';
@@ -157,6 +187,7 @@ function cancelRetry() {
 export function reportAuthentication(result: AuthReachability) {
 	authState = result;
 	lastAuthCheckAt = Date.now();
+	if (result === 'loaded') acceptServerProfile();
 	updateStatus();
 	if (result === 'loaded' && healthState === 'online') cancelRetry();
 }

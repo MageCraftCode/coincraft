@@ -1,10 +1,40 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { expect, type Locator, type Page } from '@playwright/test';
 
-export const ADMIN = 'e2e-admin@example.test';
+export const ADMIN = process.env.E2E_ADMIN_EMAIL ?? 'e2e-admin@example.test';
 export const PW = process.env.E2E_ADMIN_PASSWORD!;
 /** Argon2 runs on 2 permits server-side, so parallel workers queue behind each other's hashes. */
 export const HASH_WAIT = { timeout: 8_000 };
+
+declare global {
+	interface Window {
+		__offlineApiGate?: { blocked: boolean; paths: string[] };
+	}
+}
+
+function installOfflineApiGate() {
+	const existing = window.__offlineApiGate;
+	if (existing) {
+		existing.blocked = sessionStorage.getItem('offline-api-blocked') === 'true';
+		existing.paths.length = 0;
+		return;
+	}
+	const gate = { blocked: sessionStorage.getItem('offline-api-blocked') === 'true', paths: [] as string[] };
+	Object.defineProperty(window, '__offlineApiGate', { value: gate });
+	const nativeFetch = window.fetch.bind(window);
+	window.fetch = async (input, init) => {
+		const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+		if (url.origin === location.origin && url.pathname.startsWith('/api/') && gate.blocked) {
+			gate.paths.push(url.pathname);
+			throw new TypeError('Failed to fetch');
+		}
+		return nativeFetch(input, init);
+	};
+}
+
+export async function installOfflineApiGateForPage(page: Page) {
+	await page.addInitScript(installOfflineApiGate);
+}
 
 export async function signIn(page: Page, email = ADMIN, password = PW) {
 	await page.goto('/login');
@@ -36,6 +66,21 @@ export async function makeUser(page: Page, email: string, language: 'en' | 'es' 
 	const accept = await page.request.post('/api/auth/accept-invite', { data: { token, email, password: PW, language }, headers: { origin } });
 	expect(accept.ok(), await accept.text()).toBe(true);
 	return { email, password: PW };
+}
+
+export async function blockOfflineApi(page: Page) {
+	await page.evaluate(() => sessionStorage.setItem('offline-api-blocked', 'true'));
+	await page.evaluate(() => {
+		if (window.__offlineApiGate) window.__offlineApiGate.blocked = true;
+	});
+	return {
+		paths: () => page.evaluate(() => window.__offlineApiGate?.paths ?? []),
+		restore: () =>
+			page.evaluate(() => {
+				sessionStorage.setItem('offline-api-blocked', 'false');
+				if (window.__offlineApiGate) window.__offlineApiGate.blocked = false;
+			})
+	};
 }
 
 /** RFC 6238 code (SHA-1, 6 digits, 30 s) for a base32 secret at `ms`. */

@@ -21,6 +21,7 @@
 		if (bare) {
 			invalidateConnectionSession();
 			me.loaded = false;
+			me.id = '';
 			me.email = '';
 			me.display_name = '';
 			resetSummary();

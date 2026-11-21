@@ -60,6 +60,35 @@ just dev-ui       # Vite on :5173, proxies /api
 
 Open <http://localhost:5173>. Run the full gate (needs port 8088 free, so stop `just dev-api` first) with `just check`.
 
+### Sharing demo data
+
+This utility is pinned to the existing local development HTTPS instance at
+<https://coincraft-local.home.arpa>. It requires Python 3 and a reachable instance
+with a trusted HTTPS certificate; it is **not** for `localhost:5173` or production.
+
+From the repository root, preview the plan (default dry run; no writes), apply it,
+or verify existing demo data without admin credentials:
+
+```sh
+python3 scripts/seed-sharing-demo.py
+python3 scripts/seed-sharing-demo.py --apply --admin-email you@example.com
+python3 scripts/seed-sharing-demo.py --verify
+```
+
+Apply prompts for the admin password without displaying it; never put a password
+on the command line. The dataset has two ordinary users and one shared account
+where B has edit permission. Each user adds two previous-period and two current-
+period shared entries (eight total, dated within the last 30 days), plus a private
+account with three previous-period and two current-period entries each (18 total).
+Both profiles use `America/Costa_Rica` and month start day 1.
+
+State and generated logins are stored in `.hermes/offline-read/sharing-demo/`;
+`credentials.txt` is mode `0600`. Open it locally and do not commit it. Same-state
+reruns reuse IDs and idempotency keys; there is no cleanup or reset. Dates stay
+anchored and age naturally rather than shifting forward. See
+[`scripts/seed-sharing-demo.md`](scripts/seed-sharing-demo.md) for details and
+file-based inviter credential options.
+
 ## Self-hosting
 
 No images are published: build from source, then run [`deploy/compose.yml`](deploy/compose.yml) from a stack directory that holds `.env` and a `secrets/` directory with four files (see [`deploy/secrets.example/`](deploy/secrets.example) and [`.env.example`](.env.example)).

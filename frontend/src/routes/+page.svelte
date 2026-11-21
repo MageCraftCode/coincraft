@@ -12,6 +12,8 @@
 	import EntryRow from '#lib/ui/EntryRow.svelte';
 	import NoticeCards from '#lib/ui/NoticeCards.svelte';
 	import River from '#lib/ui/River.svelte';
+	import { offlineState } from '#lib/offline/state.svelte.ts';
+	import { offlineTimestamp } from '#lib/offline/time.ts';
 
 	const KEY = 'pw.resumen.chart';
 	const load = () => {
@@ -48,6 +50,7 @@
 		<div class="mx-auto max-w-4xl p-4 lg:p-8">
 			<NoticeCards />
 			{#if data}
+				{#if summary.cachedAt && offlineState.cachedProfile}<p class="mb-2 text-xs text-muted">{t('offline.cached_as_of', { date: offlineTimestamp(summary.cachedAt, offlineState.cachedProfile.timezone, i18n.lang) })}</p>{/if}
 				{#if period.month}<p class="mb-1 text-sm text-muted" data-testid="resumen-period"><span class="font-semibold text-ink">{rangeLabel(i18n.lang)}</span> · {rangeText(i18n.lang)}</p>{/if}
 				<p data-testid="headline" class="num text-3xl font-semibold lg:text-4xl {over ? 'text-exp' : 'text-inc'}">
 					{money(unsigned(data.left))} <span class="text-xl font-medium">{t(over ? 'resumen.over' : 'resumen.available')}</span>
@@ -87,8 +90,12 @@
 					<a href="/expenses" class="block py-4 text-center text-sm font-semibold text-acct">{t('resumen.all_expenses')}</a>
 				</div>
 			{:else if summary.error}
-				<p role="alert" class="text-exp">{errorText(summary.error)}</p>
-				<button type="button" class="mt-2 min-h-11 rounded-lg border border-line px-4 font-semibold" onclick={() => void loadSummary()}>{t('common.retry')}</button>
+				<p role={summary.error === 'offline_summary_unavailable' ? 'status' : 'alert'} class="text-muted">{summary.error === 'offline_not_downloaded' ? t('offline.not_downloaded') : summary.error === 'offline_summary_unavailable' ? t('offline.summary_unavailable') : errorText(summary.error)}</p>
+				{#if summary.error === 'offline_summary_unavailable' && recent.length}
+					<ul class="mt-3 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">
+						{#each recent as e (e.id)}<li><EntryRow entry={e} category={categories.find((c) => c.id === e.category?.id)} onopen={open} /></li>{/each}
+					</ul>
+				{:else}<button type="button" class="mt-2 min-h-11 rounded-lg border border-line px-4 font-semibold" onclick={() => void loadSummary()}>{t('common.retry')}</button>{/if}
 			{:else}<Loader size="lg" label={t('common.loading')} />{/if}
 			<div class="h-28"></div>
 		</div>

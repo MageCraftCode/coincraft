@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { client, codeOf } from '#lib/api.ts';
 	import { t, errorText } from '#lib/i18n.svelte.ts';
+	import { requireServerProfile } from '#lib/connectivity.svelte.ts';
 	import Busy from '#lib/ui/Busy.svelte';
 	import { busyKey } from '#lib/busy.svelte.ts';
 	const bz = busyKey();
@@ -45,6 +46,7 @@
 		error = '';
 		try {
 			await client.POST('/auth/login', { body: { email, password, remember: keep, ...(needTotp ? { totp, trust_device: trust } : {}) } });
+			requireServerProfile();
 			saveEmail(rememberUser);
 			// Back to where the sign-in was asked for (the OAuth consent page); same-site paths only.
 			const next = page.url.searchParams.get('next');

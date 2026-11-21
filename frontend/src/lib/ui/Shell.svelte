@@ -7,14 +7,18 @@
 	import { onMount, tick } from 'svelte';
 	import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { ApiError, ok, readShellProfile } from '#lib/api.ts';
-	import { canContinueRecovery, currentSessionEpoch, hintConnectivity, isCurrentSession, registerApiRecovery, registerSessionCancellation, reportAuthentication, type AuthReachability } from '#lib/connectivity.svelte.ts';
+	import { canContinueRecovery, connectivity, currentSessionEpoch, hintConnectivity, invalidateConnectionSession, isCurrentSession, registerApiRecovery, registerSessionCancellation, reportAuthentication, serverProfileRequired, type AuthReachability } from '#lib/connectivity.svelte.ts';
 	import { i18n, setLang, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { BRAND } from '#lib/brand.ts';
 	import { initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
-	import { loadSummary, summary } from '#lib/summary.svelte.ts';
+	import { activateServerProfile, preparedOfflineProfile, refreshRollingOffline } from '#lib/offline/repository.ts';
+	import { offlineState } from '#lib/offline/state.svelte.ts';
+	import { onOfflineInvalidation } from '#lib/offline/db.ts';
+	import { loadSummary, resetSummary, summary } from '#lib/summary.svelte.ts';
 	import { applyTheme } from '#lib/theme.ts';
 	import AccountsPanel from './AccountsPanel.svelte';
 	import Bell from './Bell.svelte';
@@ -59,12 +63,28 @@
 				if (m.two_factor_required) void goto('/setup-2fa');
 				setLang(m.language);
 				applyTheme(m.theme === 'light' ? 'light' : 'dark');
+				me.id = m.id;
 				me.email = m.email;
 				me.display_name = m.display_name;
 				me.timezone = m.timezone;
 				me.monthStartDay = m.month_start_day;
 				initPeriod(m.timezone, m.month_start_day);
 				loadExcluded(m.hidden_accounts);
+				void activateServerProfile(m, epoch)
+					.then((enabled) => enabled && current() && navigator.onLine ? refreshRollingOffline({
+						userId: m.id,
+						display_name: m.display_name,
+						hidden_accounts: [...m.hidden_accounts],
+						language: m.language,
+						main_currency: m.main_currency,
+						month_start_day: m.month_start_day,
+						theme: m.theme,
+						timezone: m.timezone
+					}) : false)
+					.catch((storageError) => {
+						offlineState.error = 'storage';
+						console.error('Offline profile activation failed', storageError);
+					});
 				reportAuthentication('loaded');
 				return 'loaded';
 			} catch (error) {
@@ -77,6 +97,24 @@
 								? 'unconfirmed'
 								: 'offline';
 				if (current()) {
+					if (!(error instanceof ApiError && error.status < 500) && !serverProfileRequired()) {
+						try {
+							const cached = await preparedOfflineProfile();
+							if (cached && current()) {
+								me.id = cached.userId;
+								me.display_name = cached.display_name;
+								me.timezone = cached.timezone;
+								me.monthStartDay = cached.month_start_day;
+								setLang(cached.language);
+								applyTheme(cached.theme === 'light' ? 'light' : 'dark');
+								initPeriod(cached.timezone, cached.month_start_day);
+								loadExcluded(cached.hidden_accounts);
+							}
+						} catch (storageError) {
+							offlineState.error = 'storage';
+							console.error('Offline profile bootstrap failed', storageError);
+						}
+					}
 					if (error instanceof ApiError && error.status === 401 && error.code === 'unauthorized') {
 						void goto(location.pathname.startsWith('/oauth/') ? `/login?next=${encodeURIComponent(location.pathname + location.search)}` : '/login');
 					}
@@ -104,10 +142,13 @@
 	});
 	// Re-reads when the period or the excluded accounts change; the nav totals come from it on every page.
 	$effect(() => {
+		me.id;
 		void loadSummary();
 	});
 	// The controls wait for the period: it is set once /me has given the timezone.
 	const showPeriod = $derived((withPeriod || allTime) && !!(period.month || period.from));
+	const offlineMode = $derived(offline || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable');
+	const offlineRouteUnsupported = $derived(offlineMode && !['/', '/expenses', '/incomes'].includes(page.url.pathname));
 	const subtitle = $derived(`${period.excluded.length ? t('panel.custom') : t('panel.all_accounts')}${monthNav || allTime ? ` / ${allTime ? t('period.all_time') : rangeText(i18n.lang)}` : ''}`);
 	const money = (v: string) => formatMoney(v, summary.data!.currency, i18n.lang);
 	const totals = $derived(
@@ -121,6 +162,27 @@
 	}
 	// Every page mounts its own Shell, so a drawer link remounts it: the flag carries "came from the drawer" over.
 	onMount(() => {
+		const unsubscribeOffline = onOfflineInvalidation((message) => {
+			if (message.type === 'identity' && me.id && message.userId !== me.id) {
+				invalidateConnectionSession();
+				resetSummary();
+				me.id = '';
+				me.email = '';
+				me.display_name = '';
+				me.loaded = true;
+				void goto('/login');
+			} else if (message.type === 'cleared' && message.userId === me.id) {
+				invalidateConnectionSession();
+				resetSummary();
+				me.id = '';
+				me.email = '';
+				me.display_name = '';
+				me.loaded = true;
+				void goto('/login');
+			} else if (message.type === 'opted-out' && message.userId === me.id) {
+				resetSummary();
+			}
+		});
 		let wasOnline = navigator.onLine;
 		offline = !wasOnline;
 		let recovery = 0;
@@ -209,6 +271,7 @@
 		}
 		startConnectivitySampling();
 		return () => {
+			unsubscribeOffline();
 			cancelRecovery();
 			unregisterApiRecovery();
 			if (meRequest) {
@@ -270,7 +333,10 @@
 	<ConnectionStatus placement="strip" authCheck={loadMe} />
 	{#if offline}<div role="status" class="border-b border-line bg-surface2 px-4 py-2 text-sm text-muted">{t('common.offline')}</div>{/if}
 	<div class="relative flex min-h-0 flex-1">
-		<main class="min-w-0 flex-1 overflow-y-auto" id="main">{@render children()}</main>
+		<main class="min-w-0 flex-1 overflow-y-auto" id="main">
+			{#if offlineRouteUnsupported}<section class="mx-auto max-w-2xl p-6 lg:p-10"><h2 class="text-xl font-semibold">{title}</h2><p class="mt-3 rounded-xl border border-line bg-surface p-4 text-sm text-muted">{t('offline.unsupported_route')}</p></section>
+			{:else}{@render children()}{/if}
+		</main>
 		{#if right}<aside class="hidden w-[420px] shrink-0 overflow-y-auto border-l border-line lg:block">{@render right()}</aside>{/if}
 		{#if fab}<Fab kind={fab} shifted={showPeriod && panelOpen} onsaved={() => { void loadSummary(); onwrite?.(); }} />{/if}
 		{#if showPeriod && panelOpen}<AccountsPanel onclose={closePanel} {onwrite} />{/if}
