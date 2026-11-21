@@ -26,6 +26,8 @@ data check), `test` (cargo test, needs the dev DB), `audit` (cargo deny, cargo a
 `e2e` (Playwright at 390 px and 1440 px; port 8088 must be free, so stop `just dev-api`).
 It uses the dev database; run subsets (`just test`, `just lint`) while iterating. After changing a SQL query, run `just sqlx-prepare` and commit `backend/.sqlx`.
 
+The standard Playwright projects include the PWA suite in Firefox. To opt in to its WebKit project, set `COINCRAFT_E2E_WEBKIT_BASE_URL` to a trusted HTTPS URL before running Playwright. The HTTPS endpoint must route to the same isolated dev/test backend and database used for the test run; never point it at production. HTTPS is required because the app's session cookie is Secure.
+
 ## Code layout
 - `backend/crates/api`: axum server, routes, CLI (`coincraft-cli`), notifications, importers.
 - `backend/crates/auth` (passwords, tokens), `vault` (envelope encryption), `bank_mail` (IMAP, parsers), `import_ext` (hosted-service client).

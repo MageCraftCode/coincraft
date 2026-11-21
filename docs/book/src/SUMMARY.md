@@ -25,6 +25,8 @@
   - [Agents (MCP)](user-guide/agents-mcp.md)
   - [Two-factor and sessions](user-guide/two-factor.md)
   - [Financial month start](user-guide/financial-month.md)
+  - [Offline reading (English)](user-guide/offline.md)
+  - [Lectura sin conexión (Español)](user-guide/offline.es.md)
   - [Delete your data](user-guide/danger-zone.md)
   - [Administration](user-guide/admin.md)
 - [Contributing](contributing.md)

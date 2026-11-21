@@ -3,16 +3,21 @@
 	import Loader from '#lib/ui/Loader.svelte';
 	import { ChartPie, ChevronDown, ChevronUp, Search } from '@lucide/svelte';
 	import { page } from '$app/state';
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import EntryForm from '#lib/EntryForm.svelte';
-	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
+	import { ApiError, client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { groupByDay, listed, matches, matchesAny, permille } from '#lib/entries.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { formatMoney, unsigned } from '#lib/money.ts';
 	import { me } from '#lib/me.svelte.ts';
-import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte.ts';
+	import { connectivity } from '#lib/connectivity.svelte.ts';
+	import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte.ts';
 	import { loadSummary, summary } from '#lib/summary.svelte.ts';
+	import { offlineState } from '#lib/offline/state.svelte.ts';
+	import { onOfflineInvalidation } from '#lib/offline/db.ts';
+	import { offlineTimestamp } from '#lib/offline/time.ts';
+	import { cachedSnapshot } from '#lib/offline/repository.ts';
 	import DayGroup from './DayGroup.svelte';
 	import Donut from './Donut.svelte';
 	import EntryRow from './EntryRow.svelte';
@@ -40,6 +45,7 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 		withAttachments = $state(new Set<string>()),
 		selected = $state<Schemas['EntryOut'] | null>(null),
 		error = $state(''),
+		referenceError = $state(''),
 		loading = $state(true);
 
 	const catById = $derived(new Map(categories.map((c) => [c.id, c])));
@@ -69,7 +75,31 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 	const donutLabel = $derived(t(expense ? 'lists.donut_expenses' : 'lists.donut_incomes', { items: cats.slice(0, 5).map((c) => `${catName(c)} ${Math.round(pct(c.sum))}%`).join(', ') }));
 	const count = $derived(t(expense ? 'lists.expenses_count' : 'lists.incomes_count', { n: String(plainCount) }));
 
-	let latest = 0;
+	let latest = 0,
+		latestReferences = 0,
+		loadedUser = '',
+		loadedQuery = '';
+	function clearLoadedData() {
+		latest++;
+		latestReferences++;
+		entries = [];
+		projected = [];
+		categories = [];
+		accounts = [];
+		error = '';
+		referenceError = '';
+		loading = false;
+	}
+	onMount(() =>
+		onOfflineInvalidation((message) => {
+			const identityChanged = message.type === 'identity' && message.userId !== me.id;
+			const dataCleared = (message.type === 'cleared' || message.type === 'opted-out') && message.userId === me.id;
+			if (identityChanged || dataCleared) {
+				clearLoadedData();
+				if (message.type === 'opted-out') error = t('offline.not_downloaded');
+			}
+		})
+	);
 	async function loadEntries() {
 		if (!period.month && !period.from) return;
 		const mine = ++latest;
@@ -80,24 +110,81 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 			projected = proj;
 			error = '';
 		} catch (err) {
-			if (mine === latest) error = errorText(codeOf(err));
+			if (mine !== latest) return;
+			if (!(err instanceof ApiError && err.status < 500) && me.id) {
+				try {
+					const cached = await cachedSnapshot(me.id, rangeQuery());
+					if (mine !== latest) return;
+					if (cached) {
+						const excluded = new Set(period.excluded);
+						entries = cached.entries.filter((entry) => !excluded.has(entry.account_id));
+						projected = [];
+						categories = cached.categories;
+						accounts = cached.accounts;
+						error = '';
+						referenceError = '';
+						return;
+					}
+				} catch (storageError) {
+					offlineState.error = 'storage';
+					console.error('Offline entries read failed', storageError);
+				}
+			}
+			error = typeof navigator !== 'undefined' && (!navigator.onLine || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable') ? t('offline.not_downloaded') : errorText(codeOf(err));
 		} finally {
 			if (mine === latest) loading = false;
 		}
 	}
 	// Reads the period synchronously, so a month or account change re-runs it.
 	$effect(() => {
+		const userId = me.id;
+		const queryKey = JSON.stringify(rangeQuery());
+		if (loadedUser && loadedUser !== userId) clearLoadedData();
+		else if (loadedQuery && loadedQuery !== queryKey) {
+			latest++;
+			entries = [];
+			projected = [];
+			error = '';
+			loading = true;
+		}
+		loadedUser = userId;
+		loadedQuery = queryKey;
 		void loadEntries();
 	});
+	async function loadReferences() {
+		const mine = ++latestReferences;
+		try {
+			const [c, a] = await Promise.all([ok(client.GET('/categories')), ok(client.GET('/accounts'))]);
+			if (mine !== latestReferences) return;
+			categories = c;
+			accounts = a;
+			referenceError = '';
+			pruneExcluded(a.filter((x) => !x.archived).map((x) => x.id)); // stored ids of vanished accounts must not hide everything
+		} catch (err) {
+			if (mine !== latestReferences) return;
+			if (!(err instanceof ApiError && err.status < 500) && me.id) {
+				try {
+					const cached = await cachedSnapshot(me.id, rangeQuery());
+					if (mine !== latestReferences) return;
+					if (cached) {
+						categories = cached.categories;
+						accounts = cached.accounts;
+						referenceError = '';
+						return;
+					}
+				} catch (storageError) {
+					offlineState.error = 'storage';
+					console.error('Offline reference read failed', storageError);
+				}
+			}
+			referenceError = typeof navigator !== 'undefined' && (!navigator.onLine || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable') ? t('offline.not_downloaded') : errorText(codeOf(err));
+		}
+	}
 	$effect(() => {
-		Promise.all([ok(client.GET('/categories')), ok(client.GET('/accounts'))])
-			.then(([c, a]) => {
-				categories = c;
-				accounts = a;
-				pruneExcluded(a.filter((x) => !x.archived).map((x) => x.id)); // stored ids of vanished accounts must not hide everything
-			})
-			.catch((err) => (error = errorText(codeOf(err))));
+		me.id;
+		void loadReferences();
 	});
+	const reload = async () => void (await Promise.all([loadEntries(), loadReferences()]));
 	const saved = async () => void (await Promise.all([loadEntries(), loadSummary()]));
 	// shortcut: the paperclip only appears after the entry was opened once (no per-row attachment count in the API); add the count to EntryOut when lists need it.
 	function markAttachments(id: string, has: boolean) {
@@ -169,8 +256,15 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 		{/if}
 	</div>
 	<div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}">
-		{#if error}<p role="alert" class="p-4 text-exp">{error}</p>{/if}
-		{#if !data && summary.error}<p class="p-4 text-muted">{errorText(summary.error)}</p>
+		{#if summary.cachedAt && offlineState.cachedProfile}<p class="px-4 pt-3 text-xs text-muted">{t('offline.cached_as_of', { date: offlineTimestamp(summary.cachedAt, offlineState.cachedProfile.timezone, i18n.lang) })}</p>{/if}
+		{#if error || referenceError}<p role="alert" class="p-4 text-exp">{referenceError || error}</p>{/if}
+		{#if !data && summary.error === 'offline_summary_unavailable'}
+			<p role="status" class="p-4 text-muted">{t('offline.summary_unavailable')}</p>
+			{#if loading}<Loader size="lg" label={t('common.loading')} />
+			{:else if query.trim() && !shown.length}<p class="p-4 text-muted">{t('lists.no_results', { q: query.trim() })}</p>
+			{:else if !shown.length}<p class="p-4 text-muted">{t('lists.empty')}</p>
+			{:else}<ul class="mx-2 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">{#each shown as e (e.id)}{@render row(e)}{/each}</ul>{/if}
+		{:else if !data && summary.error}<p class="p-4 text-muted">{summary.error === 'offline_not_downloaded' ? t('offline.not_downloaded') : errorText(summary.error)}</p>
 		{:else if loading || !data}<Loader size="lg" label={t('common.loading')} />
 		{:else if query.trim() && !shown.length && !projectedShown.length}<p class="p-4 text-muted">{t('lists.no_results', { q: query.trim() })}</p>
 		{:else if !all.length && !projectedShown.length}<p class="p-4 text-muted">{t('lists.empty')}</p>
@@ -216,9 +310,9 @@ import { period, pruneExcluded, rangeQuery, rangeText } from '#lib/period.svelte
 	<button type="button" class="grid size-11 place-items-center rounded-lg text-muted" aria-label={t('header.search')} aria-expanded={searching} onclick={() => ((searching = !searching), searching || (query = ''))}><Search class="size-5" aria-hidden="true" /></button>
 {/snippet}
 
-<Shell title={t(home ? 'nav.overview' : expense ? 'nav.expenses' : 'nav.incomes')} fab={kind} period {search} onwrite={loadEntries}>
+<Shell title={t(home ? 'nav.overview' : expense ? 'nav.expenses' : 'nav.incomes')} fab={kind} period {search} onwrite={reload}>
 	{#if home}
-		{@render home({ recent: groups.flatMap((g) => g.items).slice(0, 5), categories, open: openEntry, loading, error, retry: loadEntries })}
+		{@render home({ recent: data ? groups.flatMap((g) => g.items).slice(0, 5) : dated.slice(0, 5), categories, open: openEntry, loading, error, retry: loadEntries })}
 	{:else if desktop.current}
 		<div class="max-w-2xl p-8">
 			{#if data}

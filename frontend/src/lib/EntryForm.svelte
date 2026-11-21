@@ -3,11 +3,16 @@
 	import { tick, untrack } from 'svelte';
 	import { BellRing, Calendar, CalendarClock, Check, ChevronDown, ChevronRight, Clock, Landmark, LocateFixed, Plus, Split, X } from '@lucide/svelte';
 	import Attachments from '#lib/Attachments.svelte';
-	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
+	import { ApiError, client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { dateLabel, localInputNow } from '#lib/date.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 		import { currencySymbol, difference, formatMoney, keypadParts, parseKeypad } from '#lib/money.ts';
 	import { splitCuotas } from '#lib/installments.ts';
+	import { connectivity } from '#lib/connectivity.svelte.ts';
+	import { me } from '#lib/me.svelte.ts';
+	import { rangeQuery } from '#lib/period.svelte.ts';
+	import { cachedSnapshot } from '#lib/offline/repository.ts';
+	import { offlineState } from '#lib/offline/state.svelte.ts';
 	import CategoryGrid from '#lib/ui/CategoryGrid.svelte';
 	import ConvertDialog from '#lib/ui/ConvertDialog.svelte';
 	import DeletePlanDialog from '#lib/ui/DeletePlanDialog.svelte';
@@ -78,7 +83,8 @@
 
 	// Transfer legs and split entries have their own endpoints; the plain PATCH refuses them.
 	const plain = $derived(!entry || ((entry.kind === 'expense' || entry.kind === 'income') && !entry.is_split_parent && !entry.split_parent_id));
-	const writable = $derived(loaded && plain && (!entry || accounts.some((a) => a.id === entry.account_id && a.access !== 'view')));
+	const offlineMode = $derived(typeof navigator !== 'undefined' && (!navigator.onLine || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable'));
+	const writable = $derived(loaded && plain && !offlineMode && (!entry || accounts.some((a) => a.id === entry.account_id && a.access !== 'view')));
 	// An existing entry moves only between same-currency accounts of its owner (not archived, not view-only); installment entries stay put.
 	// Only the owner can tell which accounts share an owner, so someone else's shared account offers no move.
 	// A planned occurrence of a recurring rule is still owed by the rule: its account is changed on the recurrence.
@@ -113,8 +119,9 @@
 
 	$effect(() => {
 		dialog.showModal();
-		Promise.all([ok(client.GET('/accounts')), ok(client.GET('/categories')), ok(client.GET('/tags')), ok(client.GET('/me'))])
-			.then(([a, c, g, profile]) => {
+		const load = async () => {
+			try {
+				const [a, c, g, profile] = await Promise.all([ok(client.GET('/accounts')), ok(client.GET('/categories')), ok(client.GET('/tags')), ok(client.GET('/me'))]);
 				if (!entry) [date, time] = localInputNow(profile.timezone).split('T');
 				timezone = profile.timezone;
 				accounts = a;
@@ -122,8 +129,29 @@
 				tags = g.filter((tag) => !tag.archived);
 				accountId ||= choices[0]?.id ?? '';
 				loaded = true;
-			})
-			.catch((err) => (error = errorText(codeOf(err))));
+			} catch (err) {
+				if (!(err instanceof ApiError && err.status < 500) && me.id) {
+					try {
+						const snapshot = await cachedSnapshot(me.id, rangeQuery());
+						if (snapshot) {
+							if (!entry) [date, time] = localInputNow(offlineState.cachedProfile?.timezone ?? me.timezone).split('T');
+							timezone = offlineState.cachedProfile?.timezone ?? me.timezone;
+							accounts = snapshot.accounts;
+							categories = snapshot.categories;
+							tags = snapshot.tags.filter((tag) => !tag.archived);
+							accountId ||= choices[0]?.id ?? '';
+							loaded = true;
+							return;
+						}
+					} catch (storageError) {
+						offlineState.error = 'storage';
+						console.error('Offline entry references could not be read', storageError);
+					}
+				}
+				error = typeof navigator !== 'undefined' && !navigator.onLine ? t('offline.not_downloaded') : errorText(codeOf(err));
+			}
+		};
+		void load();
 	});
 
 	$effect(() => {
@@ -132,6 +160,7 @@
 	});
 	const press = (k: string) => (amountText += k);
 	const createTag = async (name: string) => {
+		if (offlineMode) throw new Error(t('offline.save_disabled'));
 		const tag = await ok(client.POST('/tags', { body: { name } }));
 		tags = [...tags, tag];
 		return tag;
@@ -153,7 +182,7 @@
 
 	async function save(event?: SubmitEvent) {
 		event?.preventDefault();
-		if (!canSave) return;
+		if (!canSave || offlineMode) return;
 		error = '';
 		saving = true;
 		try {
@@ -176,7 +205,7 @@
 	}
 
 	async function remove() {
-		if (!entry || !confirm(t('entries.delete_confirm'))) return;
+		if (offlineMode || !entry || !confirm(t('entries.delete_confirm'))) return;
 		error = '';
 		try {
 			await ok(client.DELETE('/entries/{id}', { params: { path: { id: entry.id } } }));
@@ -194,7 +223,7 @@
 		dialog.close();
 	}
 	async function undoPayoff() {
-		if (!plan) return;
+		if (offlineMode || !plan) return;
 		error = '';
 		try {
 			await ok(client.DELETE('/installment-plans/{id}/payoff', { params: { path: { id: plan.id } } }));
@@ -205,7 +234,7 @@
 	}
 
 	async function clearReminder() {
-		if (!entry) return;
+		if (offlineMode || !entry) return;
 		error = '';
 		try {
 			const result = await ok(client.PATCH('/entries/{id}', { params: { path: { id: entry.id } }, body: { remind_at: null } }));
@@ -242,6 +271,7 @@
 			{/if}
 			<span class="size-11"></span>
 		</header>
+		{#if offlineMode}<p role="status" class="border-b border-line bg-surface2 px-4 py-2 text-sm text-muted">{t(entry ? 'offline.read_only' : 'offline.save_disabled')}</p>{/if}
 
 		<div class="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[330px_1fr] lg:grid-rows-[auto_1fr]">
 			<div class="lg:border-r lg:border-line lg:bg-surface">
@@ -319,7 +349,7 @@
 									{#if locationDenied}<p role="status" class="mt-2 text-xs text-muted">{t('entry.location_denied')}</p>{/if}
 								{/if}
 							</div>
-							{#if entry}<Attachments entryId={entry.id} {writable} onloaded={(has) => onattachments?.(entry.id, has)} />{/if}
+							{#if entry && !offlineMode}<Attachments entryId={entry.id} {writable} onloaded={(has) => onattachments?.(entry.id, has)} />{/if}
 							{#if entry && plain}
 								<div class="space-y-2">
 									<button type="button" aria-expanded={splitting} class={row} onclick={() => (splitting = !splitting)}><Split class="size-5 text-muted" aria-hidden="true" /><span class="flex-1">{t('entry.split')}</span><ChevronRight class="size-4 text-muted" aria-hidden="true" /></button>

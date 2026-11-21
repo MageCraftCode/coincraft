@@ -28,7 +28,7 @@
 		if (panel.open) void loadNotices();
 	}
 	onMount(() => {
-		const visible = () => document.visibilityState === 'visible' && refresh();
+		const visible = () => document.visibilityState === 'visible' && panel.open && void loadNotices();
 		const message = (e: MessageEvent) => e.data?.type === 'push' && refresh();
 		document.addEventListener('visibilitychange', visible);
 		navigator.serviceWorker?.addEventListener('message', message);

@@ -197,7 +197,12 @@ test('invalid_range_shows_message_and_sends_nothing', async ({ page }, info) => 
 	await page.goto('/expenses');
 	const p = await openPanel(page);
 	await p.getByRole('button', { name: 'Range' }).click();
+	const validRange = page.waitForResponse((response) => {
+		const url = new URL(response.url());
+		return url.pathname === '/api/summary' && url.searchParams.get('from') === '2026-10-01' && url.searchParams.get('to') === '2026-10-11';
+	});
 	await p.getByLabel('To').fill('2026-10-10');
+	await validRange;
 	await expect(page.locator('header')).toContainText('01 Oct – 10 Oct');
 	const sent: string[] = [];
 	page.on('request', (r) => r.url().includes('/api/summary') && sent.push(r.url()));

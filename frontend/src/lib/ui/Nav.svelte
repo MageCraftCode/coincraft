@@ -6,6 +6,9 @@
 	import { t, type Key } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { disablePushHere } from '#lib/push.ts';
+	import { invalidateConnectionSession, requireServerProfile } from '#lib/connectivity.svelte.ts';
+	import { resetSummary } from '#lib/summary.svelte.ts';
+	import { clearOfflineOnSignOut } from '#lib/offline/repository.ts';
 
 	// Period totals and the Review count are optional: absent means nothing is rendered there (no placeholders).
 	let shown = $derived(me.display_name || me.email.split('@')[0]);
@@ -30,9 +33,23 @@
 	const row = 'relative flex items-center gap-3 px-4 text-[15px]';
 
 	async function signOut() {
+		const userId = me.id;
+		invalidateConnectionSession();
+		requireServerProfile();
+		me.loaded = true;
+		me.id = '';
+		me.email = '';
+		me.display_name = '';
+		resetSummary();
 		await disablePushHere(); // needs the session, so it runs before logout
+		try {
+			await clearOfflineOnSignOut(userId || undefined);
+		} catch (error) {
+			console.error('Offline data could not be cleared on sign-out', error);
+			window.alert(t('offline.storage_error'));
+			return;
+		}
 		await ok(client.POST('/auth/logout')).catch(() => {});
-		me.loaded = false;
 		await goto('/login');
 	}
 </script>
