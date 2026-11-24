@@ -34,6 +34,7 @@
 
 	const mailTypes = ['card', 'bank', 'savings'];
 	const amountRe = /^-?\d+(\.\d{1,4})?$/;
+	let keyTarget = ''; // target the current adjustKey was sent for
 	// "1000" equals "1000.0000": compared as exact units, never as numbers.
 	const differs = (a: string, b: string) => (amountRe.test(a) && amountRe.test(b) ? units(a) !== units(b) : a !== b);
 	const dirty = $derived(!!account && differs(currentBalance, account.balance));
@@ -102,6 +103,9 @@
 				})
 			);
 			if (edited && differs(currentBalance, account.balance)) {
+				// The backend replays a known key and ignores the new target: a changed target needs a fresh key.
+				if (keyTarget && differs(currentBalance, keyTarget)) adjustKey = crypto.randomUUID();
+				keyTarget = currentBalance;
 				const out = await ok(
 					client.POST('/accounts/{id}/adjust', {
 						params: { path: { id: account.id } },
@@ -110,6 +114,7 @@
 				);
 				account = { ...account, balance: out.balance };
 				adjustKey = crypto.randomUUID();
+				keyTarget = '';
 				adjustNote = '';
 			}
 			currentBalance = account.balance;

@@ -87,6 +87,32 @@ test('a failed adjust retries with the same idempotency key and books once', asy
 	expect(Number(await balance(acc.id))).toBe(150);
 });
 
+test('a lost adjust response then a changed target uses a fresh key and ends at the new target', async ({ page }, info) => {
+	const { create, adjustments, balance } = await setup(page, info, 'lost');
+	const acc = await create({ name: 'E2E Perdida', type: 'bank', initial_balance: '50' });
+	await page.goto(`/accounts/${acc.id}`);
+	const keys: string[] = [];
+	let lost = false;
+	await page.route('**/api/accounts/*/adjust', async (route) => {
+		keys.push(route.request().postDataJSON().idempotency_key);
+		if (lost) return route.continue();
+		lost = true;
+		await route.fetch(); // the server books it; only the response is lost
+		return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: 'boom' }) });
+	});
+	await page.getByLabel('Current balance').fill('100.00');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('alert')).toBeVisible();
+	await page.getByLabel('Current balance').fill('250.75');
+	await save(page, 'POST');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+	expect(keys).toHaveLength(2);
+	expect(keys[1]).not.toBe(keys[0]);
+	expect(Number(await balance(acc.id))).toBe(250.75);
+	expect((await adjustments(acc.id)).length).toBe(2);
+});
+
 test('card last4 and bank persist; a second account cannot take the same key', async ({ page }, info) => {
 	const { create } = await setup(page, info, 'last4');
 	const first = await create({ name: 'E2E Tarjeta Uno', type: 'card' });
