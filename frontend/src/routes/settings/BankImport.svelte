@@ -36,7 +36,7 @@
 		address = $state(''),
 		password = $state(''),
 		tested = $state<Schemas['BankTestOut'] | null>(null);
-	let banks = $state<Schemas['BanksOut']>({ banks: [], unsupported: [] }),
+	let banks = $state<Schemas['BanksOut']>({ available: [], banks: [], unsupported: [] }),
 		hints = $state<Schemas['BankHintOut'][]>([]),
 		accounts = $state<Schemas['AccountOut'][]>([]),
 		categories = $state<Schemas['CategoryOut'][]>([]),
