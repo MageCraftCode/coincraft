@@ -358,13 +358,15 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "create_account",
-            "Create an account. `currency` is CRC, USD or EUR and cannot be changed later. `type` is cash, bank, card, savings or other (default bank). `initial_balance` and `balance_limit` are signed decimal strings (a card in debt is negative). `idempotency_key` is required: a retry returns the same account.",
+            "Create an account. `currency` is CRC, USD or EUR and cannot be changed later. `type` is cash, bank, card, savings or other (default bank). `initial_balance` and `balance_limit` are signed decimal strings (a card in debt is negative). Optional `last4` (4 digits of the card, or of the IBAN for bank/savings; not for cash/other) and `bank` (BAC, Promerica or DAVIbank; needs `last4`) let the bank-mail import find the account. `idempotency_key` is required: a retry returns the same account.",
             props(&[
                 ("name", "string"),
                 ("currency", "string"),
                 ("type", "string"),
                 ("initial_balance", "string"),
                 ("balance_limit", "string"),
+                ("last4", "string"),
+                ("bank", "string"),
                 ("idempotency_key", "string"),
             ]),
         ),
@@ -385,13 +387,15 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "update_account",
-            "Change an account you own by id: `name`, `type` (cash, bank, card, savings, other), `initial_balance`, `balance_limit` (null clears it), `archived`, `sort_order` (only a tiebreak: each user sets their own order in the app). The currency cannot change. Accounts shared with you are refused.",
+            "Change an account you own by id: `name`, `type` (cash, bank, card, savings, other), `initial_balance`, `balance_limit` (null clears it), `archived`, `last4` and `bank` (4 digits of the card or IBAN, and BAC/Promerica/DAVIbank; null clears; `bank` needs `last4`), `sort_order` (only a tiebreak: each user sets their own order in the app). The currency cannot change. Accounts shared with you are refused.",
             props(&[
                 ("id", "string"),
                 ("name", "string"),
                 ("type", "string"),
                 ("initial_balance", "string"),
                 ("balance_limit", "string"),
+                ("last4", "string"),
+                ("bank", "string"),
                 ("archived", "boolean"),
                 ("sort_order", "integer"),
             ]),

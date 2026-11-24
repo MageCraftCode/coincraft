@@ -1819,6 +1819,86 @@ mod tests {
         assert_eq!(owned(&e, "entry").await, 1);
     }
 
+    async fn card_with_last4(e: &Env, name: &str, currency: &str, last4: &str) -> Uuid {
+        let id = account(e, name, currency).await;
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        sqlx::query!(
+            "UPDATE account SET type = 'card', last4 = $2 WHERE id = $1",
+            id,
+            last4
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        id
+    }
+
+    async fn booked_into(e: &Env) -> Vec<Uuid> {
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        sqlx::query_scalar!("SELECT account_id FROM entry")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn last4_without_bank_books_when_unique_and_same_currency(pool: PgPool) {
+        let e = setup(pool, "active").await;
+        // the USD account with the same digits does not make the CRC one ambiguous
+        card_with_last4(&e, "USD card", "USD", "1111").await;
+        let crc = card_with_last4(&e, "CRC card", "CRC", "1111").await;
+        let f = Fake::new();
+        f.add("bac", "purchase-1", 11);
+        assert_eq!(run(&e, &f).await.entries_created, 1);
+        assert_eq!(booked_into(&e).await, vec![crc]);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn last4_without_bank_ambiguous_stays_in_review(pool: PgPool) {
+        let e = setup(pool, "active").await;
+        card_with_last4(&e, "One", "CRC", "1111").await;
+        card_with_last4(&e, "Two", "CRC", "1111").await;
+        let f = Fake::new();
+        f.add("bac", "purchase-1", 11);
+        let r = run(&e, &f).await;
+        assert_eq!((r.entries_created, r.waiting), (0, 1));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn explicit_map_beats_last4_fallback(pool: PgPool) {
+        let e = setup(pool, "active").await;
+        card_with_last4(&e, "Fallback", "CRC", "1111").await;
+        let mapped = account(&e, "Mapped", "CRC").await;
+        map(&e, "BAC", "card", "1111", "CRC", mapped).await;
+        let f = Fake::new();
+        f.add("bac", "purchase-1", 11);
+        assert_eq!(run(&e, &f).await.entries_created, 1);
+        assert_eq!(booked_into(&e).await, vec![mapped]);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn saving_last4_and_bank_on_an_account_releases_the_waiting_mail(pool: PgPool) {
+        let e = setup(pool, "active").await;
+        let f = Fake::new();
+        f.add("bac", "purchase-1", 11);
+        assert_eq!(run(&e, &f).await.waiting, 1);
+        let acct = account(&e, "Visa", "CRC").await;
+        let app = crate::app(e.st.clone(), "/nonexistent");
+        let c = testutil::login(app.clone(), "o@x.io", testutil::PW).await;
+        let (s, _, b) = testutil::call(
+            app,
+            axum::http::Method::PATCH,
+            &format!("/api/accounts/{acct}"),
+            Some(&c),
+            Some(serde_json::json!({"type": "card", "last4": "1111", "bank": "BAC"})),
+        )
+        .await;
+        assert_eq!(s, axum::http::StatusCode::OK, "{b}");
+        assert_eq!(owned(&e, "entry").await, 1);
+        assert_eq!(booked_into(&e).await, vec![acct]);
+    }
+
     #[sqlx::test(migrations = "../../migrations")]
     async fn currency_mismatch_waits(pool: PgPool) {
         let e = setup(pool, "active").await;

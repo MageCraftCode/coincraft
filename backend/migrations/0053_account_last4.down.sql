@@ -1,0 +1,2 @@
+ALTER TABLE account DROP COLUMN bank;
+ALTER TABLE account DROP COLUMN last4;

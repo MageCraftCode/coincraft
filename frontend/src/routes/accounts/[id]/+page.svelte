@@ -6,8 +6,8 @@
 	import { goto } from '$app/navigation';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { accountType, errorText, i18n, setLang, t } from '#lib/i18n.svelte.ts';
-	import { formatMoney } from '#lib/money.ts';
-	import { CircleCheck, Trash2, TriangleAlert, X } from '@lucide/svelte';
+	import { formatMoney, fromUnits, units } from '#lib/money.ts';
+	import { CircleAlert, CircleCheck, Info, Mail, Trash2, TriangleAlert, X } from '@lucide/svelte';
 	import PurgeDialog from '../../settings/PurgeDialog.svelte';
 
 	type Account = Schemas['AccountOut'];
@@ -23,7 +23,27 @@
 		balanceLimit = $state(''),
 		archived = $state(false),
 		shareEmail = $state(''),
-		sharePermission = $state('view');
+		sharePermission = $state('view'),
+		currentBalance = $state(''),
+		adjustNote = $state(''),
+		adjustKey = $state(crypto.randomUUID()), // one per opening, renewed after a successful adjust: a retry never books twice
+		last4 = $state(''),
+		bank = $state(''),
+		banks = $state<Schemas['BankChoice'][]>([]),
+		last4Error = $state('');
+
+	const mailTypes = ['card', 'bank', 'savings'];
+	const amountRe = /^-?\d+(\.\d{1,4})?$/;
+	let keyTarget = ''; // target the current adjustKey was sent for
+	// "1000" equals "1000.0000": compared as exact units, never as numbers.
+	const differs = (a: string, b: string) => (amountRe.test(a) && amountRe.test(b) ? units(a) !== units(b) : a !== b);
+	const dirty = $derived(!!account && differs(currentBalance, account.balance));
+	// Exact BigInt difference; hidden when the saldo inicial changed too (the backend decides that final balance).
+	const preview = $derived.by(() => {
+		if (!account || !dirty || initialBalance !== account.initial_balance || !amountRe.test(currentBalance)) return '';
+		const d = units(currentBalance) - units(account.balance);
+		return d === 0n ? '' : (d > 0n ? '+' : '') + formatMoney(fromUnits(d), account.currency, i18n.lang);
+	});
 
 	$effect(() => {
 		if (page.params.id) void load(page.params.id);
@@ -41,6 +61,10 @@
 			initialBalance = account.initial_balance;
 			balanceLimit = account.balance_limit ?? '';
 			archived = account.archived;
+			currentBalance = account.balance;
+			last4 = account.last4 ?? '';
+			bank = account.bank ?? '';
+			if (account.access === 'owner') banks = (await ok(client.GET('/bank-import/banks'))).available;
 			shares = account.access === 'owner' ? await ok(client.GET('/accounts/{id}/shares', { params: { path: { id } } })) : [];
 			if (account.access === 'owner') await loadPurge(id);
 		} catch (err) {
@@ -52,18 +76,52 @@
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
-		if (!account) return;
-		error = '';
+		if (!account || saving) return;
+		error = last4Error = '';
+		const mail = mailTypes.includes(kind);
+		if (mail && last4 && !/^\d{4}$/.test(last4)) {
+			last4Error = errorText('invalid_last4');
+			document.getElementById('last4')?.focus();
+			return;
+		}
+		// Judged before the PATCH: it replaces `account`, and an initial-balance change alone must not be reverted by an adjustment.
+		const edited = dirty;
 		saving = true;
 		try {
 			account = await ok(
 				client.PATCH('/accounts/{id}', {
 					params: { path: { id: account.id } },
-					body: { name, type: kind, initial_balance: initialBalance, balance_limit: balanceLimit || null, archived }
+					body: {
+						name,
+						type: kind,
+						initial_balance: initialBalance,
+						balance_limit: balanceLimit || null,
+						archived,
+						last4: mail && last4 ? last4 : null,
+						bank: mail && last4 && bank ? bank : null
+					}
 				})
 			);
+			if (edited && differs(currentBalance, account.balance)) {
+				// The backend replays a known key and ignores the new target: a changed target needs a fresh key.
+				if (keyTarget && differs(currentBalance, keyTarget)) adjustKey = crypto.randomUUID();
+				keyTarget = currentBalance;
+				const out = await ok(
+					client.POST('/accounts/{id}/adjust', {
+						params: { path: { id: account.id } },
+						body: { target_balance: currentBalance, note: adjustNote || null, idempotency_key: adjustKey }
+					})
+				);
+				account = { ...account, balance: out.balance };
+				adjustKey = crypto.randomUUID();
+				keyTarget = '';
+				adjustNote = '';
+			}
+			currentBalance = account.balance;
 		} catch (err) {
-			error = errorText(codeOf(err));
+			const code = codeOf(err);
+			if (code === 'last4_in_use' || code === 'invalid_last4') last4Error = errorText(code);
+			else error = errorText(code);
 		} finally {
 			saving = false;
 		}
@@ -153,8 +211,27 @@
 				<label class="flex flex-col gap-1">{t('accounts.type')}<select class="min-h-11 rounded border px-3" bind:value={kind}><option value="cash">{t('accounts.type.cash')}</option><option value="bank">{t('accounts.type.bank')}</option><option value="card">{t('accounts.type.card')}</option><option value="savings">{t('accounts.type.savings')}</option><option value="other">{t('accounts.type.other')}</option></select></label>
 				<label class="flex flex-col gap-1">{t('accounts.currency')}<select class="min-h-11 rounded border bg-surface2 px-3" disabled value={account.currency}><option>{account.currency}</option></select></label>
 				<label class="flex flex-col gap-1">{t('accounts.initial_balance')}<input class="min-h-11 rounded border px-3" inputmode="decimal" bind:value={initialBalance} /></label>
+					<div class="flex flex-col gap-2">
+						<label class="flex flex-col gap-1">{t('accounts.current_balance')}<input class="min-h-11 rounded border px-3 {dirty ? 'border-acc ring-1 ring-acc' : ''}" inputmode="decimal" bind:value={currentBalance} /></label>
+						{#if dirty}
+							{#if preview}<p role="status" class="rounded-lg bg-surface2 px-3 py-2 text-sm">{t('accounts.adjust_preview', { amount: preview })}</p>{/if}
+							<label class="flex flex-col gap-1">{t('accounts.adjust_note')}<input class="min-h-11 rounded border px-3" maxlength="200" bind:value={adjustNote} /></label>
+						{/if}
+					</div>
 				<label class="flex flex-col gap-1">{t('accounts.limit')}<input class="min-h-11 rounded border px-3" inputmode="decimal" bind:value={balanceLimit} /></label>
 				<label class="flex min-h-11 items-center gap-3"><input type="checkbox" bind:checked={archived} />{t('accounts.archived')}</label>
+					{#if mailTypes.includes(kind)}
+						<fieldset class="flex flex-col gap-3 border-t border-line pt-4">
+							<div class="flex items-center gap-2"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-surface2"><Mail class="size-4" /></span><h3 class="text-base font-semibold">{t('accounts.mail')}</h3></div>
+							<div>
+								<label class="block" for="last4">{kind === 'card' ? t('accounts.last4_card') : t('accounts.last4_iban')}</label>
+								<input id="last4" class="mt-1 min-h-11 w-full rounded border px-3 tracking-widest sm:max-w-40 {last4Error ? 'border-exp ring-1 ring-exp' : ''}" inputmode="numeric" maxlength="4" placeholder="0000" aria-invalid={last4Error ? 'true' : undefined} aria-describedby={last4Error ? 'last4-err' : 'last4-help'} bind:value={last4} oninput={() => (last4Error = '')} />
+								{#if last4Error}<p id="last4-err" role="alert" class="mt-1.5 flex items-start gap-1.5 text-sm text-exp"><CircleAlert class="mt-0.5 size-4 shrink-0" /><span>{last4Error}</span></p>{/if}
+							</div>
+							<label class="flex flex-col gap-1">{t('accounts.bank')}<select class="min-h-11 rounded border px-3 disabled:opacity-60" disabled={!last4} bind:value={bank}><option value="">{t('accounts.bank_none')}</option>{#each banks as b (b.bank)}<option value={b.bank}>{b.label}</option>{/each}</select></label>
+							<p id="last4-help" class="flex items-start gap-2 text-xs text-muted"><Info class="mt-px size-4 shrink-0" /><span>{t('accounts.mail_help')}</span></p>
+						</fieldset>
+					{/if}
 				<div class="flex flex-wrap justify-between gap-2">
 					<button type="button" class="min-h-11 rounded border border-exp px-4 text-exp" onclick={removeAccount}>{t('accounts.delete')}</button>
 					<button disabled={saving} class="min-h-11 rounded-lg bg-acc px-4 text-white disabled:opacity-50" aria-busy={saving}><Busy busy={saving} label={t('common.saving')}>{t('common.save')}</Busy></button>

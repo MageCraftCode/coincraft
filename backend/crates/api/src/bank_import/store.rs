@@ -429,16 +429,50 @@ pub async fn recent(
     ))
 }
 
-/// (bank, hint kind, digits, currency) -> (account, account currency).
-pub type AccountMap = HashMap<(String, String, String, String), (Uuid, String)>;
+type MapKey = (String, String, String, String);
+
+/// The owner's explicit mappings (bank, hint kind, digits, currency) -> (account, account currency), plus the
+/// accounts that carry `last4` without a bank, which match any bank by (hint kind, digits, currency).
+#[derive(Default)]
+pub struct AccountMap {
+    explicit: HashMap<MapKey, (Uuid, String)>,
+    by_last4: HashMap<(String, String, String), (Uuid, String)>,
+}
+
+impl AccountMap {
+    /// An explicit mapping always wins; the `last4` fallback answers only when no explicit row has the key.
+    pub fn get(&self, k: &MapKey) -> Option<&(Uuid, String)> {
+        self.explicit
+            .get(k)
+            .or_else(|| self.by_last4.get(&(k.1.clone(), k.2.clone(), k.3.clone())))
+    }
+
+    /// Explicit rows only (a key that is mapped, whatever the account's currency).
+    pub fn contains_key(&self, k: &MapKey) -> bool {
+        self.explicit.contains_key(k)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &(Uuid, String)> {
+        self.explicit.values().chain(self.by_last4.values())
+    }
+}
+
+/// The hint kind a mail names for an account type; `None` for types that cannot carry `last4`.
+pub fn hint_of(kind: &str) -> Option<&'static str> {
+    match kind {
+        "card" => Some("card"),
+        "bank" | "savings" => Some("account"),
+        _ => None,
+    }
+}
 
 pub async fn account_map(tx: &mut PgConnection) -> Result<AccountMap, AppError> {
-    Ok(sqlx::query!(
+    let explicit = sqlx::query!(
         "SELECT m.bank, m.hint_kind, m.digits, m.currency, m.account_id, a.currency AS account_currency
          FROM account_map m JOIN account a ON a.id = m.account_id
          WHERE m.owner_id = pw_uid() AND a.owner_id = pw_uid()"
     )
-    .fetch_all(tx)
+    .fetch_all(&mut *tx)
     .await?
     .into_iter()
     .map(|r| {
@@ -447,7 +481,33 @@ pub async fn account_map(tx: &mut PgConnection) -> Result<AccountMap, AppError> 
             (r.account_id, r.account_currency),
         )
     })
-    .collect())
+    .collect();
+    // Two accounts with the same hint kind, digits and currency are ambiguous: neither is used, the mail waits in Review.
+    let rows = sqlx::query!(
+        r#"SELECT id, type, last4 AS "last4!", currency FROM account
+           WHERE owner_id = pw_uid() AND last4 IS NOT NULL AND bank IS NULL AND NOT archived"#
+    )
+    .fetch_all(tx)
+    .await?;
+    let mut by_last4: HashMap<_, Option<(Uuid, String)>> = HashMap::new();
+    for r in rows {
+        let Some(hint) = hint_of(&r.r#type) else {
+            continue;
+        };
+        let slot = by_last4
+            .entry((hint.to_owned(), r.last4, r.currency.clone()))
+            .or_insert(Some((r.id, r.currency)));
+        if slot.as_ref().is_some_and(|(id, _)| *id != r.id) {
+            *slot = None;
+        }
+    }
+    Ok(AccountMap {
+        explicit,
+        by_last4: by_last4
+            .into_iter()
+            .filter_map(|(k, v)| Some((k, v?)))
+            .collect(),
+    })
 }
 
 /// Exact match after this: lower case, single spaces.
