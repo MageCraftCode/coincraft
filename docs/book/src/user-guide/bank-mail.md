@@ -16,7 +16,7 @@ Onboarding (Settings, Bank import) is a six-step wizard:
 5. **Preview**: a dry run over the last 4 weeks that shows what would be booked. It writes nothing.
 6. **Activate**. The server then checks the mailbox every 5 minutes; you can pause and resume at any time. Items it cannot book unambiguously appear in [Review](review.md). Rules can send recurring merchants to a category automatically.
 
-An account can also carry its own **last 4 digits** (card or IBAN) and a **bank** in its edit page or through MCP. Saving both writes the same mapping as step 4, and the save is refused (`last4_in_use`) when that card is already mapped to another account or carried by another of your accounts. Digits without a bank match any bank, but only when a single account of that type and currency has them; otherwise the mail waits in Review.
+An account can also carry its own **last 4 digits** (card or IBAN) and a **bank** in its edit page or through MCP. Saving both writes the same mapping as step 4, and the save is refused (`last4_in_use`) when that card is already mapped to another account or carried by another of your accounts. The reverse also holds: a manual mapping (step 4 or *Assign account* in Review) is refused while another account carries that bank and digits; clear them on that account first. Digits without a bank match any bank, but only when a single account of that type and currency has them; otherwise the mail waits in Review.
 
 SINPE, transfer, account-movement and card-payment emails are no longer read automatically. They appear in Review under **Not understood** (*Sin entender* in Spanish), where you can create the movement by hand.
 

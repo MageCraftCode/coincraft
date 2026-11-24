@@ -816,11 +816,13 @@ async fn check_key(tx: &mut PgConnection, k: &MapIn) -> Result<HintKey, AppError
 
 /// The account must be the caller's own (a stranger's id is NotFound); it may be in another currency than the hint's
 /// (a GBP card on a USD account): such movements wait in Review for the user to confirm the amount.
+/// Mapping the key to an account is refused (`last4_in_use`) while ANOTHER account holds it by `last4` + `bank`.
 pub(crate) async fn set_map(
     tx: &mut PgConnection,
     k: &HintKey,
     account: Option<Uuid>,
 ) -> Result<(), AppError> {
+    lock_maps(tx).await?;
     let Some(account) = account else {
         sqlx::query!(
             "DELETE FROM account_map WHERE owner_id = pw_uid() AND bank = $1 AND hint_kind = $2 AND digits = $3 AND currency = $4",
@@ -837,6 +839,21 @@ pub(crate) async fn set_map(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    let held = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM account WHERE owner_id = pw_uid() AND id <> $1 AND NOT archived
+                            AND bank = $2 AND last4 = $4 AND currency = $5
+                            AND (type = 'card') = ($3 = 'card') AND type IN ('card', 'bank', 'savings')) AS "held!""#,
+        account,
+        k.bank,
+        k.hint,
+        k.digits,
+        k.currency
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if held {
+        return Err(AppError::Validation("last4_in_use"));
+    }
     sqlx::query!(
         "INSERT INTO account_map (owner_id, bank, hint_kind, digits, currency, account_id)
          VALUES (pw_uid(), $1, $2, $3, $4, $5)
@@ -882,7 +899,6 @@ pub async fn put_map(
 ) -> Result<Json<RunReport>, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
     let key = check_key(&mut tx, &b).await?;
-    lock_maps(&mut tx).await?;
     set_map(&mut tx, &key, b.account_id).await?;
     tx.commit().await?;
     Ok(Json(release(&st, u.id).await?))
@@ -2986,6 +3002,88 @@ mod tests {
             .await;
         assert_eq!(s, StatusCode::CREATED, "{r}");
         assert!(e.tab("unmapped").await.is_empty());
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_manual_mapping_is_refused_while_another_account_holds_the_key(pool: PgPool) {
+        let e = setup(pool.clone()).await;
+        let fake = Fake::new(vec![(7, fixture("bac", "purchase-1"))]);
+        e.active(&fake).await;
+        run_now_with(&e.st, e.a, &fake).await.unwrap();
+        let id = e.tab("unmapped").await[0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let holder = e.account("Holder", "CRC").await;
+        let other = e.account("Other", "CRC").await;
+        // the holder carries the key by last4 + bank (set directly: saving it through the API would book the mail)
+        sqlx::query("UPDATE account SET type = 'card', last4 = '1111', bank = 'BAC' WHERE id = $1")
+            .bind(holder)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let refused = |r: (StatusCode, Value)| (r.0, r.1["code"].as_str().map(String::from));
+        let want = (StatusCode::BAD_REQUEST, Some("last4_in_use".to_owned()));
+        assert_eq!(
+            refused(e.put_map(&e.ca, MAP_BAC_CARD(Some(other))).await),
+            want
+        );
+        let uri = format!("/api/review/bank/{id}/assign-account");
+        assert_eq!(
+            refused(e.post(&uri, Some(json!({"account_id": other}))).await),
+            want
+        );
+        // clearing stays allowed, and mapping to the holder itself too
+        assert_eq!(e.put_map(&e.ca, MAP_BAC_CARD(None)).await.0, StatusCode::OK);
+        assert_eq!(
+            e.put_map(&e.ca, MAP_BAC_CARD(Some(holder))).await.0,
+            StatusCode::OK
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn patch_and_manual_map_never_both_win_the_same_key(pool: PgPool) {
+        let e = setup(pool.clone()).await;
+        for i in 0..20 {
+            let (a, c) = (
+                e.account(&format!("A{i}"), "CRC").await,
+                e.account(&format!("C{i}"), "CRC").await,
+            );
+            let d = format!("{:04}", 6000 + i);
+            let map = json!({"bank": "BAC", "hint": "card", "digits": d, "currency": "CRC", "account_id": c});
+            let uri = format!("/api/accounts/{a}");
+            let patch = e.req(
+                &e.ca,
+                Method::PATCH,
+                &uri,
+                Some(json!({"type": "card", "last4": d, "bank": "BAC"})),
+            );
+            let (p, m) = tokio::join!(patch, e.put_map(&e.ca, map));
+            assert!(
+                (p.0 == StatusCode::OK) != (m.0 == StatusCode::OK),
+                "round {i}: {p:?} {m:?}"
+            );
+            let holds: i64 = sqlx::query_scalar("SELECT count(*) FROM account WHERE last4 = $1")
+                .bind(&d)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            let target: Option<Uuid> =
+                sqlx::query_scalar("SELECT account_id FROM account_map WHERE digits = $1")
+                    .bind(&d)
+                    .fetch_optional(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                (holds, target),
+                if p.0 == StatusCode::OK {
+                    (1, Some(a))
+                } else {
+                    (0, Some(c))
+                },
+                "round {i}"
+            );
+        }
     }
 
     #[sqlx::test(migrations = "../../migrations")]

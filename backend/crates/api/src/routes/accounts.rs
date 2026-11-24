@@ -388,13 +388,10 @@ async fn sync_map(
     }
     let Some(k) = new else { return Ok(false) };
     lock_maps(tx).await?;
-    // Never take over a key a manual mapping or another account's last4+bank already holds.
+    // Never take over a key a manual mapping already holds; `set_map` refuses one another account holds by last4+bank.
     let taken = sqlx::query_scalar!(
-        r#"SELECT (EXISTS (SELECT 1 FROM account_map WHERE owner_id = pw_uid() AND bank = $2 AND hint_kind = $3
-                             AND digits = $4 AND currency = $5 AND account_id <> $1)
-                OR EXISTS (SELECT 1 FROM account WHERE owner_id = pw_uid() AND id <> $1 AND NOT archived
-                             AND bank = $2 AND last4 = $4 AND currency = $5
-                             AND (type = 'card') = ($3 = 'card') AND type IN ('card', 'bank', 'savings'))) AS "taken!""#,
+        r#"SELECT EXISTS (SELECT 1 FROM account_map WHERE owner_id = pw_uid() AND bank = $2 AND hint_kind = $3
+                            AND digits = $4 AND currency = $5 AND account_id <> $1) AS "taken!""#,
         id,
         k.bank,
         k.hint,
