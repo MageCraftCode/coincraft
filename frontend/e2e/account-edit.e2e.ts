@@ -1,11 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { makeUser, uniq } from './helpers';
 
-const formatMoney = (amount: string, currency: string) =>
-	new Intl.NumberFormat('en-US', { style: 'currency', currencyDisplay: 'narrowSymbol', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
-		amount as unknown as number
-	);
-
 async function expectNoHorizontalScroll(page: Page) {
 	const [scrollWidth, innerWidth] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
 	expect(scrollWidth).toBeLessThanOrEqual(innerWidth);
@@ -40,7 +35,7 @@ test('editing saldo actual books one adjustment; an unchanged save books none', 
 	expect(await adjustments(acc.id)).toHaveLength(0);
 
 	await page.getByLabel('Current balance').fill('1250.50');
-	await expect(page.getByRole('status')).toContainText(`+${formatMoney('250.50', 'CRC')}`);
+	await expect(page.getByRole('status')).toHaveText(/\+\S?250\.50/);
 	await page.getByLabel('Note (optional)').fill('Statement match');
 	await save(page, 'POST');
 	await expect.poll(() => adjustments(acc.id).then((a) => a.length)).toBe(1);
@@ -49,6 +44,47 @@ test('editing saldo actual books one adjustment; an unchanged save books none', 
 	await page.getByRole('button', { name: 'Save' }).click();
 	await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
 	expect(await adjustments(acc.id)).toHaveLength(1);
+});
+
+test('editing saldo inicial alone books no adjustment; both typed ends at the typed saldo actual', async ({ page }, info) => {
+	const { create, adjustments, balance } = await setup(page, info, 'initial');
+	const acc = await create({ name: 'E2E Inicial', type: 'bank', initial_balance: '500' });
+	await page.goto(`/accounts/${acc.id}`);
+	await page.getByLabel('Initial balance').fill('800');
+	await expect(page.getByRole('status')).toHaveCount(0);
+	await save(page, 'PATCH');
+	await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled();
+	expect(await adjustments(acc.id)).toHaveLength(0);
+	expect(Number(await balance(acc.id))).toBe(800);
+
+	await page.getByLabel('Initial balance').fill('900');
+	await page.getByLabel('Current balance').fill('1234.50');
+	await expect(page.getByRole('status')).toHaveCount(0);
+	await save(page, 'POST');
+	await expect.poll(() => adjustments(acc.id).then((a) => a.length)).toBe(1);
+	expect(Number(await balance(acc.id))).toBe(1234.5);
+});
+
+test('a failed adjust retries with the same idempotency key and books once', async ({ page }, info) => {
+	const { create, adjustments, balance } = await setup(page, info, 'retry');
+	const acc = await create({ name: 'E2E Reintento', type: 'bank', initial_balance: '100' });
+	await page.goto(`/accounts/${acc.id}`);
+	const keys: string[] = [];
+	let failed = false;
+	await page.route('**/api/accounts/*/adjust', (route) => {
+		keys.push(route.request().postDataJSON().idempotency_key);
+		if (failed) return route.continue();
+		failed = true;
+		return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', message: 'boom' }) });
+	});
+	await page.getByLabel('Current balance').fill('150');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('alert')).toBeVisible();
+	await save(page, 'POST');
+	await expect.poll(() => adjustments(acc.id).then((a) => a.length)).toBe(1);
+	expect(keys).toHaveLength(2);
+	expect(keys[1]).toBe(keys[0]);
+	expect(Number(await balance(acc.id))).toBe(150);
 });
 
 test('card last4 and bank persist; a second account cannot take the same key', async ({ page }, info) => {

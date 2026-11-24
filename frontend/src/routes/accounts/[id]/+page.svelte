@@ -34,7 +34,9 @@
 
 	const mailTypes = ['card', 'bank', 'savings'];
 	const amountRe = /^-?\d+(\.\d{1,4})?$/;
-	const dirty = $derived(!!account && currentBalance !== account.balance);
+	// "1000" equals "1000.0000": compared as exact units, never as numbers.
+	const differs = (a: string, b: string) => (amountRe.test(a) && amountRe.test(b) ? units(a) !== units(b) : a !== b);
+	const dirty = $derived(!!account && differs(currentBalance, account.balance));
 	// Exact BigInt difference; hidden when the saldo inicial changed too (the backend decides that final balance).
 	const preview = $derived.by(() => {
 		if (!account || !dirty || initialBalance !== account.initial_balance || !amountRe.test(currentBalance)) return '';
@@ -78,8 +80,11 @@
 		const mail = mailTypes.includes(kind);
 		if (mail && last4 && !/^\d{4}$/.test(last4)) {
 			last4Error = errorText('invalid_last4');
+			document.getElementById('last4')?.focus();
 			return;
 		}
+		// Judged before the PATCH: it replaces `account`, and an initial-balance change alone must not be reverted by an adjustment.
+		const edited = dirty;
 		saving = true;
 		try {
 			account = await ok(
@@ -96,7 +101,7 @@
 					}
 				})
 			);
-			if (dirty) {
+			if (edited && differs(currentBalance, account.balance)) {
 				const out = await ok(
 					client.POST('/accounts/{id}/adjust', {
 						params: { path: { id: account.id } },
@@ -212,7 +217,6 @@
 				<label class="flex min-h-11 items-center gap-3"><input type="checkbox" bind:checked={archived} />{t('accounts.archived')}</label>
 					{#if mailTypes.includes(kind)}
 						<fieldset class="flex flex-col gap-3 border-t border-line pt-4">
-							<legend class="sr-only">{t('accounts.mail')}</legend>
 							<div class="flex items-center gap-2"><span class="grid size-8 shrink-0 place-items-center rounded-lg bg-surface2"><Mail class="size-4" /></span><h3 class="text-base font-semibold">{t('accounts.mail')}</h3></div>
 							<div>
 								<label class="block" for="last4">{kind === 'card' ? t('accounts.last4_card') : t('accounts.last4_iban')}</label>
