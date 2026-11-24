@@ -579,7 +579,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Sets or clears one mapping; answers what the release booked. */
+        /**
+         * Sets or clears one mapping; answers what the release booked. Clearing leaves `account.last4`/`bank` as they are:
+         *     the account keeps its digits and the row stays gone until those columns change again.
+         */
         put: operations["put_bank_import_account_map"];
         post?: never;
         delete?: never;

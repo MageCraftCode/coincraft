@@ -1581,7 +1581,7 @@
     },
     "/bank-import/account-map": {
       "put": {
-        "summary": "Sets or clears one mapping; answers what the release booked.",
+        "summary": "Sets or clears one mapping; answers what the release booked. Clearing leaves `account.last4`/`bank` as they are:\nthe account keeps its digits and the row stays gone until those columns change again.",
         "operationId": "put_bank_import_account_map",
         "requestBody": {
           "content": {

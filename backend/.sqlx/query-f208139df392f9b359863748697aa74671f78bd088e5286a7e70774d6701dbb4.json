@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT type AS \"kind!\", currency AS \"currency!\", last4, bank, archived AS \"archived!\"\n           FROM account WHERE id = $1",
+  "query": "SELECT type AS \"kind!\", currency AS \"currency!\", last4, bank, archived AS \"archived!\"\n           FROM account WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -72,5 +72,5 @@
       false
     ]
   },
-  "hash": "45ca1a3e5352a924329648de7b61c20c7310bbfc5b00558b82329e0f8933699a"
+  "hash": "f208139df392f9b359863748697aa74671f78bd088e5286a7e70774d6701dbb4"
 }

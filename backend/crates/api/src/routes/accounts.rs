@@ -387,6 +387,24 @@ async fn sync_map(
         .await?;
     }
     let Some(k) = new else { return Ok(false) };
+    // Never take over a key a manual mapping or another account's last4+bank already holds.
+    let taken = sqlx::query_scalar!(
+        r#"SELECT (EXISTS (SELECT 1 FROM account_map WHERE owner_id = pw_uid() AND bank = $2 AND hint_kind = $3
+                             AND digits = $4 AND currency = $5 AND account_id <> $1)
+                OR EXISTS (SELECT 1 FROM account WHERE owner_id = pw_uid() AND id <> $1 AND NOT archived
+                             AND bank = $2 AND last4 = $4 AND currency = $5
+                             AND (type = 'card') = ($3 = 'card') AND type IN ('card', 'bank', 'savings'))) AS "taken!""#,
+        id,
+        k.bank,
+        k.hint,
+        k.digits,
+        k.currency
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if taken {
+        return Err(AppError::Validation("last4_in_use"));
+    }
     set_map(tx, &k, Some(id)).await?;
     Ok(true)
 }
@@ -549,7 +567,7 @@ pub async fn update(
     require_owner(&mut tx, id).await?;
     let cur = sqlx::query!(
         r#"SELECT type AS "kind!", currency AS "currency!", last4, bank, archived AS "archived!"
-           FROM account WHERE id = $1"#,
+           FROM account WHERE id = $1 FOR UPDATE"#,
         id
     )
     .fetch_one(&mut *tx)
@@ -2117,5 +2135,57 @@ mod tests {
             }
         }
         assert_eq!(maps(&pool).await, vec![row("BAC", "card", "1234")]);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn last4_and_bank_never_take_a_key_that_is_in_use(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let c = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let set = json!({"type": "card", "last4": "1234", "bank": "BAC"});
+        let create = |name: &str, key: &str| {
+            let mut b = set.clone();
+            b["name"] = json!(name);
+            b["currency"] = json!("CRC");
+            b["idempotency_key"] = json!(key);
+            testutil::call(
+                app.clone(),
+                Method::POST,
+                "/api/accounts",
+                Some(&c),
+                Some(b),
+            )
+        };
+        // a manual mapping to another account holds the key
+        sqlx::query("INSERT INTO account_map (owner_id, bank, hint_kind, digits, currency, account_id) VALUES ($1, 'BAC', 'card', '1234', 'CRC', $2)")
+            .bind(fx.owner)
+            .bind(fx.acc)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (s, _, b) = create("Visa", "k1").await;
+        assert_eq!(
+            (s, b["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("last4_in_use"))
+        );
+        sqlx::query("DELETE FROM account_map")
+            .execute(&pool)
+            .await
+            .unwrap();
+        // free key: the first takes it, a second account with the same bank, kind, digits and currency is refused
+        assert_eq!(create("Visa", "k2").await.0, StatusCode::CREATED);
+        let (s, _, b) = create("Visa 2", "k3").await;
+        assert_eq!(
+            (s, b["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("last4_in_use"))
+        );
+        assert_eq!(maps(&pool).await, vec![row("BAC", "card", "1234")]);
+        // the same digits on another bank are fine
+        let mut other = set.clone();
+        other["bank"] = json!("Promerica");
+        let uri = format!("/api/accounts/{}", fx.acc);
+        let (s, _, _) = testutil::call(app, Method::PATCH, &uri, Some(&c), Some(other)).await;
+        assert_eq!(s, StatusCode::OK);
     }
 }

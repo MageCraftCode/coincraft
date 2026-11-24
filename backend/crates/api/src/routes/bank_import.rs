@@ -863,7 +863,8 @@ pub(crate) async fn release(st: &AppState, owner: Uuid) -> Result<RunReport, App
     }
 }
 
-/// Sets or clears one mapping; answers what the release booked.
+/// Sets or clears one mapping; answers what the release booked. Clearing leaves `account.last4`/`bank` as they are:
+/// the account keeps its digits and the row stays gone until those columns change again.
 #[utoipa::path(put, path = "/bank-import/account-map", request_body = MapIn, responses((status = 200, body = RunReport)))]
 pub async fn put_map(
     State(st): State<AppState>,

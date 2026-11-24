@@ -16,6 +16,8 @@ Onboarding (Settings, Bank import) is a six-step wizard:
 5. **Preview**: a dry run over the last 4 weeks that shows what would be booked. It writes nothing.
 6. **Activate**. The server then checks the mailbox every 5 minutes; you can pause and resume at any time. Items it cannot book unambiguously appear in [Review](review.md). Rules can send recurring merchants to a category automatically.
 
+An account can also carry its own **last 4 digits** (card or IBAN) and a **bank** in its edit page or through MCP. Saving both writes the same mapping as step 4, and the save is refused (`last4_in_use`) when that card is already mapped to another account or carried by another of your accounts. Digits without a bank match any bank, but only when a single account of that type and currency has them; otherwise the mail waits in Review.
+
 SINPE, transfer, account-movement and card-payment emails are no longer read automatically. They appear in Review under **Not understood** (*Sin entender* in Spanish), where you can create the movement by hand.
 
 To read another kind of email automatically, build your own pattern from the bank's domain. For example, choose two or three salary-deposit emails from that domain, start **Add support for this bank** in the AI assistant, and review the proposed pattern. A salary email can identify **Empresa Ficticia S.A.** as the employer and **JOHN DOE** as the account holder. Save the pattern after checking its fields. An own pattern on a bank domain is **PRIVATE**: never shared, whether you are an administrator or not. It reads **ONLY** mails that no built-in template reads.
