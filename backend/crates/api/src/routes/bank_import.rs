@@ -3042,6 +3042,45 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "../../migrations")]
+    async fn the_holder_check_follows_kind_archive_and_currency(pool: PgPool) {
+        let e = setup(pool.clone()).await;
+        let holder = e.account("Holder", "CRC").await;
+        let other = e.account("Other", "CRC").await;
+        let map = |hint: &str, currency: &str| json!({"bank": "BAC", "hint": hint, "digits": "2222", "currency": currency, "account_id": other});
+        let hold = |kind: &'static str, archived: bool| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query("UPDATE account SET type = $2, last4 = '2222', bank = 'BAC', archived = $3 WHERE id = $1")
+                    .bind(holder)
+                    .bind(kind)
+                    .bind(archived)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        };
+        // (a) a bank-type holder blocks the `account` hint, not the `card` one
+        hold("bank", false).await;
+        let (s, v) = e.put_map(&e.ca, map("account", "CRC")).await;
+        assert_eq!(
+            (s, v["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("last4_in_use"))
+        );
+        assert_eq!(e.put_map(&e.ca, map("card", "CRC")).await.0, StatusCode::OK);
+        // (c) another currency is another key
+        assert_eq!(
+            e.put_map(&e.ca, map("account", "USD")).await.0,
+            StatusCode::OK
+        );
+        // (b) an archived holder blocks nothing
+        hold("bank", true).await;
+        assert_eq!(
+            e.put_map(&e.ca, map("account", "CRC")).await.0,
+            StatusCode::OK
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
     async fn patch_and_manual_map_never_both_win_the_same_key(pool: PgPool) {
         let e = setup(pool.clone()).await;
         for i in 0..20 {
