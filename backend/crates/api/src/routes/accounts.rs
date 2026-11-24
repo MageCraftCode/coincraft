@@ -6,7 +6,7 @@ use crate::{
     db::as_user,
     error::{ApiJson, ApiPath, AppError},
     money, normalize_email,
-    routes::bank_import::{HintKey, known_bank, release, set_map},
+    routes::bank_import::{HintKey, known_bank, lock_maps, release, set_map},
     routes::entries::{
         EntryOut, check_description, check_key, parse_time, view_one, writable_account,
     },
@@ -387,6 +387,7 @@ async fn sync_map(
         .await?;
     }
     let Some(k) = new else { return Ok(false) };
+    lock_maps(tx).await?;
     // Never take over a key a manual mapping or another account's last4+bank already holds.
     let taken = sqlx::query_scalar!(
         r#"SELECT (EXISTS (SELECT 1 FROM account_map WHERE owner_id = pw_uid() AND bank = $2 AND hint_kind = $3
@@ -2187,5 +2188,64 @@ mod tests {
         let uri = format!("/api/accounts/{}", fx.acc);
         let (s, _, _) = testutil::call(app, Method::PATCH, &uri, Some(&c), Some(other)).await;
         assert_eq!(s, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn concurrent_saves_of_one_key_let_exactly_one_win(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let _fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let c = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let mk = |name: String| {
+            let (app, c) = (app.clone(), c.clone());
+            async move {
+                let (_, _, b) = testutil::call(
+                    app,
+                    Method::POST,
+                    "/api/accounts",
+                    Some(&c),
+                    Some(json!({"name": name, "type": "card", "currency": "CRC", "idempotency_key": name})),
+                )
+                .await;
+                b["id"].as_str().unwrap().to_owned()
+            }
+        };
+        let patch = |id: String, last4: String| {
+            let (app, c) = (app.clone(), c.clone());
+            async move {
+                let (s, _, b) = testutil::call(
+                    app,
+                    Method::PATCH,
+                    &format!("/api/accounts/{id}"),
+                    Some(&c),
+                    Some(json!({"last4": last4, "bank": "BAC"})),
+                )
+                .await;
+                (s, b["code"].as_str().map(String::from))
+            }
+        };
+        for i in 0..25 {
+            let (x, y) = (mk(format!("X{i}")).await, mk(format!("Y{i}")).await);
+            let d = format!("{:04}", 7000 + i);
+            let (r1, r2) = tokio::join!(patch(x, d.clone()), patch(y, d.clone()));
+            let mut got = [r1, r2];
+            got.sort();
+            assert_eq!(
+                got,
+                [
+                    (StatusCode::OK, None),
+                    (StatusCode::BAD_REQUEST, Some("last4_in_use".into()))
+                ],
+                "round {i}"
+            );
+            let holders: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM account WHERE last4 = $1 AND bank = 'BAC'",
+            )
+            .bind(&d)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(holders, 1, "round {i}");
+        }
     }
 }

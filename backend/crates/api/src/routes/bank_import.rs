@@ -852,6 +852,15 @@ pub(crate) async fn set_map(
     Ok(())
 }
 
+/// Serializes the owner's writers of `account_map` and of an account's `last4`/`bank` (until the transaction ends), so
+/// the "key already in use" check and the write that follows it cannot interleave with another one.
+pub(crate) async fn lock_maps(tx: &mut PgConnection) -> Result<(), AppError> {
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended(pw_uid()::text, 1))")
+        .fetch_one(tx)
+        .await?;
+    Ok(())
+}
+
 /// Messages that waited for this account become entries now, once (the next tick would have done it too).
 pub(crate) async fn release(st: &AppState, owner: Uuid) -> Result<RunReport, AppError> {
     let src = sqlx::query_scalar!("SELECT id FROM mail_source WHERE owner_id = pw_uid()")
@@ -873,6 +882,7 @@ pub async fn put_map(
 ) -> Result<Json<RunReport>, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
     let key = check_key(&mut tx, &b).await?;
+    lock_maps(&mut tx).await?;
     set_map(&mut tx, &key, b.account_id).await?;
     tx.commit().await?;
     Ok(Json(release(&st, u.id).await?))
