@@ -2,9 +2,11 @@
 
 use crate::{
     AppState,
+    bank_import::store::hint_of,
     db::as_user,
     error::{ApiJson, ApiPath, AppError},
     money, normalize_email,
+    routes::bank_import::{HintKey, known_bank, release, set_map},
     routes::entries::{
         EntryOut, check_description, check_key, parse_time, view_one, writable_account,
     },
@@ -38,6 +40,11 @@ pub struct AccountOut {
     pub shared: bool,
     /// Switched off by the viewer: left out of totals and graphs unless `exclude` says otherwise.
     pub hidden: bool,
+    /// Last 4 digits of the card (card) or IBAN (bank, savings); the bank-mail import uses them. Owner only: null for
+    /// a shared account.
+    pub last4: Option<String>,
+    /// Bank of `last4` (`BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain); owner only.
+    pub bank: Option<String>,
 }
 
 /// Visible accounts (all, or just `id`). Balance = initial + entries, split parents excluded
@@ -56,7 +63,9 @@ pub(crate) async fn account_out(
                   a.sort_order, pw_account_access(a.id) AS "access!",
                   (a.owner_id <> pw_uid()
                    OR EXISTS (SELECT 1 FROM account_share s WHERE s.account_id = a.id)) AS "shared!",
-                  pw_account_balance(a.id) AS "balance!"
+                  pw_account_balance(a.id) AS "balance!",
+                  CASE WHEN a.owner_id = pw_uid() THEN a.last4 END AS last4,
+                  CASE WHEN a.owner_id = pw_uid() THEN a.bank END AS bank
            FROM account a WHERE ($1::uuid IS NULL OR a.id = $1)
            ORDER BY array_position($2::uuid[], a.id) NULLS LAST, a.sort_order, lower(a.name), a.id"#,
         id,
@@ -104,6 +113,8 @@ pub(crate) async fn account_out(
             sort_order: r.sort_order,
             access: r.access,
             shared: r.shared,
+            last4: r.last4,
+            bank: r.bank,
         })
         .collect())
 }
@@ -306,9 +317,94 @@ fn check_type(t: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// `last4` is 4 digits and only for types a mail can name (card, bank, savings); a bank needs `last4`.
+async fn check_last4(
+    tx: &mut sqlx::PgConnection,
+    kind: &str,
+    last4: Option<&str>,
+    bank: Option<&str>,
+) -> Result<(), AppError> {
+    if let Some(l) = last4 {
+        if l.len() != 4 || !l.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(AppError::Validation("invalid_last4"));
+        }
+        if hint_of(kind).is_none() {
+            return Err(AppError::Validation("last4_not_allowed"));
+        }
+    }
+    if let Some(b) = bank {
+        if last4.is_none() {
+            return Err(AppError::Validation("bank_needs_last4"));
+        }
+        if !known_bank(tx, b).await? {
+            return Err(AppError::Validation("invalid_bank"));
+        }
+    }
+    Ok(())
+}
+
+/// The `account_map` row this account owns: only with both `last4` and `bank`, and not while archived.
+fn map_key(a: &AcctCols) -> Option<HintKey> {
+    let (hint, digits, bank) = (hint_of(&a.kind)?, a.last4.clone()?, a.bank.clone()?);
+    (!a.archived).then(|| HintKey {
+        bank,
+        hint: hint.into(),
+        digits,
+        currency: a.currency.clone(),
+    })
+}
+
+struct AcctCols {
+    kind: String,
+    currency: String,
+    last4: Option<String>,
+    bank: Option<String>,
+    archived: bool,
+}
+
+/// Moves this account's `account_map` row from the old key to the new one (an explicit mapping on the new key
+/// is overwritten); true when a row was written, so the caller releases waiting mails after the commit.
+async fn sync_map(
+    tx: &mut sqlx::PgConnection,
+    id: Uuid,
+    old: Option<HintKey>,
+    new: Option<HintKey>,
+) -> Result<bool, AppError> {
+    if old == new {
+        return Ok(false);
+    }
+    if let Some(k) = old {
+        sqlx::query!(
+            "DELETE FROM account_map WHERE owner_id = pw_uid() AND account_id = $1 AND bank = $2
+               AND hint_kind = $3 AND digits = $4 AND currency = $5",
+            id,
+            k.bank,
+            k.hint,
+            k.digits,
+            k.currency
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    let Some(k) = new else { return Ok(false) };
+    set_map(tx, &k, Some(id)).await?;
+    Ok(true)
+}
+
+/// A failed release must not undo the save: the next import tick books those mails anyway.
+async fn release_after_save(st: &AppState, owner: Uuid) {
+    if let Err(e) = release(st, owner).await {
+        tracing::warn!(error = ?e, "release after account save failed");
+    }
+}
+
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AccountIn {
+    /// 4 digits of the card (card) or IBAN (bank, savings).
+    last4: Option<String>,
+    /// With `last4`: `BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain. Writes the bank-import account map.
+    bank: Option<String>,
     name: String,
     currency: String,
     #[serde(rename = "type")]
@@ -344,10 +440,11 @@ pub async fn create(
         .transpose()?;
     r.idempotency_key.as_deref().map(check_key).transpose()?;
     let mut tx = as_user(&st.pool, u.id).await?;
+    check_last4(&mut tx, kind, r.last4.as_deref(), r.bank.as_deref()).await?;
     // A racing retry waits for the first insert, then inserts nothing and reads that row.
     let new = sqlx::query_scalar!(
-        "INSERT INTO account (owner_id, name, currency, type, initial_balance, balance_limit, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO account (owner_id, name, currency, type, initial_balance, balance_limit, idempotency_key, last4, bank)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (owner_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
          RETURNING id",
         u.id,
@@ -356,12 +453,25 @@ pub async fn create(
         kind,
         initial,
         limit,
-        r.idempotency_key
+        r.idempotency_key,
+        r.last4,
+        r.bank
     )
     .fetch_optional(&mut *tx)
     .await?;
+    let mut mapped = false;
     let (status, id) = match new {
-        Some(id) => (StatusCode::CREATED, id),
+        Some(id) => {
+            let key = map_key(&AcctCols {
+                kind: kind.into(),
+                currency: r.currency.clone(),
+                last4: r.last4.clone(),
+                bank: r.bank.clone(),
+                archived: false,
+            });
+            mapped = sync_map(&mut tx, id, None, key).await?;
+            (StatusCode::CREATED, id)
+        }
         None => {
             let id = sqlx::query_scalar!(
                 "SELECT id FROM account WHERE owner_id = pw_uid() AND idempotency_key = $1",
@@ -374,6 +484,9 @@ pub async fn create(
     };
     let out = one(&mut tx, id).await?;
     tx.commit().await?;
+    if mapped {
+        release_after_save(&st, u.id).await;
+    }
     Ok((status, Json(out)))
 }
 
@@ -399,6 +512,12 @@ pub struct AccountPatch {
     /// Tiebreak only; a user's own order is set with `PUT /accounts/order`.
     #[serde(default, deserialize_with = "crate::util::double_option")]
     sort_order: Option<Option<i32>>,
+    /// 4 digits of the card (card) or IBAN (bank, savings); null clears it (and `bank` with it).
+    #[serde(default, deserialize_with = "crate::util::double_option")]
+    last4: Option<Option<String>>,
+    /// With `last4`: a known bank; null clears. Writes the bank-import account map.
+    #[serde(default, deserialize_with = "crate::util::double_option")]
+    bank: Option<Option<String>>,
 }
 
 #[utoipa::path(patch, path = "/accounts/{id}", params(("id" = Uuid, Path)), request_body = AccountPatch, responses((status = 200, body = AccountOut)))]
@@ -428,19 +547,43 @@ pub async fn update(
         .transpose()?;
     let mut tx = as_user(&st.pool, u.id).await?;
     require_owner(&mut tx, id).await?;
-    if let Some(c) = &currency {
-        let current = sqlx::query_scalar!("SELECT currency FROM account WHERE id = $1", id)
-            .fetch_one(&mut *tx)
-            .await?;
-        if *c != current {
-            return Err(AppError::Validation("currency_immutable"));
-        }
+    let cur = sqlx::query!(
+        r#"SELECT type AS "kind!", currency AS "currency!", last4, bank, archived AS "archived!"
+           FROM account WHERE id = $1"#,
+        id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if currency.is_some_and(|c| c != cur.currency) {
+        return Err(AppError::Validation("currency_immutable"));
     }
+    let old = AcctCols {
+        kind: cur.kind,
+        currency: cur.currency,
+        last4: cur.last4,
+        bank: cur.bank,
+        archived: cur.archived,
+    };
+    let new = AcctCols {
+        kind: kind.clone().unwrap_or_else(|| old.kind.clone()),
+        currency: old.currency.clone(),
+        last4: r.last4.unwrap_or_else(|| old.last4.clone()),
+        bank: r.bank.unwrap_or_else(|| old.bank.clone()),
+        archived: archived.unwrap_or(old.archived),
+    };
+    check_last4(
+        &mut tx,
+        &new.kind,
+        new.last4.as_deref(),
+        new.bank.as_deref(),
+    )
+    .await?;
     sqlx::query!(
         "UPDATE account SET name = COALESCE($2, name), type = COALESCE($3, type),
                 initial_balance = COALESCE($4, initial_balance),
                 balance_limit = CASE WHEN $5 THEN $6 ELSE balance_limit END,
-                archived = COALESCE($7, archived), sort_order = COALESCE($8, sort_order)
+                archived = COALESCE($7, archived), sort_order = COALESCE($8, sort_order),
+                last4 = $9, bank = $10
          WHERE id = $1",
         id,
         name,
@@ -449,12 +592,18 @@ pub async fn update(
         limit.is_some(),
         limit.flatten(),
         archived,
-        sort_order
+        sort_order,
+        new.last4,
+        new.bank
     )
     .execute(&mut *tx)
     .await?;
+    let mapped = sync_map(&mut tx, id, map_key(&old), map_key(&new)).await?;
     let out = one(&mut tx, id).await?;
     tx.commit().await?;
+    if mapped {
+        release_after_save(&st, u.id).await;
+    }
     Ok(Json(out))
 }
 
@@ -634,7 +783,7 @@ mod tests {
                 json!([{"id": fx.acc, "name": "Casa", "currency": "CRC", "type": "bank",
                         "initial_balance": "0.0000", "balance": "-1000.0000", "balance_main": null, "balance_limit": null,
                         "below_limit": false, "archived": false, "sort_order": 0,
-                        "access": access, "shared": true, "hidden": false}]),
+                        "access": access, "shared": true, "hidden": false, "last4": null, "bank": null}]),
                 "{email}"
             );
         }
@@ -1778,5 +1927,195 @@ mod tests {
         }
         let bl = get("/api/budgets?month=2026-10".into()).await;
         assert_eq!(bl[0]["spent"].as_str(), Some("1000.00"), "{bl}");
+    }
+
+    async fn maps(pool: &PgPool) -> Vec<(String, String, String, String)> {
+        sqlx::query_as("SELECT bank, hint_kind, digits, currency FROM account_map ORDER BY digits")
+            .fetch_all(pool)
+            .await
+            .unwrap()
+    }
+
+    fn row(bank: &str, hint: &str, digits: &str) -> (String, String, String, String) {
+        (bank.into(), hint.into(), digits.into(), "CRC".into())
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn last4_and_bank_keep_the_account_map_in_sync(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let c = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let patch = |body: Value| {
+            let (app, c) = (app.clone(), c.clone());
+            async move {
+                testutil::call(
+                    app,
+                    Method::PATCH,
+                    &format!("/api/accounts/{}", fx.acc),
+                    Some(&c),
+                    Some(body),
+                )
+                .await
+            }
+        };
+        let (s, _, b) = patch(json!({"type": "card", "last4": "1234", "bank": "BAC"})).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!((&b["last4"], &b["bank"]), (&json!("1234"), &json!("BAC")));
+        assert_eq!(maps(&pool).await, vec![row("BAC", "card", "1234")]);
+        // an unrelated edit leaves the row alone
+        assert_eq!(patch(json!({"name": "Casa 2"})).await.0, StatusCode::OK);
+        assert_eq!(maps(&pool).await, vec![row("BAC", "card", "1234")]);
+        // new digits replace the old key
+        assert_eq!(patch(json!({"last4": "9999"})).await.0, StatusCode::OK);
+        assert_eq!(maps(&pool).await, vec![row("BAC", "card", "9999")]);
+        // a type change moves the hint kind
+        assert_eq!(patch(json!({"type": "savings"})).await.0, StatusCode::OK);
+        assert_eq!(maps(&pool).await, vec![row("BAC", "account", "9999")]);
+        // archiving drops the row, unarchiving brings it back
+        assert_eq!(patch(json!({"archived": true})).await.0, StatusCode::OK);
+        assert!(maps(&pool).await.is_empty());
+        assert_eq!(patch(json!({"archived": false})).await.0, StatusCode::OK);
+        assert_eq!(maps(&pool).await, vec![row("BAC", "account", "9999")]);
+        // a last4 without bank keeps the column but has no row; null clears
+        let (_, _, b) = patch(json!({"bank": null})).await;
+        assert_eq!((&b["last4"], &b["bank"]), (&json!("9999"), &Value::Null));
+        assert!(maps(&pool).await.is_empty());
+        let (_, _, b) = patch(json!({"bank": "BAC"})).await;
+        assert_eq!(b["bank"], "BAC");
+        let (s, _, b) = patch(json!({"last4": null, "bank": null})).await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!((&b["last4"], &b["bank"]), (&Value::Null, &Value::Null));
+        assert!(maps(&pool).await.is_empty());
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn last4_is_validated(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let c = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        for (body, code) in [
+            (json!({"last4": "12a4"}), "invalid_last4"),
+            (json!({"last4": "123"}), "invalid_last4"),
+            (json!({"last4": "12345"}), "invalid_last4"),
+            (json!({"bank": "BAC"}), "bank_needs_last4"),
+            (json!({"last4": "1234", "bank": "Nope"}), "invalid_bank"),
+            (
+                json!({"type": "cash", "last4": "1234"}),
+                "last4_not_allowed",
+            ),
+            (
+                json!({"type": "other", "last4": "1234"}),
+                "last4_not_allowed",
+            ),
+        ] {
+            let (s, _, b) = testutil::call(
+                app.clone(),
+                Method::PATCH,
+                &format!("/api/accounts/{}", fx.acc),
+                Some(&c),
+                Some(body.clone()),
+            )
+            .await;
+            assert_eq!(
+                (s, b["code"].as_str()),
+                (StatusCode::BAD_REQUEST, Some(code)),
+                "{body}"
+            );
+        }
+        // an account that carries last4 cannot become cash without clearing it
+        let ok = json!({"last4": "1234"});
+        let uri = format!("/api/accounts/{}", fx.acc);
+        assert_eq!(
+            testutil::call(app.clone(), Method::PATCH, &uri, Some(&c), Some(ok))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        let (s, _, b) = testutil::call(
+            app,
+            Method::PATCH,
+            &uri,
+            Some(&c),
+            Some(json!({"type": "cash"})),
+        )
+        .await;
+        assert_eq!(
+            (s, b["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("last4_not_allowed"))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn create_with_last4_and_bank_writes_the_map_once(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let c = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let body = json!({"name": "Visa", "currency": "CRC", "type": "card", "last4": "4321",
+                          "bank": "Promerica", "idempotency_key": "k1"});
+        for want in [StatusCode::CREATED, StatusCode::OK] {
+            let (s, _, b) = testutil::call(
+                app.clone(),
+                Method::POST,
+                "/api/accounts",
+                Some(&c),
+                Some(body.clone()),
+            )
+            .await;
+            assert_eq!(s, want, "{b}");
+            assert_eq!(b["last4"], "4321");
+        }
+        assert_eq!(maps(&pool).await, vec![row("Promerica", "card", "4321")]);
+        let _ = fx;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn last4_is_owner_only(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let uri = format!("/api/accounts/{}", fx.acc);
+        let set = json!({"type": "card", "last4": "1234", "bank": "BAC"});
+        assert_eq!(
+            testutil::call(
+                app.clone(),
+                Method::PATCH,
+                &uri,
+                Some(&o),
+                Some(set.clone())
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        for (email, status) in [
+            ("editor@x.io", StatusCode::FORBIDDEN),
+            ("viewer@x.io", StatusCode::FORBIDDEN),
+            ("stranger@x.io", StatusCode::NOT_FOUND),
+        ] {
+            let c = testutil::login(app.clone(), email, testutil::PW).await;
+            let (s, _, _) = testutil::call(
+                app.clone(),
+                Method::PATCH,
+                &uri,
+                Some(&c),
+                Some(json!({"last4": "0000"})),
+            )
+            .await;
+            assert_eq!(s, status, "{email}");
+            let (_, _, list) =
+                testutil::call(app.clone(), Method::GET, "/api/accounts", Some(&c), None).await;
+            for a in list.as_array().unwrap() {
+                assert_eq!(
+                    (&a["last4"], &a["bank"]),
+                    (&Value::Null, &Value::Null),
+                    "{email}"
+                );
+            }
+        }
+        assert_eq!(maps(&pool).await, vec![row("BAC", "card", "1234")]);
     }
 }

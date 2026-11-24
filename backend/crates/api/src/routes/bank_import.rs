@@ -613,8 +613,16 @@ pub struct UnsupportedOut {
 }
 
 #[derive(Serialize, ToSchema)]
+pub struct BankChoice {
+    pub bank: String,
+    pub label: String,
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct BanksOut {
     pub banks: Vec<BankOut>,
+    /// Every built-in bank, with or without mail, for the account page's bank selector.
+    pub available: Vec<BankChoice>,
     pub unsupported: Vec<UnsupportedOut>,
 }
 
@@ -674,7 +682,18 @@ pub async fn banks(
             })
         })
         .collect();
-    Ok(Json(BanksOut { banks, unsupported }))
+    let available = BANKS
+        .iter()
+        .map(|b| BankChoice {
+            bank: (*b).into(),
+            label: label(b),
+        })
+        .collect();
+    Ok(Json(BanksOut {
+        banks,
+        available,
+        unsupported,
+    }))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -755,15 +774,16 @@ pub struct MapIn {
     pub account_id: Option<Uuid>,
 }
 
-struct HintKey {
-    bank: String,
-    hint: String,
-    digits: String,
-    currency: String,
+#[derive(PartialEq)]
+pub(crate) struct HintKey {
+    pub(crate) bank: String,
+    pub(crate) hint: String,
+    pub(crate) digits: String,
+    pub(crate) currency: String,
 }
 
 /// A built-in bank, or the domain of a pattern the caller can use (own or shared, not disabled).
-async fn known_bank(tx: &mut PgConnection, bank: &str) -> Result<bool, AppError> {
+pub(crate) async fn known_bank(tx: &mut PgConnection, bank: &str) -> Result<bool, AppError> {
     if BANKS.contains(&bank) {
         return Ok(true);
     }
@@ -796,7 +816,7 @@ async fn check_key(tx: &mut PgConnection, k: &MapIn) -> Result<HintKey, AppError
 
 /// The account must be the caller's own (a stranger's id is NotFound); it may be in another currency than the hint's
 /// (a GBP card on a USD account): such movements wait in Review for the user to confirm the amount.
-async fn set_map(
+pub(crate) async fn set_map(
     tx: &mut PgConnection,
     k: &HintKey,
     account: Option<Uuid>,
@@ -833,7 +853,7 @@ async fn set_map(
 }
 
 /// Messages that waited for this account become entries now, once (the next tick would have done it too).
-async fn release(st: &AppState, owner: Uuid) -> Result<RunReport, AppError> {
+pub(crate) async fn release(st: &AppState, owner: Uuid) -> Result<RunReport, AppError> {
     let src = sqlx::query_scalar!("SELECT id FROM mail_source WHERE owner_id = pw_uid()")
         .fetch_optional(&mut *as_user(&st.pool, owner).await?)
         .await?;

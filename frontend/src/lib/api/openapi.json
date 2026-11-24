@@ -6637,6 +6637,13 @@
               "null"
             ]
           },
+          "bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `last4`: `BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain. Writes the bank-import account map."
+          },
           "currency": {
             "type": "string"
           },
@@ -6652,6 +6659,13 @@
               "string",
               "null"
             ]
+          },
+          "last4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "4 digits of the card (card) or IBAN (bank, savings)."
           },
           "name": {
             "type": "string"
@@ -6704,6 +6718,13 @@
             ],
             "description": "`balance` in the viewer's main currency at today's rate; null for the same currency or\nwithout a rate."
           },
+          "bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bank of `last4` (`BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain); owner only."
+          },
           "below_limit": {
             "type": "boolean"
           },
@@ -6720,6 +6741,13 @@
           },
           "initial_balance": {
             "type": "string"
+          },
+          "last4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last 4 digits of the card (card) or IBAN (bank, savings); the bank-mail import uses them. Owner only: null for\na shared account."
           },
           "name": {
             "type": "string"
@@ -6752,6 +6780,13 @@
               "null"
             ]
           },
+          "bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `last4`: a known bank; null clears. Writes the bank-import account map."
+          },
           "currency": {
             "type": [
               "string",
@@ -6763,6 +6798,13 @@
               "string",
               "null"
             ]
+          },
+          "last4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "4 digits of the card (card) or IBAN (bank, savings); null clears it (and `bank` with it)."
           },
           "name": {
             "type": [
@@ -7087,6 +7129,21 @@
           }
         }
       },
+      "BankChoice": {
+        "type": "object",
+        "required": [
+          "bank",
+          "label"
+        ],
+        "properties": {
+          "bank": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "BankHintOut": {
         "type": "object",
         "required": [
@@ -7349,9 +7406,17 @@
         "type": "object",
         "required": [
           "banks",
+          "available",
           "unsupported"
         ],
         "properties": {
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankChoice"
+            },
+            "description": "Every built-in bank, with or without mail, for the account page's bank selector."
+          },
           "banks": {
             "type": "array",
             "items": {

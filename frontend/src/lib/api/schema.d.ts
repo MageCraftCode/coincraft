@@ -2302,10 +2302,14 @@ export interface components {
         };
         AccountIn: {
             balance_limit?: string | null;
+            /** @description With `last4`: `BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain. Writes the bank-import account map. */
+            bank?: string | null;
             currency: string;
             /** @description A retry with the same key returns the account the first call made (200), whatever else changed. */
             idempotency_key?: string | null;
             initial_balance?: string | null;
+            /** @description 4 digits of the card (card) or IBAN (bank, savings). */
+            last4?: string | null;
             name: string;
             type?: string | null;
         };
@@ -2319,6 +2323,8 @@ export interface components {
              *     without a rate.
              */
             balance_main?: string | null;
+            /** @description Bank of `last4` (`BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain); owner only. */
+            bank?: string | null;
             below_limit: boolean;
             currency: string;
             /** @description Switched off by the viewer: left out of totals and graphs unless `exclude` says otherwise. */
@@ -2326,6 +2332,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             initial_balance: string;
+            /**
+             * @description Last 4 digits of the card (card) or IBAN (bank, savings); the bank-mail import uses them. Owner only: null for
+             *     a shared account.
+             */
+            last4?: string | null;
             name: string;
             shared: boolean;
             /**
@@ -2338,8 +2349,12 @@ export interface components {
         AccountPatch: {
             archived?: boolean | null;
             balance_limit?: string | null;
+            /** @description With `last4`: a known bank; null clears. Writes the bank-import account map. */
+            bank?: string | null;
             currency?: string | null;
             initial_balance?: string | null;
+            /** @description 4 digits of the card (card) or IBAN (bank, savings); null clears it (and `bank` with it). */
+            last4?: string | null;
             name?: string | null;
             /**
              * Format: int32
@@ -2431,6 +2446,10 @@ export interface components {
             response_type?: string | null;
             state?: string | null;
         };
+        BankChoice: {
+            bank: string;
+            label: string;
+        };
         BankHintOut: {
             /**
              * Format: uuid
@@ -2521,6 +2540,8 @@ export interface components {
             ok: boolean;
         };
         BanksOut: {
+            /** @description Every built-in bank, with or without mail, for the account page's bank selector. */
+            available: components["schemas"]["BankChoice"][];
             banks: components["schemas"]["BankOut"][];
             unsupported: components["schemas"]["UnsupportedOut"][];
         };

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE account SET name = COALESCE($2, name), type = COALESCE($3, type),\n                initial_balance = COALESCE($4, initial_balance),\n                balance_limit = CASE WHEN $5 THEN $6 ELSE balance_limit END,\n                archived = COALESCE($7, archived), sort_order = COALESCE($8, sort_order),\n                last4 = $9, bank = $10\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Numeric",
+        "Bool",
+        "Numeric",
+        "Bool",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95d63f9f25240da1078a8bb8b9c066c8db411ac5b168f58d61560018d3faa00a"
+}
