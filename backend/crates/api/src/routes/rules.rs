@@ -11,9 +11,10 @@ use crate::{
     session::{AuthUser, PlanUser},
 };
 use axum::{Json, extract::State, http::StatusCode};
-use chrono::{Datelike, NaiveDate};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use time::Date;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// Longest repeat gap accepted: 120 months, weeks or years.
@@ -113,10 +114,10 @@ fn one() -> i32 {
     1
 }
 
-pub(crate) fn parse_day(s: &str) -> Result<NaiveDate, AppError> {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d")
+pub(crate) fn parse_day(s: &str) -> Result<Date, AppError> {
+    crate::dates::try_parse_iso(s)
         .ok()
-        .filter(|d| d.format("%Y-%m-%d").to_string() == s && (2000..=2100).contains(&d.year()))
+        .filter(|d| crate::dates::fmt_iso(*d) == s && (2000..=2100).contains(&d.year()))
         .ok_or(AppError::Validation("invalid_date"))
 }
 
@@ -137,8 +138,8 @@ pub(crate) fn parse_tolerance(s: &str) -> Result<Decimal, AppError> {
 
 pub(crate) fn check_schedule(
     interval: i32,
-    anchor: NaiveDate,
-    end: Option<NaiveDate>,
+    anchor: Date,
+    end: Option<Date>,
 ) -> Result<(), AppError> {
     if !(1..=MAX_INTERVAL).contains(&interval) {
         return Err(AppError::Validation("invalid_interval"));
@@ -162,8 +163,8 @@ pub(crate) struct NewRule {
     pub variable: bool,
     pub freq: Freq,
     pub interval: i32,
-    pub anchor: NaiveDate,
-    pub end_date: Option<NaiveDate>,
+    pub anchor: Date,
+    pub end_date: Option<Date>,
     pub idempotency_key: Option<String>,
 }
 
@@ -408,7 +409,7 @@ pub struct RulePatch {
 async fn writable_rule(
     tx: &mut sqlx::PgConnection,
     id: Uuid,
-) -> Result<(Uuid, String, NaiveDate, Option<NaiveDate>), AppError> {
+) -> Result<(Uuid, String, Date, Option<Date>), AppError> {
     let r = sqlx::query!(
         r#"SELECT account_id, kind, anchor, end_date,
                   pw_can_write(account_id) AND (to_account_id IS NULL OR pw_can_write(to_account_id)) AS "w!"
@@ -504,7 +505,7 @@ pub async fn update(
         end.is_some(),
         end.flatten(),
         freq.is_some() || interval.is_some() || anchor.is_some() || end.is_some(),
-        crate::state::local_date(chrono::Utc::now(), &u.timezone) - chrono::Days::new(1),
+        crate::state::local_date(OffsetDateTime::now_utc(), &u.timezone) - time::Duration::days(1),
         match_days,
         tolerance.is_some(),
         tolerance.flatten()

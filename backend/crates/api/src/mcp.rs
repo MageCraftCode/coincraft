@@ -24,6 +24,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 use std::net::SocketAddr;
+use time::OffsetDateTime;
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -178,7 +179,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "accounts",
-            "Visible accounts with balances (decimal strings).",
+            "Visible accounts with balances (decimal strings), in the order the user set.",
             none,
         ),
         (
@@ -357,13 +358,15 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "create_account",
-            "Create an account. `currency` is CRC, USD or EUR and cannot be changed later. `type` is cash, bank, card, savings or other (default bank). `initial_balance` and `balance_limit` are signed decimal strings (a card in debt is negative). `idempotency_key` is required: a retry returns the same account.",
+            "Create an account. `currency` is CRC, USD or EUR and cannot be changed later. `type` is cash, bank, card, savings or other (default bank). `initial_balance` and `balance_limit` are signed decimal strings (a card in debt is negative). Optional `last4` (4 digits of the card, or of the IBAN for bank/savings; not for cash/other) and `bank` (BAC, Promerica or DAVIbank; needs `last4`) let the bank-mail import find the account. `idempotency_key` is required: a retry returns the same account.",
             props(&[
                 ("name", "string"),
                 ("currency", "string"),
                 ("type", "string"),
                 ("initial_balance", "string"),
                 ("balance_limit", "string"),
+                ("last4", "string"),
+                ("bank", "string"),
                 ("idempotency_key", "string"),
             ]),
         ),
@@ -384,13 +387,15 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "update_account",
-            "Change an account you own by id: `name`, `type` (cash, bank, card, savings, other), `initial_balance`, `balance_limit` (null clears it), `archived`, `sort_order`. The currency cannot change. Accounts shared with you are refused.",
+            "Change an account you own by id: `name`, `type` (cash, bank, card, savings, other), `initial_balance`, `balance_limit` (null clears it), `archived`, `last4` and `bank` (4 digits of the card or IBAN, and BAC/Promerica/DAVIbank; null clears; `bank` needs `last4`), `sort_order` (only a tiebreak: each user sets their own order in the app). The currency cannot change. Accounts shared with you are refused.",
             props(&[
                 ("id", "string"),
                 ("name", "string"),
                 ("type", "string"),
                 ("initial_balance", "string"),
                 ("balance_limit", "string"),
+                ("last4", "string"),
+                ("bank", "string"),
                 ("archived", "boolean"),
                 ("sort_order", "integer"),
             ]),
@@ -1054,7 +1059,7 @@ async fn call_tool(
             let v = sharing::entries_where(&mut tx, &f).await?;
             tx.commit().await.map_err(AppError::from)?;
             let e = v.into_iter().next().ok_or(AppError::NotFound)?;
-            serde_json::to_value(EntryOut::new(e, &u.timezone, chrono::Utc::now()))
+            serde_json::to_value(EntryOut::new(e, &u.timezone, OffsetDateTime::now_utc()))
                 .map_err(|_| bad("internal"))
         }
         "review" => {
@@ -1073,8 +1078,7 @@ async fn call_tool(
                 .filter(|c| *c == "USD" || crate::fx::REFERENCE.iter().any(|r| r.0 == *c))
                 .ok_or(bad("bad_request"))?;
             let day = match args["date"].as_str() {
-                Some(d) => chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d")
-                    .map_err(|_| bad("invalid_date"))?,
+                Some(d) => crate::dates::parse_iso(d).ok_or(bad("invalid_date"))?,
                 None => crate::fx::cr_today(),
             };
             let at = state::local_midnight(day, "America/Costa_Rica").ok_or(bad("invalid_date"))?;
@@ -1104,7 +1108,7 @@ async fn call_tool(
             if name == "create_planned_entry" {
                 let at = args["occurred_at"].as_str().ok_or(bad("bad_request"))?;
                 let at = parse_time(at, &u.timezone)?;
-                if at <= chrono::Utc::now() {
+                if at <= OffsetDateTime::now_utc() {
                     return Err(bad("not_future"));
                 }
             }

@@ -4,11 +4,11 @@
 use super::Source;
 use super::run::{Fail, Seen, heartbeat, load_maps};
 use crate::{AppState, db::as_user};
-use chrono::{Datelike, Duration, NaiveDate};
 use import_ext::source::{Account, Category, CategorySum, display_name, exact};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use time::{Date, Duration};
 use uuid::Uuid;
 
 /// Month mismatches kept in the report; the total is always given.
@@ -18,13 +18,11 @@ fn fmt(d: Decimal) -> String {
     format!("{:.2}", d.round_dp(2))
 }
 
-fn next_month(d: NaiveDate) -> NaiveDate {
-    let (y, m) = if d.month() == 12 {
-        (d.year() + 1, 1)
-    } else {
-        (d.year(), d.month() + 1)
-    };
-    NaiveDate::from_ymd_opt(y, m, 1).unwrap_or(d)
+fn next_month(d: Date) -> Date {
+    d.replace_day(1)
+        .ok()
+        .and_then(|first| crate::tz::add_months(first, 1))
+        .unwrap_or(d)
 }
 
 /// (month, SOURCE category id ("" = none), "expense" | "income"). Keyed by the source category
@@ -45,7 +43,7 @@ pub(super) async fn build(
     // Source month sums first, with a heartbeat per month in its own short transaction.
     let mut sums: Vec<(String, Vec<CategorySum>)> = Vec::new();
     if let Some(first) = seen.first {
-        let mut m = NaiveDate::from_ymd_opt(first.year(), first.month(), 1).unwrap_or(first);
+        let mut m = first.replace_day(1).unwrap_or(first);
         while m <= seen.today {
             let mut tx = as_user(&st.pool, user).await?;
             heartbeat(&mut tx, run_id).await?;
@@ -57,7 +55,7 @@ pub(super) async fn build(
                     seen.main
                 ))
                 .await?;
-            sums.push((m.format("%Y-%m").to_string(), rows));
+            sums.push((crate::dates::fmt_ym(m), rows));
             m = next_month(m);
         }
     }

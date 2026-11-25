@@ -261,12 +261,12 @@
 			{#if entry}
 				<h2 class="mx-auto font-semibold">{title}</h2>
 			{:else}
-				<label class="mx-auto flex min-h-11 items-center gap-1.5 px-3 font-semibold">
+				<label class="relative mx-auto flex min-h-11 items-center gap-1.5 rounded-lg pl-3 font-semibold focus-within:outline focus-within:outline-2 focus-within:outline-acct">
 					<span class="size-2.5 rounded-full {tone.bg}"></span>
-					<select aria-label={t('entries.kind')} class="appearance-none bg-transparent font-semibold outline-none" bind:value={kind} onchange={() => (categoryId = '')}>
+					<select aria-label={t('entries.kind')} class="appearance-none bg-transparent pr-9 font-semibold !outline-none" bind:value={kind} onchange={() => (categoryId = '')}>
 						<option value="expense">{t('entries.new_expense')}</option><option value="income">{t('entries.new_income')}</option>
 					</select>
-					<ChevronDown class="size-4 text-muted" aria-hidden="true" />
+					<ChevronDown class="pointer-events-none absolute right-3 size-4 text-muted" aria-hidden="true" />
 				</label>
 			{/if}
 			<span class="size-11"></span>
@@ -301,9 +301,9 @@
 					<div class="space-y-2">
 						<p class={label}>{t('entry.account_date')}</p>
 						{#if entry?.original_amount && entry.original_currency}<p class={row}><span class="flex-1 text-muted">{t('entry.original')}</span><span class="num" data-testid="entry-original">{formatMoney(entry.original_amount, entry.original_currency, i18n.lang)}</span></p>{/if}
-						<label class={row}><Landmark class="size-5 text-muted" aria-hidden="true" />
-							<select aria-label={t('entries.account')} required disabled={(!!entry && !movable) || !writable} class="min-w-0 flex-1 appearance-none bg-transparent outline-none" bind:value={accountId}>{#each choices as a (a.id)}<option value={a.id}>{a.name} · {a.currency}</option>{/each}</select>
-							<ChevronDown class="size-4 text-muted" aria-hidden="true" />
+						<label class="{row} relative focus-within:outline focus-within:outline-2 focus-within:outline-acct"><Landmark class="size-5 text-muted" aria-hidden="true" />
+							<select aria-label={t('entries.account')} required disabled={(!!entry && !movable) || !writable} class="-mr-3 min-h-11 min-w-0 flex-1 appearance-none bg-transparent pr-9 !outline-none" bind:value={accountId}>{#each choices as a (a.id)}<option value={a.id}>{a.name} · {a.currency}</option>{/each}</select>
+							<ChevronDown class="pointer-events-none absolute right-3 size-4 text-muted" aria-hidden="true" />
 						</label>
 						{#if ruleOwed}<p class="text-xs text-muted">{t('entry.account_on_rule')}</p>{/if}
 						<div class="grid grid-cols-2 gap-2">

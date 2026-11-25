@@ -9,8 +9,8 @@ use crate::{
     state::fmt_local,
 };
 use axum::{Json, extract::State};
-use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use time::Date;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
@@ -54,12 +54,9 @@ pub struct AuditPage {
     kinds: Vec<String>,
 }
 
-fn day(s: Option<&str>) -> Result<Option<NaiveDate>, AppError> {
+fn day(s: Option<&str>) -> Result<Option<Date>, AppError> {
     s.filter(|s| !s.is_empty())
-        .map(|s| {
-            NaiveDate::parse_from_str(s, "%Y-%m-%d")
-                .map_err(|_| AppError::Validation("invalid_date"))
-        })
+        .map(|s| crate::dates::try_parse_iso(s).map_err(|_| AppError::Validation("invalid_date")))
         .transpose()
 }
 

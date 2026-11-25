@@ -5,12 +5,15 @@
 	import { formatMoney } from '#lib/money.ts';
 	import Loader from '#lib/ui/Loader.svelte';
 	import Busy from '#lib/ui/Busy.svelte';
+	import { orderSaver } from '#lib/orderSaver.ts';
+	import SortableList from '#lib/ui/SortableList.svelte';
 
 	type Account = Schemas['AccountOut'];
 	let accounts = $state<Account[]>([]),
 		loading = $state(true),
 		loadError = $state(''),
 		formError = $state(''),
+		orderError = $state(''),
 		saving = $state(false),
 		name = $state(''),
 		kind = $state('bank'),
@@ -31,6 +34,17 @@
 		} finally {
 			loading = false;
 		}
+	}
+
+	// Optimistic: show the new order now; the saver reloads the server's list if a save fails.
+	const save = orderSaver((ids) => client.PUT('/accounts/order', { body: { ids } }), async (isCurrent) => {
+		const fresh = await ok(client.GET('/accounts'));
+		if (isCurrent()) accounts = fresh;
+	}, (code) => (orderError = errorText(code)));
+	function reorder(next: Account[]) {
+		accounts = next;
+		orderError = '';
+		save(next.map((a) => a.id));
 	}
 
 	function openNew() {
@@ -72,28 +86,28 @@
 <div class="flex flex-col gap-4">
 	<div class="flex items-center justify-between gap-3">
 		<button class="min-h-11 rounded-lg bg-acc px-4 text-sm font-semibold text-white" onclick={openNew}>{t('accounts.new')}</button>
+		<span class="text-right text-xs text-muted">{t('accounts.reorder_hint')}</span>
 	</div>
 	{#if loadError}<p role="alert" class="text-exp">{loadError}</p>{/if}
+	{#if orderError}<p role="alert" class="text-exp">{orderError}</p>{/if}
 	{#if loading}
 		<Loader label={t('common.loading')} />
 	{:else if !accounts.length}
 		<p>{t('accounts.empty')}</p>
 	{:else}
-		<ul class="grid gap-3 sm:grid-cols-2">
-			{#each accounts as account (account.id)}
-				<li>
-					<a href={`/accounts/${account.id}`} class:opacity-60={account.archived} class="block min-h-24 rounded-xl border border-line/60 bg-surface p-4 hover:border-acc">
-						<div class="flex items-start justify-between gap-3">
-							<span class="font-semibold">{account.name}</span>
-							{#if account.shared}<Users role="img" aria-label={t('accounts.shared')} size={20} />{/if}
-						</div>
-						<p class="text-sm text-muted">{accountType(account.type)} · {account.currency}{account.archived ? ` · ${t('accounts.archived')}` : ''}</p>
-						<p class="mt-2 text-lg font-semibold">{formatMoney(account.balance, account.currency, i18n.lang)}</p>
-						{#if account.balance_limit}<p class="text-sm text-muted">{t('accounts.limit')}: {formatMoney(account.balance_limit, account.currency, i18n.lang)}</p>{/if}
-					</a>
-				</li>
-			{/each}
-		</ul>
+		<SortableList items={accounts} onreorder={reorder} listClass="gap-3" rowClass={() => 'min-h-24 rounded-xl border border-line/60 bg-surface p-2 pr-1'}>
+			{#snippet children(account)}
+				<a href={`/accounts/${account.id}`} class:opacity-60={account.archived} class="min-w-0 flex-1 rounded px-1 py-1 hover:text-acc">
+					<span class="flex items-start justify-between gap-3">
+						<span class="font-semibold">{account.name}</span>
+						{#if account.shared}<Users role="img" aria-label={t('accounts.shared')} size={20} />{/if}
+					</span>
+					<span class="block text-sm text-muted">{accountType(account.type)} · {account.currency}{account.archived ? ` · ${t('accounts.archived')}` : ''}</span>
+					<span class="mt-2 block text-lg font-semibold">{formatMoney(account.balance, account.currency, i18n.lang)}</span>
+					{#if account.balance_limit}<span class="block text-sm text-muted">{t('accounts.limit')}: {formatMoney(account.balance_limit, account.currency, i18n.lang)}</span>{/if}
+				</a>
+			{/snippet}
+		</SortableList>
 	{/if}
 </div>
 

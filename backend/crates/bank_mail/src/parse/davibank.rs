@@ -131,7 +131,7 @@ fn txn(
     hint: Hint,
     amount: &str,
     cur: &str,
-    occurred_at: Option<chrono::DateTime<chrono::Utc>>,
+    occurred_at: Option<time::OffsetDateTime>,
     merchant: &str,
     txn_key: Option<String>,
 ) -> Outcome {

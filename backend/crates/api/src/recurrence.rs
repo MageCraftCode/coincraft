@@ -1,7 +1,7 @@
 //! The recurring-entry schedule: pure date math, no clock, no database.
 
-use chrono::{Datelike, Days, NaiveDate};
 use serde::{Deserialize, Serialize};
+use time::{Date, Duration};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "lowercase")]
@@ -32,29 +32,27 @@ impl Freq {
 
 /// The anchor's day in (y, m), or the month's last day when it is shorter (31st in April,
 /// Feb 29 in a common year).
-fn clamped(y: i32, m: u32, day: u32) -> Option<NaiveDate> {
-    (1..=day)
-        .rev()
-        .find_map(|d| NaiveDate::from_ymd_opt(y, m, d))
+fn clamped(y: i32, m: u32, day: u32) -> Option<Date> {
+    (1..=day).rev().find_map(|d| crate::dates::ymd(y, m, d))
 }
 
 /// The k-th occurrence (k = 0 is the anchor); None past the calendar's range.
-fn nth(freq: Freq, interval: u32, anchor: NaiveDate, k: u32) -> Option<NaiveDate> {
+fn nth(freq: Freq, interval: u32, anchor: Date, k: u32) -> Option<Date> {
     let n = interval.checked_mul(k)?;
     match freq {
-        Freq::Weekly => anchor.checked_add_days(Days::new(7 * u64::from(n))),
+        Freq::Weekly => anchor.checked_add(Duration::days(7 * i64::from(n))),
         Freq::Monthly => {
-            let months = anchor.year() * 12 + anchor.month0() as i32 + i32::try_from(n).ok()?;
+            let months = anchor.year() * 12 + anchor.month() as i32 - 1 + i32::try_from(n).ok()?;
             clamped(
                 months.div_euclid(12),
                 months.rem_euclid(12) as u32 + 1,
-                anchor.day(),
+                u32::from(anchor.day()),
             )
         }
         Freq::Yearly => clamped(
             anchor.year() + i32::try_from(n).ok()?,
-            anchor.month(),
-            anchor.day(),
+            anchor.month() as u32,
+            u32::from(anchor.day()),
         ),
     }
 }
@@ -64,11 +62,11 @@ fn nth(freq: Freq, interval: u32, anchor: NaiveDate, k: u32) -> Option<NaiveDate
 pub fn occurrences(
     freq: Freq,
     interval: u32,
-    anchor: NaiveDate,
-    end: Option<NaiveDate>,
-    from: NaiveDate,
-    to: NaiveDate,
-) -> Vec<NaiveDate> {
+    anchor: Date,
+    end: Option<Date>,
+    from: Date,
+    to: Date,
+) -> Vec<Date> {
     let last = end.map_or(to, |e| e.min(to));
     (0..)
         .map_while(|k| nth(freq, interval, anchor, k).filter(|d| *d <= last))
@@ -80,8 +78,8 @@ pub fn occurrences(
 mod tests {
     use super::*;
 
-    fn d(s: &str) -> NaiveDate {
-        s.parse().unwrap()
+    fn d(s: &str) -> Date {
+        crate::dates::parse_iso(s).unwrap()
     }
 
     #[test]

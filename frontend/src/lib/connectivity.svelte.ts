@@ -17,6 +17,8 @@ const visiblePollMs = 10_000;
 let healthState: 'checking' | 'online' | 'offline' | 'serverUnavailable' | 'unconfirmed' = 'checking';
 let authState: AuthReachability | 'checking' = 'checking';
 let transportState: 'offline' | 'serverUnavailable' | null = null;
+let failedPath: string | null = null;
+let recoveredPath: string | null = null; // its outage already got a recovery and it has not answered since
 let activeCheck: Promise<void> | null = null;
 let controller: AbortController | null = null;
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
@@ -111,6 +113,7 @@ export function invalidateConnectionSession() {
 	healthState = 'checking';
 	authState = 'checking';
 	transportState = null;
+	failedPath = recoveredPath = null;
 	lastCheckAt = 0;
 	lastAuthCheckAt = 0;
 	connectivity.status = 'checking';
@@ -122,6 +125,7 @@ function observeApi(observation: ApiObservation) {
 	if (!isCurrentSession(observation.epoch)) return;
 	const isHealthGet = observation.method === 'GET' && observation.path === '/api/health';
 	if (observation.outcome === 'transportError') {
+		failedPath = observation.path;
 		transportState = 'offline';
 		updateStatus();
 		return;
@@ -134,6 +138,7 @@ function observeApi(observation: ApiObservation) {
 			healthState = 'unconfirmed';
 			updateStatus();
 		} else if (!isHealthGet && observation.status !== undefined && observation.status >= 500) {
+			failedPath = observation.path;
 			transportState = 'serverUnavailable';
 			updateStatus();
 		}
@@ -143,7 +148,10 @@ function observeApi(observation: ApiObservation) {
 	const wasUnavailable = transportState !== null;
 	transportState = null;
 	updateStatus();
-	if (wasUnavailable && connectivity.status === 'online') {
+	if (observation.path === recoveredPath) recoveredPath = null;
+	// Recovery refetches the page: an endpoint that keeps failing while others answer would loop forever.
+	if (wasUnavailable && connectivity.status === 'online' && failedPath !== recoveredPath) {
+		recoveredPath = failedPath === observation.path ? null : failedPath;
 		for (const owner of apiRecoveryOwners) {
 			if (!isCurrentSession(owner.epoch)) continue;
 			try {

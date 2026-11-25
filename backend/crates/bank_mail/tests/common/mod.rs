@@ -1,10 +1,10 @@
 //! Fixture harness shared by the per-bank test files: load `tests/fixtures/<bank>/<name>.*` and compare the
 //! classification with the `.expected.toml` beside it.
 use bank_mail::parse::{Hint, Outcome, classify};
-use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use std::{fs, path::PathBuf};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 #[derive(Deserialize)]
 struct Expected {
@@ -64,7 +64,8 @@ pub fn check(bank: &str, name: &str) {
             assert_eq!(Some(p.currency), e.currency.as_deref(), "{name}");
             assert_eq!(
                 Some(p.occurred_at),
-                e.occurred_at.map(|t| t.parse::<DateTime<Utc>>().unwrap()),
+                e.occurred_at
+                    .map(|t| OffsetDateTime::parse(&t, &Rfc3339).unwrap()),
                 "{name}"
             );
             assert_eq!(Some(p.merchant), e.merchant, "{name}");

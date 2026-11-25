@@ -245,9 +245,7 @@ mod tests {
 
     #[test]
     fn local_date_follows_timezone() {
-        let dt = chrono::DateTime::parse_from_rfc3339("2026-11-01T05:30:00Z")
-            .unwrap()
-            .with_timezone(&chrono::Utc);
+        let dt = crate::testutil::at("2026-11-01T05:30:00Z");
         assert_eq!(
             crate::state::fmt_local_date(dt, "America/Costa_Rica"),
             "31/10/26"

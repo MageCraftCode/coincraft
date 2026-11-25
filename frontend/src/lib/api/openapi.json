@@ -82,6 +82,37 @@
         }
       }
     },
+    "/accounts/order": {
+      "put": {
+        "summary": "`PUT /api/accounts/order`: the caller's own display order of the accounts they can see; accounts\nleft out sort last, by `sort_order` and then name. `sort_order` stays only as that tiebreak. Never\ntouches other users' order.",
+        "operationId": "put_accounts_order",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/accounts/{id}": {
       "delete": {
         "summary": "Entries, shares and tag links go with the account; the other leg of a transfer into another\naccount stays as a one-sided transfer (shown as expense/income).",
@@ -1550,7 +1581,7 @@
     },
     "/bank-import/account-map": {
       "put": {
-        "summary": "Sets or clears one mapping; answers what the release booked.",
+        "summary": "Sets or clears one mapping; answers what the release booked. Clearing leaves `account.last4`/`bank` as they are:\nthe account keeps its digits and the row stays gone until those columns change again.",
         "operationId": "put_bank_import_account_map",
         "requestBody": {
           "content": {
@@ -6606,6 +6637,13 @@
               "null"
             ]
           },
+          "bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `last4`: `BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain. Writes the bank-import account map."
+          },
           "currency": {
             "type": "string"
           },
@@ -6621,6 +6659,13 @@
               "string",
               "null"
             ]
+          },
+          "last4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "4 digits of the card (card) or IBAN (bank, savings)."
           },
           "name": {
             "type": "string"
@@ -6673,6 +6718,13 @@
             ],
             "description": "`balance` in the viewer's main currency at today's rate; null for the same currency or\nwithout a rate."
           },
+          "bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bank of `last4` (`BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain); owner only."
+          },
           "below_limit": {
             "type": "boolean"
           },
@@ -6690,6 +6742,13 @@
           "initial_balance": {
             "type": "string"
           },
+          "last4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Last 4 digits of the card (card) or IBAN (bank, savings); the bank-mail import uses them. Owner only: null for\na shared account."
+          },
           "name": {
             "type": "string"
           },
@@ -6698,7 +6757,8 @@
           },
           "sort_order": {
             "type": "integer",
-            "format": "int32"
+            "format": "int32",
+            "description": "Tiebreak for accounts the viewer has not placed; the list itself comes in the viewer's own order."
           },
           "type": {
             "type": "string"
@@ -6720,6 +6780,13 @@
               "null"
             ]
           },
+          "bank": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "With `last4`: a known bank; null clears. Writes the bank-import account map."
+          },
           "currency": {
             "type": [
               "string",
@@ -6732,6 +6799,13 @@
               "null"
             ]
           },
+          "last4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "4 digits of the card (card) or IBAN (bank, savings); null clears it (and `bank` with it)."
+          },
           "name": {
             "type": [
               "string",
@@ -6743,7 +6817,8 @@
               "integer",
               "null"
             ],
-            "format": "int32"
+            "format": "int32",
+            "description": "Tiebreak only; a user's own order is set with `PUT /accounts/order`."
           },
           "type": {
             "type": [
@@ -7054,6 +7129,21 @@
           }
         }
       },
+      "BankChoice": {
+        "type": "object",
+        "required": [
+          "bank",
+          "label"
+        ],
+        "properties": {
+          "bank": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
       "BankHintOut": {
         "type": "object",
         "required": [
@@ -7316,9 +7406,17 @@
         "type": "object",
         "required": [
           "banks",
+          "available",
           "unsupported"
         ],
         "properties": {
+          "available": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankChoice"
+            },
+            "description": "Every built-in bank, with or without mail, for the account page's bank selector."
+          },
           "banks": {
             "type": "array",
             "items": {
@@ -10039,6 +10137,7 @@
           "is_admin",
           "language",
           "theme",
+          "fab_side",
           "timezone",
           "main_currency",
           "totp_enabled",
@@ -10061,6 +10160,10 @@
           },
           "email": {
             "type": "string"
+          },
+          "fab_side": {
+            "type": "string",
+            "description": "Side the + button sits on below the lg breakpoint: `left` or `right`."
           },
           "hidden_accounts": {
             "type": "array",
@@ -10119,6 +10222,12 @@
         "type": "object",
         "properties": {
           "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fab_side": {
             "type": [
               "string",
               "null"
@@ -10295,6 +10404,22 @@
             "type": "boolean"
           }
         }
+      },
+      "OrderIn": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "OwnedAccount": {
         "type": "object",

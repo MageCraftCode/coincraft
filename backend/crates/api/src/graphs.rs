@@ -1,13 +1,14 @@
 //! Gráficos: the Resumen counting rule (`summary::count`) grouped by category, tag and month.
 
+use crate::tz::Tz;
 use crate::{
     period::label_of,
     sharing::ViewEntry,
     summary::{Count, count},
 };
-use chrono::{DateTime, Months, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use std::collections::HashMap;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -75,22 +76,22 @@ pub(crate) fn cat_key(e: &ViewEntry) -> Option<Uuid> {
 pub fn chart(
     entries: &[ViewEntry],
     kind: Kind,
-    from: NaiveDate,
-    to: NaiveDate,
-    months_from: NaiveDate,
-    today: NaiveDate,
+    from: Date,
+    to: Date,
+    months_from: Date,
+    today: Date,
     category: Option<Uuid>,
     tz: &str,
     start_day: u32,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Chart {
-    let zone: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::UTC);
-    let last = to.pred_opt().unwrap_or(to);
+    let zone = Tz::parse_or_utc(tz);
+    let last = to.previous_day().unwrap_or(to);
     let mut months: Vec<(String, Decimal)> = Vec::new();
     let mut m = label_of(months_from, start_day);
     while m <= label_of(last, start_day) {
-        months.push((m.format("%Y-%m").to_string(), Decimal::ZERO));
-        let Some(next) = m.checked_add_months(Months::new(1)) else {
+        months.push((crate::dates::fmt_ym(m), Decimal::ZERO));
+        let Some(next) = crate::tz::add_months(m, 1) else {
             break;
         };
         m = next;
@@ -102,7 +103,7 @@ pub fn chart(
         let (day, amount) = match count(e, &zone, now) {
             Count::Skip => continue,
             Count::MissingRate => {
-                let day = e.occurred_at.with_timezone(&zone).date_naive();
+                let day = crate::tz::local_date(e.occurred_at, &zone);
                 missing_rate += i64::from(day >= from && day < to);
                 continue;
             }
@@ -133,7 +134,7 @@ pub fn chart(
         if category.is_some() && category != id {
             continue;
         }
-        let key = label_of(day, start_day).format("%Y-%m").to_string();
+        let key = crate::dates::fmt_ym(label_of(day, start_day));
         if let Some(row) = months.iter_mut().find(|r| r.0 == key) {
             row.1 += amount;
         }
@@ -162,8 +163,8 @@ pub fn chart(
     Chart {
         total,
         count: n,
-        days: (to.min(today.succ_opt().unwrap_or(today)) - from)
-            .num_days()
+        days: (to.min(today.next_day().unwrap_or(today)) - from)
+            .whole_days()
             .max(1),
         categories: sorted(cats, |c| (c.sum, &c.name)),
         tags: sorted(tags, |t| (t.sum, &t.name)),
@@ -198,16 +199,16 @@ pub struct Movements {
 pub fn movements(
     entries: Vec<ViewEntry>,
     kind: Kind,
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
     category: Option<Uuid>,
     tag: Option<Uuid>,
     sort: Sort,
     asc: bool,
     tz: &str,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Movements {
-    let zone: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::UTC);
+    let zone = Tz::parse_or_utc(tz);
     let mut rows: Vec<(ViewEntry, Decimal)> = Vec::new();
     for mut e in entries {
         let Count::Counted {
@@ -262,17 +263,17 @@ pub fn movements(
 mod tests {
     use super::*;
     use crate::sharing::{ViewCategory, ViewTag};
-    use chrono::DateTime;
+    use time::OffsetDateTime;
 
     const TZ: &str = "America/Costa_Rica";
-    const NOW: DateTime<Utc> = DateTime::<Utc>::MAX_UTC;
+    const NOW: OffsetDateTime = time::PrimitiveDateTime::MAX.assume_utc();
     const AT: &str = "2026-10-05T12:00:00-06:00";
 
     fn dd(s: &str) -> Decimal {
         s.parse().unwrap()
     }
-    fn d(s: &str) -> NaiveDate {
-        s.parse().unwrap()
+    fn d(s: &str) -> Date {
+        crate::testutil::day(s)
     }
     fn id(n: u128) -> Uuid {
         Uuid::from_u128(n)
@@ -285,7 +286,7 @@ mod tests {
             kind: kind.into(),
             amount: dd(amount),
             currency: "CRC".into(),
-            occurred_at: DateTime::parse_from_rfc3339(at).unwrap().to_utc(),
+            occurred_at: crate::testutil::at(at),
             time_known: true,
             description: String::new(),
             review_state: "none".into(),
@@ -441,7 +442,7 @@ mod tests {
             Some(1),
             &[],
         )];
-        let at = |s: &str| DateTime::parse_from_rfc3339(s).unwrap().to_utc();
+        let at = |s: &str| crate::testutil::at(s);
         let run = |now| {
             chart(
                 &e,

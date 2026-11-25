@@ -1,4 +1,5 @@
 import { client } from './api';
+import { orderSaver } from './orderSaver';
 import { localInputNow } from './date';
 import { me } from './me.svelte';
 import * as math from './periodMath';
@@ -60,8 +61,9 @@ function read(): Stored {
  * has answered, queries omit `exclude` and the server applies the stored set itself. `synced` is
  * deliberately not reactive: flipping it must not refetch what the server already answered.
  */
-export const period: Stored & { excluded: string[] } = $state({ ...read(), excluded: [] });
+export const period: Stored & { excluded: string[]; excludedFailed: boolean } = $state({ ...read(), excluded: [], excludedFailed: false });
 let synced = false;
+let confirmed: string[] = []; // the set the server is known to hold: where a refused toggle goes back to
 let earlyListed: string[] | null = null;
 const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to }));
 const day = (iso: string, delta = 0) => new Date(Date.parse(`${iso}T00:00:00Z`) + delta * 864e5);
@@ -110,22 +112,43 @@ export function setRange(from: string, to: string): void {
 	save();
 }
 
+let edits = 0;
+/** Taken before reading `GET /me`: its answer is stale if a save was pending then, or a toggle came after. */
+export const excludedSnapshot = (): number => (saveExcluded.busy() ? -1 : edits);
+
 /** The server's set, from `GET /me`. */
-export function loadExcluded(ids: string[]): void {
-	if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
+export function loadExcluded(ids: string[], asOf = excludedSnapshot()): void {
+	if (asOf === edits) {
+		if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
+		confirmed = ids;
+	}
 	synced = true;
 	const l = earlyListed;
 	earlyListed = null; // once: a later /me refresh must not prune with a stale account list
 	if (l) pruneExcluded(l);
 }
 
+// Saves run one at a time in tap order, so a slow earlier PATCH can never land after a later one. Each PATCH sets
+// the whole list, so it is safe to repeat: one retry rides out a transient 5xx.
+const saveExcluded = orderSaver(
+	async (ids) => {
+		const send = () => client.PATCH('/me', { body: { hidden_accounts: ids } });
+		await send().catch(send);
+		confirmed = ids;
+		period.excludedFailed = false;
+	},
+	async (isCurrent) => {
+		if (isCurrent()) period.excluded = confirmed;
+	},
+	() => (period.excludedFailed = true)
+);
+
 /** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
 export function setExcluded(ids: string[]): void {
-	const before = period.excluded;
+	edits++;
 	period.excluded = ids;
-	client.PATCH('/me', { body: { hidden_accounts: ids } }).then(({ error }) => {
-		if (error) period.excluded = before;
-	}, () => (period.excluded = before));
+	period.excludedFailed = false;
+	saveExcluded(ids);
 }
 
 /** Forget excluded ids that are no longer listed (archived or unshared accounts). */

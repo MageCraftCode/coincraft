@@ -11,6 +11,7 @@ use coincraft::error::AppError;
 use serde_json::json;
 use sqlx::PgPool;
 use testutil::*;
+use time::{Date, OffsetDateTime};
 
 const PLAIN: &str = "plaintext-canary-7f3a9c";
 const FULL_CANARY: &str = "fullmail-canary-51d0e2";
@@ -23,7 +24,7 @@ impl coincraft::bank_import::Fetch for Spy {
         &self,
         _address: &str,
         password: &secrecy::SecretString,
-        _since: chrono::NaiveDate,
+        _since: Date,
         _known: &std::collections::HashSet<u64>,
         _extra: &[String],
     ) -> Result<Vec<coincraft::bank_import::RawMail>, bank_mail::MailError> {
@@ -40,7 +41,7 @@ impl coincraft::bank_import::Fetch for Spy {
         _: &str,
         _: &secrecy::SecretString,
         _: &str,
-        _: chrono::NaiveDate,
+        _: Date,
     ) -> Result<Vec<coincraft::bank_import::SenderMail>, bank_mail::MailError> {
         Err((self.1)())
     }
@@ -50,7 +51,7 @@ impl coincraft::bank_import::Fetch for Spy {
         _: &str,
         _: &secrecy::SecretString,
         _: &str,
-        _: chrono::NaiveDate,
+        _: Date,
         _: Option<&[u64]>,
     ) -> Result<Vec<coincraft::bank_import::RawMail>, bank_mail::MailError> {
         Err((self.1)())
@@ -76,7 +77,7 @@ impl coincraft::bank_import::Fetch for Spy {
         &self,
         _address: &str,
         password: &secrecy::SecretString,
-        _since: chrono::NaiveDate,
+        _since: Date,
     ) -> Result<Vec<(&'static str, usize)>, bank_mail::MailError> {
         use secrecy::ExposeSecret;
         self.0
@@ -90,7 +91,7 @@ impl coincraft::bank_import::Fetch for Spy {
         &self,
         _address: &str,
         password: &secrecy::SecretString,
-        _since: chrono::NaiveDate,
+        _since: Date,
     ) -> Result<usize, bank_mail::MailError> {
         use secrecy::ExposeSecret;
         self.0
@@ -287,7 +288,7 @@ async fn logs_have_no_plaintext(pool: PgPool) {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    let now = chrono::Utc::now();
+    let now = OffsetDateTime::now_utc();
     let io = Spy(Default::default(), || bank_mail::MailError::Io);
     assert!(
         coincraft::bank_import::run_with(&st, uid, source, now, &io)

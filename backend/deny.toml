@@ -14,3 +14,9 @@ allow = [
 
 [licenses.private]
 ignore = true
+
+# The image is built on rust:1.99-trixie and runs on debian:trixie-slim (deploy/Dockerfile), so only
+# this target ships. Scoping the graph drops dependencies gated behind other targets (zxcvbn pulls
+# chrono only for wasm32); it is not an ignore, every crate that ships is still checked.
+[graph]
+targets = ["x86_64-unknown-linux-gnu"]

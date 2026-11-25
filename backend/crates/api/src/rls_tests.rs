@@ -1173,7 +1173,7 @@ async fn convert_rules(pool: PgPool) {
     use rust_decimal::Decimal;
     let st = testutil::state(pool);
     let fx = testutil::shared_fixture(&st).await;
-    let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).unwrap().to_utc();
+    let at = |s: &str| crate::testutil::at(s);
     let conv = |amount: i64, cur: &'static str, target: &'static str, t: &str, o: Option<i64>| {
         let (st, t) = (st.clone(), at(t));
         async move {
@@ -1297,7 +1297,7 @@ async fn rust_convert_matches_pw_convert(pool: PgPool) {
                     "2026-10-21T06:00:00Z",
                     "2027-01-01T00:00:00Z",
                 ] {
-                    let at = chrono::DateTime::parse_from_rfc3339(t).unwrap().to_utc();
+                    let at = crate::testutil::at(t);
                     let (amount, o) = (d(amount), o.map(d));
                     let sql = sqlx::query_scalar!(
                         "SELECT pw_convert($1, $2, $3, $4, $5)",

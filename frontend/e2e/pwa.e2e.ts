@@ -60,6 +60,7 @@ async function installFetchGate(page: Page) {
 			releaseProfile = undefined;
 		};
 		state.releaseReferences = () => {
+			state.holdReferences = false; // a later refresh supersedes the held one and must not hang
 			for (const release of referenceReleases.splice(0)) release();
 		};
 		state.releaseEntries = () => {

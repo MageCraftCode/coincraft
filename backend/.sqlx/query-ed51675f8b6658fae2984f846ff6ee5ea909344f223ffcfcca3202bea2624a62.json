@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM account_map WHERE owner_id = pw_uid() AND account_id = $1 AND bank = $2\n               AND hint_kind = $3 AND digits = $4 AND currency = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ed51675f8b6658fae2984f846ff6ee5ea909344f223ffcfcca3202bea2624a62"
+}

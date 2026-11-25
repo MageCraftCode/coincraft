@@ -1,5 +1,28 @@
-import { expect, test } from '@playwright/test';
-import { blockOfflineApi, crAt, installOfflineApiGateForPage, makeUser, PW, uniq } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { ADMIN, blockOfflineApi, crAt, HASH_WAIT, installOfflineApiGateForPage, makeUser, PW, uniq } from './helpers';
+
+test.use({ serviceWorkers: 'allow' });
+
+async function waitForCachedEntry(page: Page, description: string) {
+	await expect
+		.poll(() =>
+			page.evaluate(
+				(description) =>
+					new Promise<boolean>((resolve) => {
+						const request = indexedDB.open('coincraft-offline');
+						request.onsuccess = () => {
+							const rows = request.result.transaction('snapshots', 'readonly').objectStore('snapshots').getAll();
+							rows.onsuccess = () => {
+								request.result.close();
+								resolve((rows.result as { entries: { description: string }[] }[]).some((snapshot) => snapshot.entries.some((entry) => entry.description === description)));
+							};
+						};
+					}),
+				description
+			)
+		)
+		.toBe(true);
+}
 
 test('offline_storage_requires_opt_in_and_discloses_unencrypted_local_data', async ({ page }, info) => {
 	await makeUser(page, uniq(`e2e-offline-storage-${info.project.name}@example.test`));
@@ -195,50 +218,82 @@ test('evicted_offline_storage_never_looks_like_a_saved_empty_ledger', async ({ p
 	await expect(page.getByText('Evicted private row')).toHaveCount(0);
 });
 
-test('prepared_data_is_not_bootstrapped_for_a_different_signed_in_user', async ({ page }, info) => {
-	const baseURL = info.project.use.baseURL!;
-	await installOfflineApiGateForPage(page);
-	await makeUser(page, uniq(`e2e-offline-owner-${info.project.name}@example.test`));
-	const accountResponse = await page.request.post(
-		'/api/accounts',
-		{ data: { name: 'Private offline account', currency: 'CRC', type: 'bank', initial_balance: '0' }, headers: { origin: new URL(baseURL).origin } }
-	);
-	expect(accountResponse.ok(), await accountResponse.text()).toBe(true);
-	const account = (await accountResponse.json()) as { id: string };
-	const categoryResponse = await page.request.post(
-		'/api/categories',
-		{ data: { name: 'Private offline category', kind: 'expense' }, headers: { origin: new URL(baseURL).origin } }
-	);
-	expect(categoryResponse.ok(), await categoryResponse.text()).toBe(true);
-	const category = (await categoryResponse.json()) as { id: string };
-	const entryResponse = await page.request.post(
-		'/api/entries',
-		{
-			data: { kind: 'expense', amount: '6.7500', account_id: account.id, category_id: category.id, occurred_at: crAt('12:00'), description: 'Private offline owner record', idempotency_key: crypto.randomUUID() },
-			headers: { origin: new URL(baseURL).origin }
-		}
-	);
-	expect(entryResponse.ok(), await entryResponse.text()).toBe(true);
-
+/** A signed-in owner with offline data on and one entry already cached on this device. */
+async function prepareOwner(page: Page, baseURL: string, email: string, description: string) {
+	await makeUser(page, uniq(email));
+	const headers = { origin: new URL(baseURL).origin };
+	const post = async (path: string, data: object) => {
+		const response = await page.request.post(path, { data, headers });
+		expect(response.ok(), await response.text()).toBe(true);
+		return (await response.json()) as { id: string };
+	};
+	const account = await post('/api/accounts', { name: 'Private offline account', currency: 'CRC', type: 'bank', initial_balance: '0' });
+	const category = await post('/api/categories', { name: 'Private offline category', kind: 'expense' });
+	await post('/api/entries', { kind: 'expense', amount: '6.7500', account_id: account.id, category_id: category.id, occurred_at: crAt('12:00'), description, idempotency_key: crypto.randomUUID() });
 	await page.goto('/settings?tab=general');
-	const enable = page.getByRole('checkbox', { name: /enable.*(?:local|offline).*financial.*data/i });
-	await expect(enable).toBeVisible();
-	await enable.check();
+	await page.getByRole('checkbox', { name: /enable.*(?:local|offline).*financial.*data/i }).check();
 	await expect(page.getByRole('status')).toContainText(/offline data enabled/i);
 	await page.goto('/expenses');
-	await expect(page.getByText('Private offline owner record')).toBeVisible({ timeout: 20_000 });
-
-	await makeUser(page, uniq(`e2e-offline-other-${info.project.name}@example.test`));
-	await page.goto('/expenses');
-	await expect(page.getByText('Private offline owner record')).toHaveCount(0);
+	await expect(page.getByText(description)).toBeVisible();
+	await waitForCachedEntry(page, description);
 	await page.evaluate(() => navigator.serviceWorker.ready);
-	const failedApi = await blockOfflineApi(page);
-	await page.evaluate(() => fetch('/api/me').catch(() => undefined));
-	expect(await failedApi.paths()).toContain('/api/me');
-	if (info.project.name !== 'firefox-pwa') await page.context().setOffline(true);
-	await page.reload();
+	await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+}
+
+async function expectNothingCachedShown(page: Page, description: string) {
+	const unavailable = page.getByText(/This period has not been downloaded; it is not an empty ledger/i).first();
+	await expect(unavailable).toBeVisible();
+	// The notice also shows before a cached profile is bootstrapped: give that bootstrap (and its one retry) time to land.
+	await page.waitForTimeout(1500);
+	await expect(page.getByText(description)).toHaveCount(0);
+	await expect(unavailable).toBeVisible();
+}
+
+test('an_invited_user_whose_first_profile_read_fails_never_sees_the_previous_user', async ({ page }, info) => {
+	const baseURL = info.project.use.baseURL!;
+	await installOfflineApiGateForPage(page);
+	await page.addInitScript(() => {
+		const next = window.fetch.bind(window);
+		window.fetch = async (input, init) => {
+			const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
+			if (path === '/api/me' && sessionStorage.getItem('fail-me') === 'true') throw new TypeError('Failed to fetch');
+			return next(input, init);
+		};
+	});
+	await prepareOwner(page, baseURL, `e2e-offline-owner-${info.project.name}@example.test`, 'Private offline owner record');
+
+	// No sign-out: an invite link is opened in the owner's browser.
+	const headers = { origin: new URL(baseURL).origin };
+	const login = await page.request.post('/api/auth/login', { data: { email: ADMIN, password: PW }, headers });
+	expect(login.ok(), await login.text()).toBe(true);
+	const invite = await page.request.post('/api/admin/invites', { headers });
+	expect(invite.ok(), await invite.text()).toBe(true);
+	const { token } = (await invite.json()) as { token: string };
+	await page.goto(`/invite#${token}`);
+	await page.getByLabel('Email').fill(uniq(`e2e-offline-other-${info.project.name}@example.test`));
+	await page.getByLabel('Password').fill(PW);
+	await page.evaluate(() => sessionStorage.setItem('fail-me', 'true'));
+	await page.locator('form button').click();
+	await expect(page).toHaveURL(/\/$/, HASH_WAIT);
+	await expect(page.locator('#main')).toBeVisible();
 	await expect(page.getByText('Private offline owner record')).toHaveCount(0);
-	await expect(page.getByText(/This period has not been downloaded; it is not an empty ledger/i).first()).toBeVisible();
+	await blockOfflineApi(page);
+	if (info.project.name !== 'firefox-pwa') await page.context().setOffline(true);
+	await page.goto('/expenses');
+	await expectNothingCachedShown(page, 'Private offline owner record');
+});
+
+test('a_dead_session_retires_the_cached_identity_until_the_owner_signs_in_again', async ({ page }, info) => {
+	const baseURL = info.project.use.baseURL!;
+	await installOfflineApiGateForPage(page);
+	await prepareOwner(page, baseURL, `e2e-offline-expired-${info.project.name}@example.test`, 'Expired session record');
+	await page.context().clearCookies();
+	await page.reload();
+	await expect(page).toHaveURL(/\/login/);
+	await blockOfflineApi(page);
+	if (info.project.name !== 'firefox-pwa') await page.context().setOffline(true);
+	await page.goto('/expenses');
+	await expectNothingCachedShown(page, 'Expired session record');
 });
 
 test('a_new_sign_in_with_failed_profile_load_never_bootstraps_the_previous_user', async ({ page }, info) => {

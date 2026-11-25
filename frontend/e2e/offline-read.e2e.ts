@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { blockOfflineApi, crAt, installOfflineApiGateForPage, makeUser, uniq } from './helpers';
 
+test.use({ serviceWorkers: 'allow' });
+
 const origin = (baseURL: string) => new URL(baseURL).origin;
 
 async function post(page: Page, path: string, data: object, baseURL: string) {
@@ -11,6 +13,33 @@ async function post(page: Page, path: string, data: object, baseURL: string) {
 
 async function openPeriodPanel(page: Page) {
 	await page.locator('header button[aria-controls="accounts-panel"]:visible').last().click();
+}
+
+async function waitForCachedEntry(page: Page, description: string) {
+	const profile = (await (await page.request.get('/api/me')).json()) as { id: string };
+	await expect
+		.poll(
+			() =>
+				page.evaluate(
+					({ userId, description }) =>
+						new Promise<boolean>((resolve) => {
+							const request = indexedDB.open('coincraft-offline');
+							request.onerror = () => resolve(false);
+							request.onsuccess = () => {
+								const db = request.result;
+								const tx = db.transaction('snapshots', 'readonly');
+								const rows = tx.objectStore('snapshots').getAll();
+								tx.oncomplete = () => {
+									db.close();
+									resolve((rows.result as { userId: string; entries: { description: string }[] }[]).some((snapshot) => snapshot.userId === userId && snapshot.entries.some((entry) => entry.description === description)));
+								};
+							};
+						}),
+					{ userId: profile.id, description }
+				),
+			{ timeout: 20_000 }
+		)
+		.toBe(true);
 }
 
 test('prepared_offline_reload_reads_cached_entries_and_disables_mutations', async ({ page }, info) => {
@@ -48,30 +77,7 @@ test('prepared_offline_reload_reads_cached_entries_and_disables_mutations', asyn
 	await expect(page.getByRole('status')).toContainText(/offline data enabled/i);
 	await page.getByRole('button', { name: /Connection status/ }).click();
 	await expect(page.getByText(/Downloaded periods/)).toBeVisible({ timeout: 20_000 });
-	const profile = (await (await page.request.get('/api/me')).json()) as { id: string };
-	await expect
-		.poll(
-			() =>
-				page.evaluate(
-					({ userId, description }) =>
-						new Promise<boolean>((resolve) => {
-							const request = indexedDB.open('coincraft-offline');
-							request.onerror = () => resolve(false);
-							request.onsuccess = () => {
-								const db = request.result;
-								const tx = db.transaction('snapshots', 'readonly');
-								const rows = tx.objectStore('snapshots').getAll();
-								tx.oncomplete = () => {
-									db.close();
-									resolve((rows.result as { userId: string; entries: { description: string }[] }[]).some((snapshot) => snapshot.userId === userId && snapshot.entries.some((entry) => entry.description === description)));
-								};
-							};
-						}),
-					{ userId: profile.id, description: 'Offline read record' }
-				),
-			{ timeout: 20_000 }
-		)
-		.toBe(true);
+	await waitForCachedEntry(page, 'Offline read record');
 	await page.goto('/');
 	await expect(page.getByTestId('headline')).toBeVisible();
 	await page.evaluate(() => navigator.serviceWorker.ready);
@@ -93,6 +99,9 @@ test('prepared_offline_reload_reads_cached_entries_and_disables_mutations', asyn
 	await expect(panel.getByText('Offline read account')).toBeVisible();
 	await expect(panel.getByText(/Authoritative account balances captured/)).toBeVisible();
 	await expect(panel).toContainText(currentBalance!.slice(0, -2));
+	// Offline is read-only: neither the order nor the included set can be changed.
+	await expect(panel.getByRole('button', { name: 'Reorder Offline read account by dragging' })).toBeDisabled();
+	await expect(panel.getByRole('switch', { name: 'Include Offline read account' })).toBeDisabled();
 	for (let month = 0; month < 3; month++) await panel.getByRole('button', { name: /Previous month/i }).click();
 	await expect(page.getByText(/This period has not been downloaded; it is not an empty ledger/i).first()).toBeVisible();
 	await expect(page.getByText('Offline read record')).toHaveCount(0);
@@ -156,11 +165,12 @@ test('a_covered_subrange_shows_cached_rows_without_inventing_a_summary', async (
 	await page.goto('/expenses');
 	await expect(page.getByText('Offline covered target')).toBeVisible();
 	await expect(page.getByText('Offline outside subrange')).toBeVisible();
+	await waitForCachedEntry(page, 'Offline covered target'); // opting in downloads in the background
 	const failedApi = await blockOfflineApi(page);
 	if (info.project.name !== 'firefox-pwa') await page.context().setOffline(true);
 	await openPeriodPanel(page);
 	const panel = page.getByRole('dialog', { name: 'Period and accounts' });
-	await panel.getByRole('button', { name: 'Range' }).click();
+	await panel.getByRole('button', { name: 'Range', exact: true }).click();
 	await panel.getByLabel('From').fill(targetDate);
 	await panel.getByLabel('To').fill(targetDate);
 	await page.getByRole('button', { name: 'Close panel' }).click();

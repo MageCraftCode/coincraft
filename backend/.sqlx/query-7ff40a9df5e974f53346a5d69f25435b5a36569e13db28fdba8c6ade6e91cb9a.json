@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO account (owner_id, name, currency, type, initial_balance, balance_limit, idempotency_key)\n         VALUES ($1, $2, $3, $4, $5, $6, $7)\n         ON CONFLICT (owner_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING\n         RETURNING id",
+  "query": "INSERT INTO account (owner_id, name, currency, type, initial_balance, balance_limit, idempotency_key, last4, bank)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n         ON CONFLICT (owner_id, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING\n         RETURNING id",
   "describe": {
     "columns": [
       {
@@ -23,6 +23,8 @@
         "Text",
         "Numeric",
         "Numeric",
+        "Text",
+        "Text",
         "Text"
       ]
     },
@@ -30,5 +32,5 @@
       false
     ]
   },
-  "hash": "83cf630c29ce6e373982af49f2fd85da32dde1da0fc15e7ad45d72b4c9adb091"
+  "hash": "7ff40a9df5e974f53346a5d69f25435b5a36569e13db28fdba8c6ade6e91cb9a"
 }

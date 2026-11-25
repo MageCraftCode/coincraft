@@ -11,10 +11,10 @@
 	import { ApiError, ok, readShellProfile } from '#lib/api.ts';
 	import { canContinueRecovery, connectivity, currentSessionEpoch, hintConnectivity, invalidateConnectionSession, isCurrentSession, registerApiRecovery, registerSessionCancellation, reportAuthentication, serverProfileRequired, type AuthReachability } from '#lib/connectivity.svelte.ts';
 	import { i18n, setLang, t } from '#lib/i18n.svelte.ts';
-	import { me } from '#lib/me.svelte.ts';
+	import { me, setFabSide } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { BRAND } from '#lib/brand.ts';
-	import { initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
+	import { excludedSnapshot, initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
 	import { activateServerProfile, preparedOfflineProfile, refreshRollingOffline } from '#lib/offline/repository.ts';
 	import { offlineState } from '#lib/offline/state.svelte.ts';
 	import { onOfflineInvalidation } from '#lib/offline/db.ts';
@@ -57,6 +57,7 @@
 			const current = () => isCurrentSession(epoch);
 			const timeout = setTimeout(() => controller.abort(), 3500);
 			try {
+				const excludedAt = excludedSnapshot();
 				const m = await ok(readShellProfile(controller.signal));
 				if (!current()) return 'unconfirmed';
 				// The instance requires two-factor and this user has none: nothing else is offered.
@@ -68,8 +69,9 @@
 				me.display_name = m.display_name;
 				me.timezone = m.timezone;
 				me.monthStartDay = m.month_start_day;
+				setFabSide(m.fab_side);
 				initPeriod(m.timezone, m.month_start_day);
-				loadExcluded(m.hidden_accounts);
+				loadExcluded(m.hidden_accounts, excludedAt);
 				void activateServerProfile(m, epoch)
 					.then((enabled) => enabled && current() && navigator.onLine ? refreshRollingOffline({
 						userId: m.id,
@@ -148,7 +150,12 @@
 	// The controls wait for the period: it is set once /me has given the timezone.
 	const showPeriod = $derived((withPeriod || allTime) && !!(period.month || period.from));
 	const offlineMode = $derived(offline || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable');
-	const offlineRouteUnsupported = $derived(offlineMode && !['/', '/expenses', '/incomes'].includes(page.url.pathname));
+	// Only a screen opened while unreachable is replaced: one failed call must not unmount a form and its error.
+	let reached = $state(false);
+	$effect(() => {
+		if (connectivity.status === 'online') reached = true;
+	});
+	const offlineRouteUnsupported = $derived(offlineMode && !reached && !['/', '/expenses', '/incomes'].includes(page.url.pathname));
 	const subtitle = $derived(`${period.excluded.length ? t('panel.custom') : t('panel.all_accounts')}${monthNav || allTime ? ` / ${allTime ? t('period.all_time') : rangeText(i18n.lang)}` : ''}`);
 	const money = (v: string) => formatMoney(v, summary.data!.currency, i18n.lang);
 	const totals = $derived(

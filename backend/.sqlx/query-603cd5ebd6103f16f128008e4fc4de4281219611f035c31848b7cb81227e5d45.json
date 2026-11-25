@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM account WHERE owner_id = pw_uid() AND id <> $1 AND NOT archived\n                            AND bank = $2 AND last4 = $4 AND currency = $5\n                            AND (type = 'card') = ($3 = 'card') AND type IN ('card', 'bank', 'savings')) AS \"held!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "held!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "603cd5ebd6103f16f128008e4fc4de4281219611f035c31848b7cb81227e5d45"
+}

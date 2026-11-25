@@ -131,3 +131,10 @@ test('API requests bypass the service worker fetch handler', async () => {
 	}
 	assert.equal(responseWasSet, false);
 });
+
+test('a navigation redirect (a proxy login) reaches the browser instead of the cached shell', async () => {
+	// With redirect mode "manual", as navigations use, fetch answers an opaque response: not ok, status 0.
+	const redirect = { ok: false, status: 0, type: 'opaqueredirect' };
+	const worker = makeWorker({ fetch: async () => redirect });
+	assert.equal(await beforeDeadline(worker.navigate()), redirect);
+});

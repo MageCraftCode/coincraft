@@ -8,6 +8,7 @@ use crate::{
 };
 use axum::{Json, extract::State};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -123,7 +124,7 @@ async fn store(
         crate::fx::unpause(&mut tx).await?;
     }
     tx.commit().await?;
-    let updated = fmt_local(chrono::Utc::now(), &u.timezone);
+    let updated = fmt_local(OffsetDateTime::now_utc(), &u.timezone);
     Ok(Json(SecretOut {
         kind: kind.into(),
         updated,

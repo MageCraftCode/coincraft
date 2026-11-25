@@ -20,6 +20,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * `PUT /api/accounts/order`: the caller's own display order of the accounts they can see; accounts
+         *     left out sort last, by `sort_order` and then name. `sort_order` stays only as that tiebreak. Never
+         *     touches other users' order.
+         */
+        put: operations["put_accounts_order"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/{id}": {
         parameters: {
             query?: never;
@@ -558,7 +579,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Sets or clears one mapping; answers what the release booked. */
+        /**
+         * Sets or clears one mapping; answers what the release booked. Clearing leaves `account.last4`/`bank` as they are:
+         *     the account keeps its digits and the row stays gone until those columns change again.
+         */
         put: operations["put_bank_import_account_map"];
         post?: never;
         delete?: never;
@@ -2281,10 +2305,14 @@ export interface components {
         };
         AccountIn: {
             balance_limit?: string | null;
+            /** @description With `last4`: `BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain. Writes the bank-import account map. */
+            bank?: string | null;
             currency: string;
             /** @description A retry with the same key returns the account the first call made (200), whatever else changed. */
             idempotency_key?: string | null;
             initial_balance?: string | null;
+            /** @description 4 digits of the card (card) or IBAN (bank, savings). */
+            last4?: string | null;
             name: string;
             type?: string | null;
         };
@@ -2298,6 +2326,8 @@ export interface components {
              *     without a rate.
              */
             balance_main?: string | null;
+            /** @description Bank of `last4` (`BAC`, `Promerica`, `DAVIbank` or a pattern bank's domain); owner only. */
+            bank?: string | null;
             below_limit: boolean;
             currency: string;
             /** @description Switched off by the viewer: left out of totals and graphs unless `exclude` says otherwise. */
@@ -2305,19 +2335,34 @@ export interface components {
             /** Format: uuid */
             id: string;
             initial_balance: string;
+            /**
+             * @description Last 4 digits of the card (card) or IBAN (bank, savings); the bank-mail import uses them. Owner only: null for
+             *     a shared account.
+             */
+            last4?: string | null;
             name: string;
             shared: boolean;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tiebreak for accounts the viewer has not placed; the list itself comes in the viewer's own order.
+             */
             sort_order: number;
             type: string;
         };
         AccountPatch: {
             archived?: boolean | null;
             balance_limit?: string | null;
+            /** @description With `last4`: a known bank; null clears. Writes the bank-import account map. */
+            bank?: string | null;
             currency?: string | null;
             initial_balance?: string | null;
+            /** @description 4 digits of the card (card) or IBAN (bank, savings); null clears it (and `bank` with it). */
+            last4?: string | null;
             name?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Tiebreak only; a user's own order is set with `PUT /accounts/order`.
+             */
             sort_order?: number | null;
             type?: string | null;
         };
@@ -2403,6 +2448,10 @@ export interface components {
             resource?: string | null;
             response_type?: string | null;
             state?: string | null;
+        };
+        BankChoice: {
+            bank: string;
+            label: string;
         };
         BankHintOut: {
             /**
@@ -2494,6 +2543,8 @@ export interface components {
             ok: boolean;
         };
         BanksOut: {
+            /** @description Every built-in bank, with or without mail, for the account page's bank selector. */
+            available: components["schemas"]["BankChoice"][];
             banks: components["schemas"]["BankOut"][];
             unsupported: components["schemas"]["UnsupportedOut"][];
         };
@@ -3304,6 +3355,8 @@ export interface components {
             /** @description Shown to people you share accounts with; empty = the part of the email before `@`. */
             display_name: string;
             email: string;
+            /** @description Side the + button sits on below the lg breakpoint: `left` or `right`. */
+            fab_side: string;
             /** @description Accounts switched off: left out of totals, graphs and planning unless a request passes `exclude`. */
             hidden_accounts: string[];
             /** Format: uuid */
@@ -3332,6 +3385,7 @@ export interface components {
         };
         MePatch: {
             display_name?: string | null;
+            fab_side?: string | null;
             /** @description Replaces the whole set. */
             hidden_accounts?: string[] | null;
             language?: string | null;
@@ -3376,6 +3430,9 @@ export interface components {
         /** @description `{"ok": true}`: the answer of actions that have nothing else to say. */
         OkOut: {
             ok: boolean;
+        };
+        OrderIn: {
+            ids: string[];
         };
         OwnedAccount: {
             /** Format: int64 */
@@ -4241,6 +4298,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AccountOut"];
                 };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_accounts_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderIn"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error: `code` is stable, `message` is English text */
             default: {

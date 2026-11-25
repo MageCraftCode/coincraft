@@ -59,6 +59,74 @@ test('panel_lists_accounts', async ({ page }, info) => {
 	await expect(p.getByRole('link', { name: 'Edit accounts' })).toHaveAttribute('href', '/settings?tab=accounts');
 });
 
+test('toggle_survives_one_failed_save', async ({ page }, info) => {
+	await seed(page, info, 'patch503');
+	let patches = 0;
+	await page.route('**/api/me', (route) => {
+		if (route.request().method() !== 'PATCH' || ++patches > 1) return route.continue();
+		return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'x' }) });
+	});
+	await page.goto('/expenses');
+	const p = await openPanel(page);
+	await p.getByRole('switch', { name: 'Include E2E A' }).click();
+	await expect.poll(() => patches).toBe(2); // the one retry went through
+	await page.waitForTimeout(500);
+	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
+});
+
+test('failed_first_save_then_second_toggle_ends_with_both', async ({ page }, info) => {
+	await seed(page, info, 'twotoggles');
+	let patches = 0;
+	await page.route('**/api/me', async (route) => {
+		if (route.request().method() !== 'PATCH') return route.continue();
+		if (++patches > 1) return route.continue();
+		await new Promise((r) => setTimeout(r, 600)); // the first save fails late, after the second toggle was sent
+		return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'x' }) });
+	});
+	await page.goto('/expenses');
+	const p = await openPanel(page);
+	await p.getByRole('switch', { name: 'Include E2E A' }).click();
+	await p.getByRole('switch', { name: 'Include E2E B' }).click();
+	await page.waitForTimeout(1500);
+	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
+	await expect(p.getByRole('switch', { name: 'Include E2E B' })).toHaveAttribute('aria-checked', 'false');
+	const me = (await (await page.request.get('/api/me')).json()) as { hidden_accounts: string[] };
+	expect(me.hidden_accounts).toHaveLength(2);
+});
+
+test('slow_first_save_cannot_land_after_the_second', async ({ page }, info) => {
+	await seed(page, info, 'order');
+	let patches = 0;
+	await page.route('**/api/me', async (route) => {
+		if (route.request().method() !== 'PATCH') return route.continue();
+		if (++patches === 1) await new Promise((r) => setTimeout(r, 1000)); // the first save is slow but fine
+		return route.continue();
+	});
+	await page.goto('/expenses');
+	const p = await openPanel(page);
+	await p.getByRole('switch', { name: 'Include E2E A' }).click();
+	await p.getByRole('switch', { name: 'Include E2E B' }).click();
+	await page.waitForTimeout(2000);
+	const hidden = async () => ((await (await page.request.get('/api/me')).json()) as { hidden_accounts: string[] }).hidden_accounts;
+	await expect(p.getByRole('switch', { name: 'Include E2E B' })).toHaveAttribute('aria-checked', 'false');
+	expect(await hidden()).toHaveLength(2); // the server holds the last state the screen shows
+	await page.reload();
+	await expect(toggleBtn(page)).toContainText('Custom');
+	await openPanel(page);
+	await expect(panel(page).getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'false');
+	await expect(panel(page).getByRole('switch', { name: 'Include E2E B' })).toHaveAttribute('aria-checked', 'false');
+});
+
+test('toggle_refused_twice_reverts_and_says_so', async ({ page }, info) => {
+	await seed(page, info, 'patchfail');
+	await page.route('**/api/me', (route) => (route.request().method() === 'PATCH' ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'unavailable', message: 'x' }) }) : route.continue()));
+	await page.goto('/expenses');
+	const p = await openPanel(page);
+	await p.getByRole('switch', { name: 'Include E2E A' }).click();
+	await expect(p.getByRole('alert')).toHaveText('Could not save the accounts you switched off. Try again.');
+	await expect(p.getByRole('switch', { name: 'Include E2E A' })).toHaveAttribute('aria-checked', 'true');
+});
+
 test('exclude_account_updates_totals', async ({ page }, info) => {
 	const { a, b, expense } = await seed(page, info, 'excl');
 	const today = crToday();

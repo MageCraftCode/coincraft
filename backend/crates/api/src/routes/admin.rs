@@ -17,6 +17,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -508,7 +509,7 @@ async fn fx_view(st: &AppState, tz: &str) -> Result<Json<FxStatus>, AppError> {
     )
     .fetch_optional(&st.pool)
     .await?;
-    let at = |t: Option<chrono::DateTime<chrono::Utc>>| t.map(|t| fmt_local(t, tz));
+    let at = |t: Option<OffsetDateTime>| t.map(|t| fmt_local(t, tz));
     Ok(Json(FxStatus {
         source,
         latest: latest_usd,
@@ -566,8 +567,8 @@ pub async fn fx_put_rate(
     ApiPath(day): ApiPath<String>,
     ApiJson(r): ApiJson<RateReq>,
 ) -> Result<Json<FxRateOut>, AppError> {
-    let day = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d")
-        .map_err(|_| AppError::Validation("invalid_date"))?;
+    let day =
+        crate::dates::try_parse_iso(&day).map_err(|_| AppError::Validation("invalid_date"))?;
     let base = match r.currency.as_deref() {
         None | Some("USD") => "USD",
         Some("EUR") => "EUR",
@@ -620,6 +621,7 @@ mod tests {
     use axum::http::{Method, StatusCode};
     use serde_json::json;
     use sqlx::PgPool;
+    use time::OffsetDateTime;
     fn app(st: &crate::AppState) -> axum::Router {
         crate::app(st.clone(), "/nonexistent")
     }
@@ -909,11 +911,10 @@ mod tests {
             (s, b["code"].as_str()),
             (StatusCode::CONFLICT, Some("email_taken"))
         );
-        let used: Option<chrono::DateTime<chrono::Utc>> =
-            sqlx::query_scalar!("SELECT used_at FROM invite")
-                .fetch_one(&st.pool)
-                .await
-                .unwrap();
+        let used: Option<OffsetDateTime> = sqlx::query_scalar!("SELECT used_at FROM invite")
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
         assert!(used.is_none(), "failed accept must not burn the invite");
         sqlx::query!("UPDATE invite SET expires_at = now() - interval '1 second'")
             .execute(&st.pool)
@@ -949,11 +950,10 @@ mod tests {
                 "{bad}"
             );
         }
-        let used: Option<chrono::DateTime<chrono::Utc>> =
-            sqlx::query_scalar!("SELECT used_at FROM invite")
-                .fetch_one(&st.pool)
-                .await
-                .unwrap();
+        let used: Option<OffsetDateTime> = sqlx::query_scalar!("SELECT used_at FROM invite")
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
         assert!(used.is_none());
     }
 

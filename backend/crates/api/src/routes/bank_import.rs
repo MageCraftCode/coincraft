@@ -24,10 +24,10 @@ use crate::{
 };
 use axum::{Json, extract::State, http::StatusCode};
 use bank_mail::{MailError, parse::Hint};
-use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgConnection;
+use time::{Date, Duration, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 use zeroize::Zeroizing;
@@ -154,12 +154,13 @@ async fn load(st: &AppState, u: &crate::session::AuthUser) -> Result<SourceOut, 
     Ok(SourceOut {
         state: src.as_ref().map_or("none".into(), |s| s.state.clone()),
         address: src.as_ref().map(|s| s.address.clone()),
-        since: src.as_ref().map(|s| s.since.format("%d/%m/%y").to_string()),
+        since: src.as_ref().map(|s| crate::dates::fmt_dmy(s.since)),
         book_from: src
             .as_ref()
             .and_then(|s| s.book_from)
             .map(|d| d.to_string()),
-        today: crate::state::fmt_local_input(Utc::now(), &u.timezone)[..10].to_owned(),
+        today: crate::state::fmt_local_input(OffsetDateTime::now_utc(), &u.timezone)[..10]
+            .to_owned(),
         paused_from: src.as_ref().and_then(|s| s.paused_from.clone()),
         last_run_at: src.as_ref().and_then(|s| s.last_run_at).map(fmt),
         last_ok_at: src.as_ref().and_then(|s| s.last_ok_at).map(fmt),
@@ -207,12 +208,9 @@ pub async fn put_source(
     let book_from = b
         .book_from
         .as_deref()
-        .map(|d| {
-            NaiveDate::parse_from_str(d, "%Y-%m-%d")
-                .map_err(|_| AppError::Validation("invalid_date"))
-        })
+        .map(|d| crate::dates::try_parse_iso(d).map_err(|_| AppError::Validation("invalid_date")))
         .transpose()?;
-    let since = Utc::now().date_naive() - Duration::days(LOOKBACK_DAYS);
+    let since = OffsetDateTime::now_utc().date() - Duration::days(LOOKBACK_DAYS);
     let mut tx = as_user(&st.pool, u.id).await?;
     // Once reading was active, moving the cutoff back would book mails the ledger may already cover.
     if let Some(new) = book_from {
@@ -338,7 +336,7 @@ pub async fn probe<F: Fetch>(
     };
     let since = src
         .map(|s| s.since)
-        .unwrap_or_else(|| Utc::now().date_naive() - Duration::days(LOOKBACK_DAYS));
+        .unwrap_or_else(|| OffsetDateTime::now_utc().date() - Duration::days(LOOKBACK_DAYS));
     let secret = secrecy::SecretString::from(password.as_str());
     drop(password);
     Ok(match fetch.count(&address, &secret, since).await {
@@ -398,7 +396,7 @@ pub async fn dry_run_with<F: Fetch>(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    bank_import::run_with(st, owner, src.id, Utc::now(), fetch).await
+    bank_import::run_with(st, owner, src.id, OffsetDateTime::now_utc(), fetch).await
 }
 
 /// "Leer ahora": one run of an active or dry-run source.
@@ -411,7 +409,7 @@ pub async fn run_now_with<F: Fetch>(
     if !matches!(src.state.as_str(), "dry_run" | "active") {
         return Err(AppError::Conflict("not_running"));
     }
-    bank_import::run_with(st, owner, src.id, Utc::now(), fetch).await
+    bank_import::run_with(st, owner, src.id, OffsetDateTime::now_utc(), fetch).await
 }
 
 #[derive(Serialize, ToSchema)]
@@ -615,8 +613,16 @@ pub struct UnsupportedOut {
 }
 
 #[derive(Serialize, ToSchema)]
+pub struct BankChoice {
+    pub bank: String,
+    pub label: String,
+}
+
+#[derive(Serialize, ToSchema)]
 pub struct BanksOut {
     pub banks: Vec<BankOut>,
+    /// Every built-in bank, with or without mail, for the account page's bank selector.
+    pub available: Vec<BankChoice>,
     pub unsupported: Vec<UnsupportedOut>,
 }
 
@@ -676,7 +682,18 @@ pub async fn banks(
             })
         })
         .collect();
-    Ok(Json(BanksOut { banks, unsupported }))
+    let available = BANKS
+        .iter()
+        .map(|b| BankChoice {
+            bank: (*b).into(),
+            label: label(b),
+        })
+        .collect();
+    Ok(Json(BanksOut {
+        banks,
+        available,
+        unsupported,
+    }))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -757,15 +774,16 @@ pub struct MapIn {
     pub account_id: Option<Uuid>,
 }
 
-struct HintKey {
-    bank: String,
-    hint: String,
-    digits: String,
-    currency: String,
+#[derive(PartialEq)]
+pub(crate) struct HintKey {
+    pub(crate) bank: String,
+    pub(crate) hint: String,
+    pub(crate) digits: String,
+    pub(crate) currency: String,
 }
 
 /// A built-in bank, or the domain of a pattern the caller can use (own or shared, not disabled).
-async fn known_bank(tx: &mut PgConnection, bank: &str) -> Result<bool, AppError> {
+pub(crate) async fn known_bank(tx: &mut PgConnection, bank: &str) -> Result<bool, AppError> {
     if BANKS.contains(&bank) {
         return Ok(true);
     }
@@ -798,11 +816,13 @@ async fn check_key(tx: &mut PgConnection, k: &MapIn) -> Result<HintKey, AppError
 
 /// The account must be the caller's own (a stranger's id is NotFound); it may be in another currency than the hint's
 /// (a GBP card on a USD account): such movements wait in Review for the user to confirm the amount.
-async fn set_map(
+/// Mapping the key to an account is refused (`last4_in_use`) while ANOTHER account holds it by `last4` + `bank`.
+pub(crate) async fn set_map(
     tx: &mut PgConnection,
     k: &HintKey,
     account: Option<Uuid>,
 ) -> Result<(), AppError> {
+    lock_maps(tx).await?;
     let Some(account) = account else {
         sqlx::query!(
             "DELETE FROM account_map WHERE owner_id = pw_uid() AND bank = $1 AND hint_kind = $2 AND digits = $3 AND currency = $4",
@@ -819,6 +839,21 @@ async fn set_map(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
+    let held = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM account WHERE owner_id = pw_uid() AND id <> $1 AND NOT archived
+                            AND bank = $2 AND last4 = $4 AND currency = $5
+                            AND (type = 'card') = ($3 = 'card') AND type IN ('card', 'bank', 'savings')) AS "held!""#,
+        account,
+        k.bank,
+        k.hint,
+        k.digits,
+        k.currency
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if held {
+        return Err(AppError::Validation("last4_in_use"));
+    }
     sqlx::query!(
         "INSERT INTO account_map (owner_id, bank, hint_kind, digits, currency, account_id)
          VALUES (pw_uid(), $1, $2, $3, $4, $5)
@@ -834,18 +869,28 @@ async fn set_map(
     Ok(())
 }
 
+/// Serializes the owner's writers of `account_map` and of an account's `last4`/`bank` (until the transaction ends), so
+/// the "key already in use" check and the write that follows it cannot interleave with another one.
+pub(crate) async fn lock_maps(tx: &mut PgConnection) -> Result<(), AppError> {
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended(pw_uid()::text, 1))")
+        .fetch_one(tx)
+        .await?;
+    Ok(())
+}
+
 /// Messages that waited for this account become entries now, once (the next tick would have done it too).
-async fn release(st: &AppState, owner: Uuid) -> Result<RunReport, AppError> {
+pub(crate) async fn release(st: &AppState, owner: Uuid) -> Result<RunReport, AppError> {
     let src = sqlx::query_scalar!("SELECT id FROM mail_source WHERE owner_id = pw_uid()")
         .fetch_optional(&mut *as_user(&st.pool, owner).await?)
         .await?;
     match src {
-        Some(id) => bank_import::release(st, owner, id, Utc::now()).await,
+        Some(id) => bank_import::release(st, owner, id, OffsetDateTime::now_utc()).await,
         None => Ok(RunReport::default()),
     }
 }
 
-/// Sets or clears one mapping; answers what the release booked.
+/// Sets or clears one mapping; answers what the release booked. Clearing leaves `account.last4`/`bank` as they are:
+/// the account keeps its digits and the row stays gone until those columns change again.
 #[utoipa::path(put, path = "/bank-import/account-map", request_body = MapIn, responses((status = 200, body = RunReport)))]
 pub async fn put_map(
     State(st): State<AppState>,
@@ -1365,7 +1410,7 @@ fn suggest(
     rates: &sharing::Rates,
     cur: &str,
     amount: rust_decimal::Decimal,
-    d: NaiveDate,
+    d: Date,
 ) -> Vec<ReviewSuggestion> {
     let leg = |c: &str| match c {
         "CRC" => Some((None, rust_decimal::Decimal::ONE)),
@@ -1382,12 +1427,7 @@ fn suggest(
             Some(ReviewSuggestion {
                 currency: t.to_owned(),
                 amount: money::fmt2((amount * from / to).round_dp(2)),
-                day: d0
-                    .into_iter()
-                    .chain(d1)
-                    .min()?
-                    .format("%d/%m/%y")
-                    .to_string(),
+                day: d0.into_iter().chain(d1).min().map(crate::dates::fmt_dmy)?,
             })
         })
         .collect()
@@ -1407,7 +1447,7 @@ fn direction(outcome: &str, t: Option<&bank_mail::parse::ParsedTxn>) -> Option<S
 
 struct Row {
     id: Uuid,
-    internal_date: DateTime<Utc>,
+    internal_date: OffsetDateTime,
     bank: Option<String>,
     template: Option<String>,
     outcome: String,
@@ -1656,7 +1696,7 @@ async fn message(
 ) -> Result<
     (
         i64,
-        DateTime<Utc>,
+        OffsetDateTime,
         String,
         Option<bank_mail::parse::ParsedTxn>,
     ),
@@ -1779,7 +1819,7 @@ pub async fn create_entry(
         .await?
         .ok_or(AppError::Validation("invalid_category"))?;
     }
-    let now = Utc::now();
+    let now = OffsetDateTime::now_utc();
     if !store::claim(&mut tx, &[id], now).await? {
         return Err(AppError::Conflict("already_booked"));
     }
@@ -1865,7 +1905,7 @@ pub async fn link_occurrence(
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(b): ApiJson<ReviewLinkIn>,
 ) -> Result<Json<OkOut>, AppError> {
-    let day = NaiveDate::parse_from_str(&b.occurrence_date, "%Y-%m-%d")
+    let day = crate::dates::try_parse_iso(&b.occurrence_date)
         .map_err(|_| AppError::Validation("invalid_date"))?;
     let mut tx = as_user(&st.pool, u.id).await?;
     link::link(
@@ -1875,7 +1915,7 @@ pub async fn link_occurrence(
         b.rule_id,
         day,
         b.remember,
-        Utc::now(),
+        OffsetDateTime::now_utc(),
     )
     .await?;
     tx.commit().await?;
@@ -2093,7 +2133,7 @@ mod tests {
             &self,
             _: &str,
             _: &secrecy::SecretString,
-            _: chrono::NaiveDate,
+            _: Date,
             _: &HashSet<u64>,
             _: &[String],
         ) -> Result<Vec<bank_import::RawMail>, MailError> {
@@ -2106,7 +2146,7 @@ mod tests {
                 .iter()
                 .map(|(msgid, raw)| bank_import::RawMail {
                     msgid: *msgid,
-                    internal_date: Utc::now(),
+                    internal_date: OffsetDateTime::now_utc(),
                     raw: raw.clone(),
                 })
                 .collect())
@@ -2117,7 +2157,7 @@ mod tests {
             _: &str,
             _: &secrecy::SecretString,
             _: &str,
-            _: chrono::NaiveDate,
+            _: Date,
         ) -> Result<Vec<bank_import::SenderMail>, MailError> {
             Ok(vec![])
         }
@@ -2127,7 +2167,7 @@ mod tests {
             _: &str,
             _: &secrecy::SecretString,
             _: &str,
-            _: chrono::NaiveDate,
+            _: Date,
             _: Option<&[u64]>,
         ) -> Result<Vec<bank_import::RawMail>, MailError> {
             Ok(vec![])
@@ -2153,7 +2193,7 @@ mod tests {
             &self,
             _: &str,
             _: &secrecy::SecretString,
-            _: chrono::NaiveDate,
+            _: Date,
         ) -> Result<Vec<(&'static str, usize)>, MailError> {
             self.error().map_or(Ok(self.others.clone()), Err)
         }
@@ -2162,7 +2202,7 @@ mod tests {
             &self,
             _: &str,
             _: &secrecy::SecretString,
-            _: chrono::NaiveDate,
+            _: Date,
         ) -> Result<usize, MailError> {
             self.error().map_or(Ok(self.mails.len()), Err)
         }
@@ -2622,9 +2662,15 @@ mod tests {
         let before = fake.fetches.load(Ordering::SeqCst);
         // a manual pause stays paused, even through a new password and a job pass
         e.connect().await;
-        let r = bank_import::run_with(&e.st, e.a, store_source(&e).await, Utc::now(), &fake)
-            .await
-            .unwrap();
+        let r = bank_import::run_with(
+            &e.st,
+            e.a,
+            store_source(&e).await,
+            OffsetDateTime::now_utc(),
+            &fake,
+        )
+        .await
+        .unwrap();
         assert_eq!(r, RunReport::default());
         assert_eq!(fake.fetches.load(Ordering::SeqCst), before);
         assert_eq!(
@@ -2906,9 +2952,11 @@ mod tests {
         // no rate yet: nothing to suggest
         assert_eq!(item["suggestions"], json!([]));
         // rates of the purchase day win over older and later ones (GBP and USD per CRC)
-        let day =
-            chrono::NaiveDate::parse_from_str(&item["occurred"].as_str().unwrap()[..8], "%d/%m/%y")
-                .unwrap();
+        let day = {
+            let s = item["occurred"].as_str().unwrap();
+            let n = |r: std::ops::Range<usize>| s[r].parse::<i32>().unwrap();
+            crate::dates::ymd(2000 + n(6..8), n(3..5) as u32, n(0..2) as u32).unwrap()
+        };
         for (d, base, rate) in [
             (day, "GBP", 660),
             (day, "USD", 510),
@@ -2927,8 +2975,8 @@ mod tests {
         assert_eq!(
             item["suggestions"],
             json!([
-                {"currency": "CRC", "amount": "50470.20", "day": day.format("%d/%m/%y").to_string()},
-                {"currency": "USD", "amount": "98.96", "day": day.format("%d/%m/%y").to_string()}
+                {"currency": "CRC", "amount": "50470.20", "day": crate::dates::fmt_dmy(day)},
+                {"currency": "USD", "amount": "98.96", "day": crate::dates::fmt_dmy(day)}
             ])
         );
         let id = item["id"].as_str().unwrap();
@@ -2954,6 +3002,127 @@ mod tests {
             .await;
         assert_eq!(s, StatusCode::CREATED, "{r}");
         assert!(e.tab("unmapped").await.is_empty());
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_manual_mapping_is_refused_while_another_account_holds_the_key(pool: PgPool) {
+        let e = setup(pool.clone()).await;
+        let fake = Fake::new(vec![(7, fixture("bac", "purchase-1"))]);
+        e.active(&fake).await;
+        run_now_with(&e.st, e.a, &fake).await.unwrap();
+        let id = e.tab("unmapped").await[0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let holder = e.account("Holder", "CRC").await;
+        let other = e.account("Other", "CRC").await;
+        // the holder carries the key by last4 + bank (set directly: saving it through the API would book the mail)
+        sqlx::query("UPDATE account SET type = 'card', last4 = '1111', bank = 'BAC' WHERE id = $1")
+            .bind(holder)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let refused = |r: (StatusCode, Value)| (r.0, r.1["code"].as_str().map(String::from));
+        let want = (StatusCode::BAD_REQUEST, Some("last4_in_use".to_owned()));
+        assert_eq!(
+            refused(e.put_map(&e.ca, MAP_BAC_CARD(Some(other))).await),
+            want
+        );
+        let uri = format!("/api/review/bank/{id}/assign-account");
+        assert_eq!(
+            refused(e.post(&uri, Some(json!({"account_id": other}))).await),
+            want
+        );
+        // clearing stays allowed, and mapping to the holder itself too
+        assert_eq!(e.put_map(&e.ca, MAP_BAC_CARD(None)).await.0, StatusCode::OK);
+        assert_eq!(
+            e.put_map(&e.ca, MAP_BAC_CARD(Some(holder))).await.0,
+            StatusCode::OK
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn the_holder_check_follows_kind_archive_and_currency(pool: PgPool) {
+        let e = setup(pool.clone()).await;
+        let holder = e.account("Holder", "CRC").await;
+        let other = e.account("Other", "CRC").await;
+        let map = |hint: &str, currency: &str| json!({"bank": "BAC", "hint": hint, "digits": "2222", "currency": currency, "account_id": other});
+        let hold = |kind: &'static str, archived: bool| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query("UPDATE account SET type = $2, last4 = '2222', bank = 'BAC', archived = $3 WHERE id = $1")
+                    .bind(holder)
+                    .bind(kind)
+                    .bind(archived)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+        };
+        // (a) a bank-type holder blocks the `account` hint, not the `card` one
+        hold("bank", false).await;
+        let (s, v) = e.put_map(&e.ca, map("account", "CRC")).await;
+        assert_eq!(
+            (s, v["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("last4_in_use"))
+        );
+        assert_eq!(e.put_map(&e.ca, map("card", "CRC")).await.0, StatusCode::OK);
+        // (c) another currency is another key
+        assert_eq!(
+            e.put_map(&e.ca, map("account", "USD")).await.0,
+            StatusCode::OK
+        );
+        // (b) an archived holder blocks nothing
+        hold("bank", true).await;
+        assert_eq!(
+            e.put_map(&e.ca, map("account", "CRC")).await.0,
+            StatusCode::OK
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn patch_and_manual_map_never_both_win_the_same_key(pool: PgPool) {
+        let e = setup(pool.clone()).await;
+        for i in 0..20 {
+            let (a, c) = (
+                e.account(&format!("A{i}"), "CRC").await,
+                e.account(&format!("C{i}"), "CRC").await,
+            );
+            let d = format!("{:04}", 6000 + i);
+            let map = json!({"bank": "BAC", "hint": "card", "digits": d, "currency": "CRC", "account_id": c});
+            let uri = format!("/api/accounts/{a}");
+            let patch = e.req(
+                &e.ca,
+                Method::PATCH,
+                &uri,
+                Some(json!({"type": "card", "last4": d, "bank": "BAC"})),
+            );
+            let (p, m) = tokio::join!(patch, e.put_map(&e.ca, map));
+            assert!(
+                (p.0 == StatusCode::OK) != (m.0 == StatusCode::OK),
+                "round {i}: {p:?} {m:?}"
+            );
+            let holds: i64 = sqlx::query_scalar("SELECT count(*) FROM account WHERE last4 = $1")
+                .bind(&d)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            let target: Option<Uuid> =
+                sqlx::query_scalar("SELECT account_id FROM account_map WHERE digits = $1")
+                    .bind(&d)
+                    .fetch_optional(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(
+                (holds, target),
+                if p.0 == StatusCode::OK {
+                    (1, Some(a))
+                } else {
+                    (0, Some(c))
+                },
+                "round {i}"
+            );
+        }
     }
 
     #[sqlx::test(migrations = "../../migrations")]
@@ -3059,9 +3228,15 @@ mod tests {
         assert_eq!(out["counts"]["imported"], 1);
         // nothing reads the mailbox any more, and a source cannot be run or activated
         let before = fake.fetches.load(Ordering::SeqCst);
-        let r = bank_import::run_with(&e.st, e.a, store_source(&e).await, Utc::now(), &fake)
-            .await
-            .unwrap();
+        let r = bank_import::run_with(
+            &e.st,
+            e.a,
+            store_source(&e).await,
+            OffsetDateTime::now_utc(),
+            &fake,
+        )
+        .await
+        .unwrap();
         assert_eq!(r, RunReport::default());
         assert_eq!(fake.fetches.load(Ordering::SeqCst), before);
         assert_eq!(

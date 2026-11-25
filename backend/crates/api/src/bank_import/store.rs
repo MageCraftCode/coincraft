@@ -2,11 +2,11 @@
 //! owner (`pw_uid()`), so a forgotten scope can neither read nor write another user's rows.
 use crate::error::AppError;
 use bank_mail::parse::{Hint, Kind, ParsedTxn};
-use chrono::{DateTime, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
 use std::collections::{HashMap, HashSet};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// X-GM-MSGID is an unsigned 64-bit id; Postgres keeps the same bits in a bigint.
@@ -24,9 +24,9 @@ pub struct Source {
     pub state: String,
     pub paused_from: Option<String>,
     pub paused_secret_id: Option<Uuid>,
-    pub since: NaiveDate,
-    pub book_from: Option<NaiveDate>,
-    pub last_ok_at: Option<DateTime<Utc>>,
+    pub since: Date,
+    pub book_from: Option<Date>,
+    pub last_ok_at: Option<OffsetDateTime>,
     pub last_error: Option<String>,
 }
 
@@ -86,7 +86,7 @@ pub async fn resume(tx: &mut PgConnection, source: Uuid, to: &str) -> Result<(),
 pub async fn record_run(
     tx: &mut PgConnection,
     source: Uuid,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
     error: Option<&str>,
 ) -> Result<(), AppError> {
     sqlx::query!(
@@ -242,14 +242,14 @@ pub async fn known_msgids(tx: &mut PgConnection) -> Result<Vec<u64>, AppError> {
 
 pub struct Inbound {
     pub msgid: u64,
-    pub internal_date: DateTime<Utc>,
+    pub internal_date: OffsetDateTime,
     pub bank: Option<String>,
     pub template: Option<String>,
     pub outcome: &'static str,
     pub reason: Option<String>,
     pub excerpt: String,
     pub parsed: Option<Value>,
-    pub occurred_at: Option<DateTime<Utc>>,
+    pub occurred_at: Option<OffsetDateTime>,
 }
 
 /// False when the mail was already stored (a rerun over the same mails adds nothing).
@@ -312,7 +312,7 @@ pub fn txn_json(p: &ParsedTxn) -> Value {
         "template": p.template, "kind": kind_str(p.kind), "bank": p.bank,
         "hint": hint, "digits": digits,
         "amount": p.amount.to_string(), "currency": p.currency,
-        "occurred_at": p.occurred_at.to_rfc3339(), "merchant": p.merchant, "payer": p.payer, "txn_key": p.txn_key,
+        "occurred_at": crate::dates::rfc3339_si(p.occurred_at, false), "merchant": p.merchant, "payer": p.payer, "txn_key": p.txn_key,
         "instrument": p.instrument,
     })
 }
@@ -361,7 +361,7 @@ pub fn txn_from_json(v: &Value) -> Option<ParsedTxn> {
         currency: ["CRC", "USD", "EUR", "GBP"]
             .into_iter()
             .find(|c| Some(*c) == s("currency"))?,
-        occurred_at: s("occurred_at")?.parse().ok()?,
+        occurred_at: crate::dates::parse_rfc3339(s("occurred_at")?)?,
         merchant: s("merchant")?.to_owned(),
         payer: s("payer").map(str::to_owned),
         txn_key: s("txn_key").map(str::to_owned),
@@ -391,7 +391,7 @@ fn stored(rows: Vec<(i64, Option<Value>)>) -> Vec<Stored> {
 /// With `cutoff` (`book_from` and the user's timezone), mails of an earlier local day stay stored, never booked.
 pub async fn pending(
     tx: &mut PgConnection,
-    cutoff: Option<(NaiveDate, &str)>,
+    cutoff: Option<(Date, &str)>,
 ) -> Result<Vec<Stored>, AppError> {
     let (from, tz) = cutoff.unzip();
     let rows = sqlx::query!(
@@ -412,7 +412,7 @@ pub async fn pending(
 /// Booked mails within a day of any of `times` (the pairing window is ten minutes or one local day).
 pub async fn recent(
     tx: &mut PgConnection,
-    times: &[DateTime<Utc>],
+    times: &[OffsetDateTime],
 ) -> Result<Vec<Stored>, AppError> {
     let rows = sqlx::query!(
         "SELECT x_gm_msgid, parsed FROM inbound_message m
@@ -429,16 +429,50 @@ pub async fn recent(
     ))
 }
 
-/// (bank, hint kind, digits, currency) -> (account, account currency).
-pub type AccountMap = HashMap<(String, String, String, String), (Uuid, String)>;
+type MapKey = (String, String, String, String);
+
+/// The owner's explicit mappings (bank, hint kind, digits, currency) -> (account, account currency), plus the
+/// accounts that carry `last4` without a bank, which match any bank by (hint kind, digits, currency).
+#[derive(Default)]
+pub struct AccountMap {
+    explicit: HashMap<MapKey, (Uuid, String)>,
+    by_last4: HashMap<(String, String, String), (Uuid, String)>,
+}
+
+impl AccountMap {
+    /// An explicit mapping always wins; the `last4` fallback answers only when no explicit row has the key.
+    pub fn get(&self, k: &MapKey) -> Option<&(Uuid, String)> {
+        self.explicit
+            .get(k)
+            .or_else(|| self.by_last4.get(&(k.1.clone(), k.2.clone(), k.3.clone())))
+    }
+
+    /// Explicit rows only (a key that is mapped, whatever the account's currency).
+    pub fn contains_key(&self, k: &MapKey) -> bool {
+        self.explicit.contains_key(k)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &(Uuid, String)> {
+        self.explicit.values().chain(self.by_last4.values())
+    }
+}
+
+/// The hint kind a mail names for an account type; `None` for types that cannot carry `last4`.
+pub fn hint_of(kind: &str) -> Option<&'static str> {
+    match kind {
+        "card" => Some("card"),
+        "bank" | "savings" => Some("account"),
+        _ => None,
+    }
+}
 
 pub async fn account_map(tx: &mut PgConnection) -> Result<AccountMap, AppError> {
-    Ok(sqlx::query!(
+    let explicit = sqlx::query!(
         "SELECT m.bank, m.hint_kind, m.digits, m.currency, m.account_id, a.currency AS account_currency
          FROM account_map m JOIN account a ON a.id = m.account_id
          WHERE m.owner_id = pw_uid() AND a.owner_id = pw_uid()"
     )
-    .fetch_all(tx)
+    .fetch_all(&mut *tx)
     .await?
     .into_iter()
     .map(|r| {
@@ -447,7 +481,33 @@ pub async fn account_map(tx: &mut PgConnection) -> Result<AccountMap, AppError> 
             (r.account_id, r.account_currency),
         )
     })
-    .collect())
+    .collect();
+    // Two accounts with the same hint kind, digits and currency are ambiguous: neither is used, the mail waits in Review.
+    let rows = sqlx::query!(
+        r#"SELECT id, type, last4 AS "last4!", currency FROM account
+           WHERE owner_id = pw_uid() AND last4 IS NOT NULL AND bank IS NULL AND NOT archived"#
+    )
+    .fetch_all(tx)
+    .await?;
+    let mut by_last4: HashMap<_, Option<(Uuid, String)>> = HashMap::new();
+    for r in rows {
+        let Some(hint) = hint_of(&r.r#type) else {
+            continue;
+        };
+        let slot = by_last4
+            .entry((hint.to_owned(), r.last4, r.currency.clone()))
+            .or_insert(Some((r.id, r.currency)));
+        if slot.as_ref().is_some_and(|(id, _)| *id != r.id) {
+            *slot = None;
+        }
+    }
+    Ok(AccountMap {
+        explicit,
+        by_last4: by_last4
+            .into_iter()
+            .filter_map(|(k, v)| Some((k, v?)))
+            .collect(),
+    })
 }
 
 /// Exact match after this: lower case, single spaces.
@@ -526,7 +586,7 @@ pub struct NewEntry<'a> {
     pub kind: &'a str,
     pub amount: Decimal,
     pub currency: &'a str,
-    pub occurred_at: DateTime<Utc>,
+    pub occurred_at: OffsetDateTime,
     pub description: &'a str,
     pub key: Option<String>,
     pub message: Option<Uuid>,
@@ -633,7 +693,7 @@ pub async fn unbooked(tx: &mut PgConnection, msgids: &[u64]) -> Result<Vec<u64>,
 pub async fn claim(
     tx: &mut PgConnection,
     messages: &[Uuid],
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Result<bool, AppError> {
     let taken = sqlx::query!(
         "UPDATE inbound_message SET booked_at = $2
@@ -652,7 +712,7 @@ pub async fn mark_booked(
     tx: &mut PgConnection,
     messages: &[Uuid],
     entry: Option<Uuid>,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Result<(), AppError> {
     sqlx::query!(
         "UPDATE inbound_message SET entry_id = $2, booked_at = COALESCE(booked_at, $3), wait_reason = NULL,
@@ -725,10 +785,10 @@ pub struct RecurringRule {
     pub variable: bool,
     pub freq: String,
     pub interval: i32,
-    pub anchor: NaiveDate,
-    pub end_date: Option<NaiveDate>,
-    pub created_at: DateTime<Utc>,
-    pub done_through: Option<NaiveDate>,
+    pub anchor: Date,
+    pub end_date: Option<Date>,
+    pub created_at: OffsetDateTime,
+    pub done_through: Option<Date>,
     pub match_days: i16,
     /// Most a movement's amount may differ from the occurrence's and still fulfil it; `None` = no limit.
     pub amount_tolerance: Option<Decimal>,
@@ -765,7 +825,7 @@ pub async fn recurring_rules(
 pub struct MadeOccurrence {
     pub id: Uuid,
     pub rule_id: Uuid,
-    pub day: NaiveDate,
+    pub day: Date,
     pub amount: Decimal,
     /// No bank mail fulfils it yet, it is not split and still has the movement's account and kind, so the movement
     /// may take it.
@@ -775,8 +835,8 @@ pub struct MadeOccurrence {
 pub async fn made_occurrences(
     tx: &mut PgConnection,
     rules: &[Uuid],
-    from: NaiveDate,
-    to: NaiveDate,
+    from: Date,
+    to: Date,
     account: Uuid,
     kind: &str,
 ) -> Result<Vec<MadeOccurrence>, AppError> {
@@ -802,7 +862,7 @@ pub async fn fulfil_occurrence(
     tx: &mut PgConnection,
     entry: Uuid,
     amount: Decimal,
-    at: DateTime<Utc>,
+    at: OffsetDateTime,
     message: Option<Uuid>,
     review_state: &str,
 ) -> Result<(), AppError> {
@@ -826,9 +886,9 @@ pub async fn fulfil_occurrence(
 pub async fn insert_occurrence(
     tx: &mut PgConnection,
     rule: Uuid,
-    day: NaiveDate,
+    day: Date,
     amount: Decimal,
-    at: DateTime<Utc>,
+    at: OffsetDateTime,
     key: Option<String>,
     message: Option<Uuid>,
     review_state: &str,
@@ -931,7 +991,6 @@ pub async fn delete_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     #[test]
     fn parsed_json_round_trips() {
@@ -942,7 +1001,7 @@ mod tests {
             hint: Hint::Card("1111".into()),
             amount: "1500.25".parse().unwrap(),
             currency: "CRC",
-            occurred_at: Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap(),
+            occurred_at: time::macros::datetime!(2026-01-02 03:04:05 UTC),
             merchant: "Café".into(),
             payer: Some("Ana".into()),
             txn_key: None,
@@ -970,7 +1029,7 @@ mod tests {
             hint: Hint::None,
             amount: "10.5".parse().unwrap(),
             currency: "CRC",
-            occurred_at: Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap(),
+            occurred_at: time::macros::datetime!(2026-01-02 03:04:05 UTC),
             merchant: "x".into(),
             payer: None,
             txn_key: None,

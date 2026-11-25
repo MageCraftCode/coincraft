@@ -14,7 +14,7 @@ test('offline_download_publishes_full_financial_month_snapshot', async ({ page }
 	await makeUser(page, uniq(`e2e-offline-download-${info.project.name}@example.test`));
 	const account = (await post(page, '/api/accounts', { name: 'Offline QA account', currency: 'CRC', type: 'bank', initial_balance: '123.4500' }, baseURL)) as { id: string };
 	const category = (await post(page, '/api/categories', { name: 'Offline QA category', kind: 'expense' }, baseURL)) as { id: string };
-	const occurredAt = crAt('12:00');
+	const occurredAt = crAt('00:00');
 	expect(occurredAt.slice(0, 10)).toBe(crToday());
 	for (let index = 0; index < 105; index++) {
 		await post(

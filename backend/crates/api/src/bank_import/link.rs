@@ -5,15 +5,15 @@
 use super::{importer::account_key, store};
 use crate::{error::AppError, money};
 use bank_mail::parse::{Kind, ParsedTxn};
-use chrono::{DateTime, Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
+use time::{Date, Duration, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
 /// Charges up to this many days before or after the movement's local day are offered.
-const WINDOW: u64 = 15;
+const WINDOW: i64 = 15;
 
 #[derive(Serialize, ToSchema)]
 pub struct LinkCandidatesOut {
@@ -92,7 +92,7 @@ async fn mail(tx: &mut PgConnection, id: Uuid) -> Result<Mail, AppError> {
 
 struct Candidate {
     rule_id: Uuid,
-    day: NaiveDate,
+    day: Date,
     days: i64,
     description: String,
     category_name: Option<String>,
@@ -139,8 +139,10 @@ async fn find(tx: &mut PgConnection, tz: &str, txn: &ParsedTxn) -> Result<Option
     .await?;
     let rules = sqlx::query!(
         r#"SELECT r.id, r.description, r.variable, r.bank_rule_id, r.amount_tolerance, r.match_days,
-                  c.name AS "category_name?", c.icon AS "category_icon?", c.color AS "category_color?"
-           FROM recurrence_rule r JOIN account a ON a.id = r.account_id LEFT JOIN category c ON c.id = r.category_id
+                  (SELECT name FROM category WHERE id = r.category_id) AS "category_name?",
+                  (SELECT icon FROM category WHERE id = r.category_id) AS "category_icon?",
+                  (SELECT color FROM category WHERE id = r.category_id) AS "category_color?"
+           FROM recurrence_rule r JOIN account a ON a.id = r.account_id
            WHERE r.account_id = $1 AND r.kind = $2 AND a.owner_id = pw_uid()"#,
         account,
         kind.as_str()
@@ -154,7 +156,7 @@ async fn find(tx: &mut PgConnection, tz: &str, txn: &ParsedTxn) -> Result<Option
     .fetch_optional(&mut *tx)
     .await?;
     let day = crate::state::local_date(txn.occurred_at, tz);
-    let (from, to) = (day - Days::new(WINDOW), day + Days::new(WINDOW));
+    let (from, to) = (day - Duration::days(WINDOW), day + Duration::days(WINDOW));
     let ids: Vec<Uuid> = rules.iter().map(|r| r.id).collect();
     let made = store::made_occurrences(tx, &ids, from, to, account, kind.as_str()).await?;
     let pending =
@@ -174,7 +176,7 @@ async fn find(tx: &mut PgConnection, tz: &str, txn: &ParsedTxn) -> Result<Option
             Some(Candidate {
                 rule_id: rule,
                 day: d,
-                days: (d - day).num_days(),
+                days: (d - day).whole_days(),
                 description: r.description.clone(),
                 category_name: r.category_name.clone(),
                 category_icon: r.category_icon.clone(),
@@ -326,9 +328,9 @@ pub async fn link(
     tz: &str,
     id: Uuid,
     rule: Uuid,
-    day: NaiveDate,
+    day: Date,
     remember: bool,
-    now: DateTime<Utc>,
+    now: OffsetDateTime,
 ) -> Result<(), AppError> {
     let m = mail(tx, id).await?;
     if m.booked {
@@ -423,7 +425,7 @@ pub async fn link(
             .await?
             .map(|b| Before {
                 amount: b.amount,
-                occurred_at: b.occurred_at.timestamp_micros(),
+                occurred_at: crate::dates::micros(b.occurred_at),
                 time_known: b.time_known,
                 review_state: b.review_state,
                 import_sig: b.import_sig,
@@ -518,8 +520,7 @@ pub async fn unlink(tx: &mut PgConnection, id: Uuid) -> Result<(), AppError> {
     }
     match u.before {
         Some(b) => {
-            let at =
-                DateTime::<Utc>::from_timestamp_micros(b.occurred_at).ok_or(AppError::Internal)?;
+            let at = crate::dates::from_micros(b.occurred_at).ok_or(AppError::Internal)?;
             sqlx::query!(
                 "UPDATE entry SET amount = $2, occurred_at = $3, time_known = $4, review_state = $5,
                         import_sig = $6, inbound_message_id = NULL
@@ -571,7 +572,7 @@ mod tests {
     fn c(planned: &str, days: i64, tolerance: Option<&str>, linked: bool) -> Candidate {
         Candidate {
             rule_id: Uuid::nil(),
-            day: NaiveDate::MIN,
+            day: Date::MIN,
             days,
             description: "Internet".into(),
             category_name: None,

@@ -363,3 +363,14 @@ pub fn smtp_stub(auth_ok: bool) -> (u16, Arc<std::sync::Mutex<Vec<String>>>) {
     });
     (port, log)
 }
+
+/// `YYYY-MM-DD` as a date; panics on anything else (test input).
+pub fn day(s: &str) -> time::Date {
+    coincraft::dates::parse_iso(s).expect("YYYY-MM-DD")
+}
+
+/// RFC 3339 as an instant; panics on anything else (test input).
+pub fn at(s: &str) -> time::OffsetDateTime {
+    time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339)
+        .expect("RFC 3339")
+}

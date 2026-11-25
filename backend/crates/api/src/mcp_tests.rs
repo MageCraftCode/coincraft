@@ -1577,6 +1577,40 @@ async fn account_tools_need_accounts_write_and_keep_ownership(pool: PgPool) {
     )
     .await;
     assert!(u["balance_limit"].is_null(), "{u}");
+    // last4 and bank: set together, bank alone is refused, null clears
+    let (err, u) = call(
+        &w.app,
+        &acc,
+        "update_account",
+        json!({"id": id, "last4": "4321", "bank": "BAC"}),
+    )
+    .await;
+    assert!(!err && u["last4"] == "4321" && u["bank"] == "BAC", "{u}");
+    let (_, u) = call(
+        &w.app,
+        &acc,
+        "update_account",
+        json!({"id": id, "last4": null, "bank": null}),
+    )
+    .await;
+    assert!(u["last4"].is_null() && u["bank"].is_null(), "{u}");
+    assert_eq!(
+        call(
+            &w.app,
+            &acc,
+            "update_account",
+            json!({"id": id, "bank": "BAC"})
+        )
+        .await,
+        (true, json!({"code":"bank_needs_last4"}))
+    );
+    let mut with4 = a.clone();
+    with4["idempotency_key"] = json!("k-last4");
+    with4["name"] = json!("Visa");
+    with4["type"] = json!("card");
+    with4["last4"] = json!("1111");
+    let (err, v) = call(&w.app, &acc, "create_account", with4).await;
+    assert!(!err && v["last4"] == "1111", "{v}");
     // the currency is not an argument
     assert_eq!(
         call(

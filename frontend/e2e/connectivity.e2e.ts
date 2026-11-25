@@ -480,7 +480,7 @@ test('the status control remains visible while the app content scrolls without h
 		expect(statusBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
 		expect(statusBox!.width).toBeGreaterThanOrEqual(380);
 	} else {
-		const bellBox = await page.getByRole('button', { name: 'Notices' }).boundingBox();
+		const bellBox = await page.getByRole('button', { name: /^Notices/ }).boundingBox();
 		expect(bellBox).not.toBeNull();
 		expect(statusBox!.x + statusBox!.width).toBeLessThanOrEqual(bellBox!.x + 1);
 	}

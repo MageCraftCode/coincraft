@@ -6,15 +6,15 @@ use crate::{
     sharing::ViewEntry,
     summary::{Count, count},
 };
-use chrono::{DateTime, Months, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use std::collections::BTreeMap;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MonthState {
     /// First of the month the period is named after.
-    pub month: NaiveDate,
+    pub month: Date,
     pub limit: Decimal,
     pub carry: Decimal,
     /// `limit + carry`.
@@ -31,12 +31,12 @@ pub struct MonthState {
 /// override replaces it (with carry off an override is ignored). A month is the financial period
 /// it labels (starting on `start_day`); `spent` rows are `(any day of the period, amount)` and add up.
 pub fn chain(
-    limits: &[(NaiveDate, Decimal)],
-    overrides: &[(NaiveDate, Decimal)],
-    spent: &[(NaiveDate, Decimal)],
-    carry_on: &[(NaiveDate, bool)],
-    start: NaiveDate,
-    until: NaiveDate,
+    limits: &[(Date, Decimal)],
+    overrides: &[(Date, Decimal)],
+    spent: &[(Date, Decimal)],
+    carry_on: &[(Date, bool)],
+    start: Date,
+    until: Date,
     start_day: u32,
 ) -> Vec<MonthState> {
     let mut out: Vec<MonthState> = Vec::new();
@@ -75,7 +75,7 @@ pub fn chain(
             spent,
             left: available - spent,
         });
-        let Some(next) = month.checked_add_months(Months::new(1)) else {
+        let Some(next) = crate::tz::add_months(month, 1) else {
             break;
         };
         month = next;
@@ -132,10 +132,10 @@ pub fn spent_by_day(
     entries: &[ViewEntry],
     category: Uuid,
     accounts: Option<&[Uuid]>,
-    zone: &chrono_tz::Tz,
-    now: DateTime<Utc>,
-) -> Vec<(NaiveDate, Decimal)> {
-    let mut days: BTreeMap<NaiveDate, Decimal> = BTreeMap::new();
+    zone: &crate::tz::Tz,
+    now: OffsetDateTime,
+) -> Vec<(Date, Decimal)> {
+    let mut days: BTreeMap<Date, Decimal> = BTreeMap::new();
     for e in entries {
         if e.category.as_ref().map(|c| c.id) != Some(category)
             || accounts.is_some_and(|a| !a.contains(&e.account_id))
@@ -158,10 +158,10 @@ pub fn spent_by_day(
 mod tests {
     use super::*;
 
-    fn m(s: &str) -> NaiveDate {
-        format!("{s}-01").parse().unwrap()
+    fn m(s: &str) -> Date {
+        crate::testutil::day(&format!("{s}-01"))
     }
-    fn on(from: &str, v: bool) -> Vec<(NaiveDate, bool)> {
+    fn on(from: &str, v: bool) -> Vec<(Date, bool)> {
         vec![(m(from), v)]
     }
     fn d(n: i64) -> Decimal {
@@ -293,7 +293,10 @@ mod tests {
 
     #[test]
     fn spent_rows_of_a_month_add_up_and_empty_range_is_empty() {
-        let spent = [(m("2026-01"), d(10)), ("2026-01-31".parse().unwrap(), d(5))];
+        let spent = [
+            (m("2026-01"), d(10)),
+            (crate::testutil::day("2026-01-31"), d(5)),
+        ];
         let c = chain(
             &[(m("2026-01"), d(100))],
             &[],
@@ -320,7 +323,7 @@ mod tests {
 
     #[test]
     fn financial_period_starting_on_the_15th_buckets_by_label() {
-        let day = |s: &str| s.parse::<NaiveDate>().unwrap();
+        let day = |s: &str| crate::testutil::day(s);
         // 20 Jan and 10 Feb are January's period, 15 Feb opens February's.
         let spent = [
             (day("2026-01-20"), d(10)),

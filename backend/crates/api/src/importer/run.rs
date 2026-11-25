@@ -1,16 +1,17 @@
 //! The import runner: stages write catalog rows as the user (RLS) and map source ids to local
 //! ids in `source_ref`, so a rerun updates instead of duplicating.
 use super::{ImportError, Source};
-use crate::{AppState, db::as_user, error::AppError};
-use chrono::{Datelike, NaiveDate, Utc};
+use crate::{AppState, db::as_user, error::AppError, state};
 use import_ext::{
-    plan::{Kind, MarkerTags, Planned, local_noon, marker_tags, plan_entry},
+    plan::{Kind, MarkerTags, Planned, marker_tags, plan_entry},
     source::{Account, Category, Entry, Me, Tag, display_name, exact},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use std::collections::{HashMap, HashSet};
+use time::Date;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 mod budgets;
@@ -354,14 +355,14 @@ pub(super) async fn load_maps(conn: &mut PgConnection) -> Result<Maps, sqlx::Err
 pub(super) struct Seen {
     pub main: String,
     pub tz: String,
-    pub today: NaiveDate,
+    pub today: Date,
     /// Every fetched source entry id (planned or not) -> its source category.
     pub entry_cat: HashMap<String, Option<String>>,
     /// Fetched entries per source account.
     pub fetched: HashMap<String, i64>,
     /// Entries the planner legitimately skipped (templates, future...), per source account.
     pub skipped: HashMap<String, HashMap<&'static str, i64>>,
-    pub first: Option<NaiveDate>,
+    pub first: Option<Date>,
     /// Recurring templates, for the rules step.
     pub templates: Vec<Entry>,
 }
@@ -372,7 +373,7 @@ struct Ctx {
     maps: Maps,
     markers: MarkerTags,
     main: String,
-    today: NaiveDate,
+    today: Date,
     /// source account id -> currency
     currency: HashMap<String, String>,
     /// source category id -> type, to tell `system` from unknown
@@ -394,9 +395,7 @@ async fn entries(
     let tz = sqlx::query_scalar!("SELECT timezone FROM app_user WHERE id = $1", user)
         .fetch_one(&st.pool)
         .await?;
-    let today = Utc::now()
-        .with_timezone(&tz.parse().unwrap_or(chrono_tz::America::Costa_Rica))
-        .date_naive();
+    let today = state::local_date(OffsetDateTime::now_utc(), &tz);
     let mut tx = as_user(&st.pool, user).await?;
     let maps = load_maps(&mut tx).await?;
     tx.commit().await?;
@@ -477,6 +476,12 @@ async fn entries(
     .await?;
     counts["entries"]["unpaired"] = n.into();
     Ok(seen_all)
+}
+
+/// Local noon of a source date, as UTC (kept in `api` so `import_ext` carries no zones).
+fn local_noon(date: Date, tz: &str) -> OffsetDateTime {
+    let noon = date.with_hms(12, 0, 0).expect("12:00:00 is a valid time");
+    state::local_to_utc(noon, tz).unwrap_or_else(|| noon.assume_utc())
 }
 
 async fn entry(
@@ -1027,6 +1032,23 @@ pub(crate) mod tests {
     };
     use sqlx::PgPool;
 
+    #[test]
+    fn local_noon_keeps_the_date() {
+        let date = time::macros::date!(2026 - 10 - 31);
+        assert_eq!(
+            crate::dates::rfc3339(local_noon(date, "America/Costa_Rica")),
+            "2026-10-31T18:00:00Z"
+        );
+        assert_eq!(
+            crate::dates::rfc3339(local_noon(date, "Europe/Madrid")),
+            "2026-10-31T11:00:00Z"
+        );
+        assert_eq!(
+            local_noon(date, "Bad/Zone"),
+            local_noon(date, "America/Costa_Rica")
+        );
+    }
+
     pub fn fixtures(name: &str) -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../import_ext/tests/fixtures")
@@ -1284,13 +1306,13 @@ pub(crate) mod tests {
 
     // ---- entries stage ----
 
-    use chrono::{Datelike, NaiveDate};
     use import_ext::{
         plan::{Kind, Planned, plan_entry},
         source::{Account as SAccount, Entry, Tag as STag},
     };
     use rust_decimal::Decimal;
     use std::path::Path;
+    use time::Date;
 
     fn read<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> T {
         serde_json::from_slice(&std::fs::read(dir.join(name)).unwrap()).unwrap()
@@ -1307,10 +1329,8 @@ pub(crate) mod tests {
         to
     }
 
-    fn today() -> NaiveDate {
-        chrono::Utc::now()
-            .with_timezone(&chrono_tz::America::Costa_Rica)
-            .date_naive()
+    fn today() -> Date {
+        state::local_date(OffsetDateTime::now_utc(), "America/Costa_Rica")
     }
 
     /// What the importer should produce, planned independently of the DB.
@@ -1421,7 +1441,7 @@ pub(crate) mod tests {
             let p = want.iter().find(|p| p.source_id == row.source_id).unwrap();
             assert_eq!(
                 crate::state::fmt_local_date(row.occurred_at, "America/Costa_Rica"),
-                p.date.format("%d/%m/%y").to_string()
+                crate::dates::fmt_dmy(p.date)
             );
         }
     }
@@ -2372,7 +2392,7 @@ pub(crate) mod tests {
         .await
         .unwrap();
         assert_eq!(b.len(), 2);
-        let ym = |y, m| NaiveDate::from_ymd_opt(y, m, 1).unwrap();
+        let ym = |y, m| crate::dates::ymd(y, m, 1).unwrap();
         assert_eq!(b[0].name, "Eating out");
         assert_eq!(b[0].amount, "5000.5".parse::<Decimal>().unwrap());
         assert_eq!(
@@ -2411,7 +2431,7 @@ pub(crate) mod tests {
             ),
             ("expense", Decimal::from(50_000), "monthly", 1)
         );
-        assert_eq!(r[0].anchor, NaiveDate::from_ymd_opt(2026, 1, 5).unwrap());
+        assert_eq!(r[0].anchor, crate::dates::ymd(2026, 1, 5).unwrap());
         assert_eq!(r[0].description, "Rent");
         assert_eq!(
             r[0].category_id,

@@ -1,5 +1,5 @@
 use crate::error::AppError;
-use chrono::{DateTime, Utc};
+use crate::tz::{self, Tz};
 use sqlx::PgPool;
 use std::{
     collections::HashMap,
@@ -9,6 +9,10 @@ use std::{
         atomic::{AtomicUsize, Ordering},
     },
     time::{Duration, Instant},
+};
+use time::{
+    Date, OffsetDateTime, PrimitiveDateTime, format_description::BorrowedFormatItem,
+    macros::format_description,
 };
 use tokio::sync::Semaphore;
 use uuid::Uuid;
@@ -356,44 +360,56 @@ impl Drop for InFlight {
 }
 
 /// `dd/MM/yy HH:mm` in the user's timezone; unknown zone names fall back to Costa Rica.
-pub fn fmt_local(dt: DateTime<Utc>, tz: &str) -> String {
-    local(dt, tz, "%d/%m/%y %H:%M")
+pub fn fmt_local(dt: OffsetDateTime, tz: &str) -> String {
+    local(
+        dt,
+        tz,
+        format_description!("[day]/[month]/[year repr:last_two] [hour]:[minute]"),
+    )
 }
 
 /// `dd/MM/yy` in `tz`, for entries whose time of day is unknown.
-pub fn fmt_local_date(dt: DateTime<Utc>, tz: &str) -> String {
-    local(dt, tz, "%d/%m/%y")
+pub fn fmt_local_date(dt: OffsetDateTime, tz: &str) -> String {
+    local(
+        dt,
+        tz,
+        format_description!("[day]/[month]/[year repr:last_two]"),
+    )
 }
 
 /// `YYYY-MM-DDTHH:MM` in `tz`: the value of the entry form's local date-time field.
-pub fn fmt_local_input(dt: DateTime<Utc>, tz: &str) -> String {
-    local(dt, tz, "%Y-%m-%dT%H:%M")
+pub fn fmt_local_input(dt: OffsetDateTime, tz: &str) -> String {
+    local(
+        dt,
+        tz,
+        format_description!("[year]-[month]-[day]T[hour]:[minute]"),
+    )
 }
 
 /// Start of local day `d` in `tz`, as UTC. None when DST skips that midnight.
 // shortcut: a zone whose DST gap swallows midnight can't be filtered by date; send RFC 3339 there.
-pub fn local_midnight(d: chrono::NaiveDate, tz: &str) -> Option<DateTime<Utc>> {
-    local_to_utc(d.and_time(chrono::NaiveTime::MIN), tz)
+pub fn local_midnight(d: Date, tz: &str) -> Option<OffsetDateTime> {
+    tz::local_midnight(d, &Tz::parse(tz))
 }
 
-/// Local time `t` in `tz`, as UTC: a DST overlap takes the earlier instant, a skipped time None.
-pub fn local_to_utc(t: chrono::NaiveDateTime, tz: &str) -> Option<DateTime<Utc>> {
-    use chrono::TimeZone;
-    let tz: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::America::Costa_Rica);
-    tz.from_local_datetime(&t)
-        .earliest()
-        .map(|t| t.with_timezone(&Utc))
+/// Local time `t` in `tz`, as UTC: a DST overlap takes the earlier instant, a skipped time is None
+/// (`tz::local_to_utc` would move it past the gap; callers refuse it instead).
+pub fn local_to_utc(t: PrimitiveDateTime, tz: &str) -> Option<OffsetDateTime> {
+    let zone = Tz::parse(tz);
+    let utc = tz::local_to_utc(t, &zone)?;
+    // A wall clock that does not come back was inside a gap.
+    (tz::local_datetime(utc, &zone) == t).then_some(utc)
 }
 
 /// The calendar date of `dt` in `tz`.
-pub fn local_date(dt: DateTime<Utc>, tz: &str) -> chrono::NaiveDate {
-    let tz: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::America::Costa_Rica);
-    dt.with_timezone(&tz).date_naive()
+pub fn local_date(dt: OffsetDateTime, tz: &str) -> Date {
+    tz::local_date(dt, &Tz::parse(tz))
 }
 
-fn local(dt: DateTime<Utc>, tz: &str, f: &str) -> String {
-    let tz: chrono_tz::Tz = tz.parse().unwrap_or(chrono_tz::America::Costa_Rica);
-    dt.with_timezone(&tz).format(f).to_string()
+fn local(dt: OffsetDateTime, tz: &str, f: &[BorrowedFormatItem<'_>]) -> String {
+    tz::local_datetime(dt, &Tz::parse(tz))
+        .format(f)
+        .expect("a local date-time formats")
 }
 
 #[cfg(test)]
@@ -402,9 +418,7 @@ mod tests {
 
     #[test]
     fn late_night_stays_on_local_day() {
-        let dt = chrono::DateTime::parse_from_rfc3339("2026-10-16T05:59:00Z")
-            .unwrap()
-            .to_utc();
+        let dt = time::macros::datetime!(2026-10-16 05:59 UTC);
         assert_eq!(fmt_local(dt, "America/Costa_Rica"), "15/10/26 23:59");
         assert_eq!(fmt_local(dt, "Nope/Zone"), "15/10/26 23:59");
     }

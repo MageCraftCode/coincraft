@@ -480,3 +480,23 @@ test('a health request finishing while hidden schedules no background retry and 
 	assert.equal(probe.healthRequests, 3);
 	stop();
 });
+
+test('an endpoint that keeps failing triggers one recovery, not a refetch loop', async () => {
+	const probe = makeConnectivity();
+	const stop = probe.startConnectivity(async () => 'loaded');
+	await flush();
+	let recoveries = 0;
+	const unregister = probe.registerApiRecovery(() => recoveries++);
+	const emit = (path, outcome) => probe.emitObservation({ epoch: 0, path, method: 'GET', outcome, status: outcome === 'success' ? 200 : undefined });
+	for (let round = 0; round < 3; round++) {
+		emit('/api/entries', 'transportError');
+		emit('/api/summary', 'success');
+	}
+	assert.equal(recoveries, 1);
+	emit('/api/entries', 'success');
+	emit('/api/entries', 'transportError');
+	emit('/api/summary', 'success');
+	assert.equal(recoveries, 2, 'once the endpoint answered again, its next outage recovers anew');
+	unregister();
+	stop();
+});

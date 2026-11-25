@@ -56,6 +56,8 @@ test('offline storage maps profile and financial/reference data through explicit
 			shared: false,
 			sort_order: 0,
 			type: 'cash',
+			bank: 'marker-bank',
+			last4: 'marker-last4',
 			api_token: 'marker-api-token',
 			session: 'marker-session-value',
 			unexpected_secret: 'marker-account-secret'

@@ -12,6 +12,7 @@ use p256::{
 };
 use serde_json::json;
 use sha2::Sha256;
+use time::OffsetDateTime;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
@@ -72,7 +73,7 @@ pub(crate) fn encrypt(
 
 /// RFC 8292: `Authorization` value for a push service at `endpoint`.
 fn vapid_header(key: &SigningKey, endpoint: &reqwest::Url, sub: &str) -> Result<String, ()> {
-    let exp = chrono::Utc::now().timestamp() + 12 * 3600;
+    let exp = OffsetDateTime::now_utc().unix_timestamp() + 12 * 3600;
     let head = B64.encode(br#"{"typ":"JWT","alg":"ES256"}"#);
     let claims = B64.encode(
         json!({"aud": endpoint.origin().ascii_serialization(), "exp": exp, "sub": sub}).to_string(),
@@ -351,7 +352,7 @@ pub(crate) mod tests {
         let c: serde_json::Value = serde_json::from_slice(&d(claims)).unwrap();
         assert_eq!(c["aud"], "https://push.example:8443");
         assert_eq!(c["sub"], "mailto:coincraft@localhost");
-        let left = c["exp"].as_i64().unwrap() - chrono::Utc::now().timestamp();
+        let left = c["exp"].as_i64().unwrap() - OffsetDateTime::now_utc().unix_timestamp();
         assert!((0..=24 * 3600).contains(&left), "{left}");
     }
 

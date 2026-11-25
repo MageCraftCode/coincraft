@@ -41,7 +41,8 @@ self.addEventListener('fetch', (event: WorkerFetchEvent) => {
 				} finally {
 					if (timeout) clearTimeout(timeout);
 				}
-				if (response?.ok) return response;
+				// A redirect (a proxy's own login) is opaque and not ok: the browser must still follow it.
+				if (response && (response.ok || response.type === 'opaqueredirect')) return response;
 				const shell = await caches.match('/index.html');
 				return shell ?? new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>CoinCraft unavailable</title><body><h1>CoinCraft is temporarily unavailable</h1><p>The app shell is not cached on this device. Reconnect and try again.</p></body></html>', {
 					status: 503,

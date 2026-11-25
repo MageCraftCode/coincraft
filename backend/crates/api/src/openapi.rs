@@ -49,6 +49,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(accounts::list, accounts::create))
         .routes(r!(accounts::update, accounts::delete))
         .routes(r!(accounts::adjust))
+        .routes(r!(accounts::put_order))
         .routes(r!(purge::counts))
         .routes(r!(purge::all_movements))
         .routes(r!(purge::user))
@@ -264,6 +265,7 @@ mod tests {
             ("patch", "/accounts/{id}"),
             ("delete", "/accounts/{id}"),
             ("post", "/accounts/{id}/adjust"),
+            ("put", "/accounts/order"),
             ("get", "/accounts/{id}/shares"),
             ("put", "/accounts/{id}/shares"),
             ("delete", "/accounts/{id}/shares/{user_id}"),

@@ -13,11 +13,16 @@
 		data = $state<Schemas['AuditPage'] | null>(null),
 		error = $state('');
 
+	let seq = 0; // only the latest request may write: a slow older answer must not overwrite a newer filter
 	async function load() {
+		const my = ++seq;
 		error = '';
 		try {
-			data = await ok(client.GET('/admin/audit', { params: { query: { user: user || undefined, kind: kind || undefined, from: from || undefined, to: to || undefined, page } } }));
+			const res = await ok(client.GET('/admin/audit', { params: { query: { user: user || undefined, kind: kind || undefined, from: from || undefined, to: to || undefined, page } } }));
+			if (my === seq) data = res;
 		} catch (err) {
+			if (my !== seq) return;
+			data = null;
 			if (codeOf(err) !== 'unauthorized') error = errorText(codeOf(err));
 		}
 	}
