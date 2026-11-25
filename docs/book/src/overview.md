@@ -8,7 +8,7 @@ import of bank notification emails. Rust (axum + sqlx) backend, SvelteKit single
 License: AGPL-3.0 (see `LICENSE`). If you modify CoinCraft and let other people use your version over a network, the license requires you to offer them the corresponding source code. Self-hosting, forking and contributing are welcome.
 
 ## Who it is for
-Built for households in Costa Rica: currencies are CRC, USD and EUR (more cannot be added), bank-mail parsers cover BAC, Promerica and DAVIbank/Scotiabank CR, exchange rates come from the central bank (Banco Central de Costa Rica, BCCR), and the default timezone is `America/Costa_Rica` (changeable per user). Not for you if you need other currencies, other banks without writing a parser (the [AI assistant](user-guide/assistant.md) can help), file import from other apps (CSV/XLSX import is not supported), offline use (the app needs the server), or a hosted service.
+Built for households in Costa Rica: currencies are CRC, USD and EUR (more cannot be added), bank-mail parsers cover BAC, Promerica and DAVIbank/Scotiabank CR, exchange rates come from the central bank (Banco Central de Costa Rica, BCCR), and the default timezone is `America/Costa_Rica` (changeable per user). Not for you if you need other currencies, other banks without writing a parser (the [AI assistant](user-guide/assistant.md) can help), file import from other apps (CSV/XLSX import is not supported), or a hosted service. Optional, read-only offline access for downloaded data is documented in [English](user-guide/offline.md) and [Spanish](user-guide/offline.es.md).
 
 ## Features
 ![The Overview page in the dark theme](images/overview.png)

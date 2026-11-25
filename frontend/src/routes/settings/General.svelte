@@ -5,6 +5,9 @@
 	import { me as profile, setFabSide } from '#lib/me.svelte.ts';
 	import { periodStart, setMonth, currentLabel, spanText } from '#lib/period.svelte.ts';
 	import { applyTheme, type Theme } from '#lib/theme.ts';
+	import { offlineProfile } from '#lib/offline/types.ts';
+	import { optIntoOffline, optOutOfOffline, refreshRollingOffline } from '#lib/offline/repository.ts';
+	import { offlineState } from '#lib/offline/state.svelte.ts';
 
 	let { me, reload }: { me: Schemas['MeOut']; reload: () => Promise<void> } = $props();
 	// Form drafts start from the saved profile.
@@ -13,12 +16,17 @@
 		currency = $state(me.main_currency),
 		startDay = $state(me.month_start_day),
 		msg = $state(''),
-		error = $state('');
+		error = $state(''),
+		offlineError = $state(''),
+		offlineMessage = $state(''),
+		offlineBusy = $state(false);
+	let offlineInput: HTMLInputElement;
 	// The saved zone may be missing from the browser's list (older ICU); keep it selectable.
 	const zones = $derived([...new Set([...Intl.supportedValuesOf('timeZone'), me.timezone])]);
 	// Live example under the field: the period of November 2026 for the chosen day.
 	const example = $derived(spanText(periodStart('2026-11', startDay), periodStart('2026-12', startDay), i18n.lang));
 	const theme = $derived(me.theme === 'light' ? 'light' : 'dark');
+	const offlineEnabled = $derived(offlineState.userId === me.id && offlineState.enabled);
 
 	async function patch(body: Schemas['MePatch']) {
 		error = msg = '';
@@ -45,6 +53,26 @@
 		if (await patch({ theme: th })) applyTheme(th);
 	};
 	const pickFab = (fab_side: 'left' | 'right') => patch({ fab_side });
+	async function toggleOffline(enabled: boolean) {
+		offlineError = offlineMessage = '';
+		offlineBusy = true;
+		try {
+			if (enabled) {
+				await optIntoOffline(me);
+				offlineMessage = t('offline.enabled');
+				if (navigator.onLine) void refreshRollingOffline(offlineProfile(me)).catch((storageError) => console.error('Offline download failed', storageError));
+			} else {
+				if (me.id) await optOutOfOffline(me.id);
+				offlineMessage = t('offline.disabled');
+			}
+		} catch (err) {
+			offlineError = t('offline.storage_error');
+			console.error('Offline storage preference could not be saved', err);
+		} finally {
+			offlineBusy = false;
+			offlineInput.checked = offlineEnabled;
+		}
+	}
 	const save = (e: SubmitEvent) => {
 		e.preventDefault();
 		return patch({ timezone, main_currency: currency, month_start_day: startDay });
@@ -94,6 +122,29 @@
 			</label>
 		</form>
 	</div>
+	<section class="rounded-xl border border-line/60 bg-surface p-4" aria-labelledby="offline-preference-title">
+		<h2 id="offline-preference-title" class="font-semibold">{t('offline.preference_title')}</h2>
+		<label class="mt-3 flex min-h-11 items-center gap-3">
+			<input
+				bind:this={offlineInput}
+				type="checkbox"
+				class="size-5 accent-acc"
+				checked={offlineEnabled}
+				disabled={offlineBusy || !me.id}
+				aria-describedby="offline-disclosure"
+				onchange={(event) => void toggleOffline(event.currentTarget.checked)}
+			/>
+			<span class="font-medium">{t('offline.enable')}</span>
+		</label>
+		<p id="offline-disclosure" class="mt-2 text-sm text-muted">{t('offline.disclosure')}</p>
+		{#if offlineState.enabled && offlineState.userId === me.id}
+			<p class="mt-2 text-sm text-muted">
+				{t(offlineState.persistence === 'granted' ? 'offline.persisted' : offlineState.persistence === 'denied' ? 'offline.persistence_denied' : offlineState.persistence === 'unknown' ? 'offline.persistence_pending' : 'offline.persistence_unsupported')}
+			</p>
+		{/if}
+		{#if offlineMessage}<p role="status" class="mt-2 text-sm text-muted">{offlineMessage}</p>{/if}
+		{#if offlineError}<p role="alert" class="mt-2 text-sm text-exp">{offlineError}</p>{/if}
+	</section>
 	<div class="flex flex-wrap items-center justify-end gap-3">
 		{#if msg}<p role="status" class="mr-auto text-sm text-muted">{msg}</p>{/if}
 		{#if error}<p role="alert" class="mr-auto text-exp">{error}</p>{/if}

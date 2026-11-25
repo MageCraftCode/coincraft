@@ -5,8 +5,12 @@
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
+	import { connectivity } from '#lib/connectivity.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { bounds, labelOf, neighbourMonth, period, pruneExcluded, rangeError, rangeLabel, rangeNumeric, setExcluded, setMonth, setRange, shiftMonth, toggleAccount } from '#lib/period.svelte.ts';
+	import { currentOfflineSnapshot } from '#lib/offline/repository.ts';
+	import { offlineState } from '#lib/offline/state.svelte.ts';
+	import { offlineTimestamp } from '#lib/offline/time.ts';
 	import { loadSummary, summary } from '#lib/summary.svelte.ts';
 	import { orderSaver } from '#lib/orderSaver.ts';
 	import SortableList from './SortableList.svelte';
@@ -21,9 +25,11 @@
 	const iso = (d: Date) => d.toISOString().slice(0, 10);
 	const addDays = (s: string, n: number) => iso(new Date(Date.parse(`${s}T00:00:00Z`) + n * 864e5));
 	let loaded = $state(false),
+		loadError = $state(''),
 		from = $state(''),
 		until = $state('');
 	const live = $derived(accounts.filter((a) => !a.archived));
+	const offlineMode = $derived(typeof navigator !== 'undefined' && (!navigator.onLine || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable'));
 	const allOn = $derived(period.excluded.length === 0);
 	const icon = (a: Schemas['AccountOut']) => (a.shared ? Users : ({ cash: Wallet, bank: Landmark, card: CreditCard, savings: PiggyBank } as Record<string, typeof Wallet>)[a.type] ?? Landmark);
 
@@ -36,13 +42,27 @@
 		save(accounts.map((a) => a.id));
 	}
 	async function refresh(isCurrent = () => true) {
-		const fresh = await ok(client.GET('/accounts'));
-		if (!isCurrent()) return;
-		accounts = fresh;
-		pruneExcluded(accounts.filter((a) => !a.archived).map((a) => a.id));
+		try {
+			const fresh = await ok(client.GET('/accounts'));
+			if (!isCurrent()) return;
+			accounts = fresh;
+			pruneExcluded(accounts.filter((a) => !a.archived).map((a) => a.id));
+			loadError = '';
+		} catch (error) {
+			if (offlineMode && offlineState.cachedProfile?.userId === me.id) {
+				const snapshot = await currentOfflineSnapshot(offlineState.cachedProfile);
+				if (snapshot) {
+					if (!isCurrent()) return;
+					accounts = snapshot.accounts;
+					loadError = '';
+					return;
+				}
+			}
+			if (isCurrent()) loadError = offlineMode ? t('offline.unavailable') : errorText(codeOf(error));
+		}
 	}
 	onMount(() => {
-		void refresh().catch(() => {}).finally(() => (loaded = true));
+		void refresh().finally(() => (loaded = true));
 		if (!period.month) {
 			from = period.from!;
 			until = addDays(period.to!, -1);
@@ -108,16 +128,17 @@
 			{/if}
 		</div>
 		<div class="min-h-0 flex-1 overflow-y-auto">
-			{#if !loaded}<div class="p-4"><Loader label={t('common.loading')} /></div>{:else if !live.length}<p class="p-4 text-sm text-muted">{t('panel.empty')}</p>{/if}
+			{#if !loaded}<div class="p-4"><Loader label={t('common.loading')} /></div>{:else if loadError}<p role="status" class="p-4 text-sm text-muted">{loadError}</p>{:else if !live.length}<p class="p-4 text-sm text-muted">{t('panel.empty')}</p>{/if}
+			{#if offlineMode && loaded && !loadError && offlineState.coverage?.lastSuccessfulAt && offlineState.cachedProfile}<p class="px-4 pt-2 text-xs text-muted">{t('offline.accounts_as_of', { date: offlineTimestamp(offlineState.coverage.lastSuccessfulAt, offlineState.cachedProfile.timezone, i18n.lang) })}</p>{/if}
 			<div class="px-2 py-1">
 				{#if live.length}
 					<div class="flex min-h-14 items-center gap-3 border-b border-line px-2">
 						<span class="flex-1 font-semibold">{t('panel.all_accounts')}</span>
-						<button type="button" role="switch" aria-checked={allOn} aria-label={t('panel.include_all')} class="grid h-11 w-12 shrink-0 place-items-center" onclick={() => setExcluded(allOn ? live.map((a) => a.id) : [])}>
+						<button type="button" role="switch" aria-checked={allOn} aria-label={t('panel.include_all')} disabled={offlineMode} class="grid h-11 w-12 shrink-0 place-items-center disabled:opacity-50" onclick={() => setExcluded(allOn ? live.map((a) => a.id) : [])}>
 							<span class="relative h-6 w-11 rounded-full {allOn ? 'bg-incf' : 'border border-line bg-surface2'}"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {allOn ? 'right-0.5' : 'left-0.5'}"></span></span>
 						</button>
 					</div>
-					<SortableList items={live} onreorder={reorder} rowClass={(a) => `min-h-14 px-1 ${period.excluded.includes(a.id) ? 'opacity-60' : ''}`}>
+					<SortableList items={live} onreorder={reorder} disabled={offlineMode} rowClass={(a) => `min-h-14 px-1 ${period.excluded.includes(a.id) ? 'opacity-60' : ''}`}>
 						{#snippet children(a)}
 							{@const Icon = icon(a)}
 							<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-surface2 text-muted"><Icon class="size-5" aria-hidden="true" /></span>
@@ -129,19 +150,19 @@
 						{/snippet}
 						{#snippet trailing(a)}
 							{@const on = !period.excluded.includes(a.id)}
-							<button type="button" role="switch" aria-checked={on} aria-label={t('panel.include', { name: a.name })} class="grid h-11 w-12 shrink-0 place-items-center" onclick={() => toggleAccount(a.id)}>
+							<button type="button" role="switch" aria-checked={on} aria-label={t('panel.include', { name: a.name })} disabled={offlineMode} class="grid h-11 w-12 shrink-0 place-items-center disabled:opacity-50" onclick={() => toggleAccount(a.id)}>
 								<span class="relative h-6 w-11 rounded-full {on ? 'bg-incf' : 'border border-line bg-surface2'}"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {on ? 'right-0.5' : 'left-0.5'}"></span></span>
 							</button>
 						{/snippet}
 					</SortableList>
-					<p class="mt-2 flex items-start gap-1.5 px-2 text-xs text-muted"><GripVertical class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('accounts.reorder_hint_all')}</p>
+					{#if !offlineMode}<p class="mt-2 flex items-start gap-1.5 px-2 text-xs text-muted"><GripVertical class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{t('accounts.reorder_hint_all')}</p>{/if}
 					{#if period.excludedFailed}<p role="alert" class="mt-2 px-2 text-sm text-exp">{t('panel.excluded_failed')}</p>{/if}
 					{#if orderError}<p role="alert" class="mt-2 px-2 text-sm text-exp">{orderError}</p>{/if}
 				{/if}
 			</div>
 		</div>
 		<div class="flex gap-2 border-t border-line p-3">
-			<button type="button" class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-line px-3 text-sm font-medium" disabled={live.filter((a) => a.access !== 'view').length < 2} onclick={() => (transfer = true)}><ArrowLeftRight class="size-4" aria-hidden="true" />{t('panel.add_transfer')}</button>
+			<button type="button" class="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-line px-3 text-sm font-medium disabled:opacity-50" disabled={offlineMode || live.filter((a) => a.access !== 'view').length < 2} onclick={() => (transfer = true)}><ArrowLeftRight class="size-4" aria-hidden="true" />{t('panel.add_transfer')}</button>
 			<a href="/settings?tab=accounts" class="flex min-h-11 items-center gap-2 px-3 text-sm font-medium text-acct"><Pencil class="size-4" aria-hidden="true" />{t('panel.edit_accounts')}</a>
 		</div>
 	</div>

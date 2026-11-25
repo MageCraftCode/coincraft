@@ -112,10 +112,16 @@ export function setRange(from: string, to: string): void {
 	save();
 }
 
+let edits = 0;
+/** Taken before reading `GET /me`: its answer is stale if a save was pending then, or a toggle came after. */
+export const excludedSnapshot = (): number => (saveExcluded.busy() ? -1 : edits);
+
 /** The server's set, from `GET /me`. */
-export function loadExcluded(ids: string[]): void {
-	if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
-	confirmed = ids;
+export function loadExcluded(ids: string[], asOf = excludedSnapshot()): void {
+	if (asOf === edits) {
+		if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
+		confirmed = ids;
+	}
 	synced = true;
 	const l = earlyListed;
 	earlyListed = null; // once: a later /me refresh must not prune with a stale account list
@@ -139,6 +145,7 @@ const saveExcluded = orderSaver(
 
 /** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
 export function setExcluded(ids: string[]): void {
+	edits++;
 	period.excluded = ids;
 	period.excludedFailed = false;
 	saveExcluded(ids);

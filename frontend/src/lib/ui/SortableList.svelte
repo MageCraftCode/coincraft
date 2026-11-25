@@ -8,6 +8,7 @@
 		onreorder,
 		listClass = '',
 		rowClass = () => '',
+		disabled = false,
 		children,
 		trailing
 	}: {
@@ -16,6 +17,7 @@
 		onreorder: (next: T[]) => void;
 		listClass?: string;
 		rowClass?: (item: T) => string;
+		disabled?: boolean;
 		/** Row content between the grip and the arrows; brings its own `min-w-0 flex-1`. */
 		children: Snippet<[T]>;
 		/** After the arrows (e.g. a switch). */
@@ -82,7 +84,8 @@
 		>
 			<button
 				type="button"
-				class="grid h-11 w-10 shrink-0 cursor-grab touch-none place-items-center text-muted {dragged ? 'text-ink' : ''}"
+				{disabled}
+				class="grid h-11 w-10 shrink-0 cursor-grab touch-none place-items-center text-muted disabled:cursor-default disabled:opacity-30 {dragged ? 'text-ink' : ''}"
 				aria-label={t('accounts.drag', { name: item.name })}
 				aria-describedby={hintId}
 				onpointerdown={(e) => start(e, item)}
@@ -93,8 +96,8 @@
 			><GripVertical class="size-5" aria-hidden="true" /></button>
 			{@render children(item)}
 			<span class="flex shrink-0">
-				<button type="button" class={arrow} disabled={i === 0} aria-label={t('accounts.move_up', { name: item.name })} onclick={() => move(i, i - 1)}><ChevronUp class="size-5" aria-hidden="true" /></button>
-				<button type="button" class={arrow} disabled={i === view.length - 1} aria-label={t('accounts.move_down', { name: item.name })} onclick={() => move(i, i + 1)}><ChevronDown class="size-5" aria-hidden="true" /></button>
+				<button type="button" class={arrow} disabled={disabled || i === 0} aria-label={t('accounts.move_up', { name: item.name })} onclick={() => move(i, i - 1)}><ChevronUp class="size-5" aria-hidden="true" /></button>
+				<button type="button" class={arrow} disabled={disabled || i === view.length - 1} aria-label={t('accounts.move_down', { name: item.name })} onclick={() => move(i, i + 1)}><ChevronDown class="size-5" aria-hidden="true" /></button>
 			</span>
 			{@render trailing?.(item)}
 		</li>

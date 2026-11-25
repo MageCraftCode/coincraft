@@ -4,8 +4,7 @@ Sign in with the email and password your admin set up (or an invitation link). T
 (Spanish or English), timezone and main currency are per user, in Settings. Dates are shown as
 `dd/MM/yy HH:mm` in your timezone, and reports group by your local day.
 
-Layout: a sidebar on desktop; on phones a menu button (top left) opens the same list as a slide-out drawer, with search, the period picker and the bell at the top and a round **+** button for a new entry. You can install CoinCraft as an app from your
-browser's menu (needs https). Offline use is not supported; the app needs the server.
+Layout: a sidebar on desktop; on phones a menu button (top left) opens the same list as a slide-out drawer, with search, the period picker and the bell at the top and a round **+** button for a new entry. You can install CoinCraft as an app from your browser's menu (needs HTTPS). Optional, read-only offline access is described in [English](offline.md) and [Spanish](offline.es.md); signing in, downloading and refreshing data still need the server.
 
 ![The Overview page: this month's balance, a daily chart of expenses and incomes and the latest entries](../images/overview.png)
 

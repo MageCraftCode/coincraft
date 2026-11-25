@@ -33,7 +33,7 @@ test('unauthenticated home goes to login', async ({ page }) => {
 
 test('wrong password shows generic error', async ({ page }) => {
 	await page.goto('/login');
-	await page.getByLabel('Email').fill('nobody@example.test');
+	await page.getByLabel('Email').fill(`nobody-${crypto.randomUUID()}@example.test`);
 	await page.getByLabel('Password').fill('not the password at all');
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page.getByRole('alert')).toHaveText('Wrong email, password or code.', HASH_WAIT);
@@ -43,6 +43,41 @@ test('expired session goes to login', async ({ page, context }) => {
 	await signIn(page);
 	await context.clearCookies();
 	await page.goto('/settings');
+	await expect(page).toHaveURL(/\/login$/);
+});
+
+test('setup-2fa profile request redirects an expired session to login', async ({ page }) => {
+	await signIn(page);
+	await page.route('**/api/me', (route) =>
+		route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized', message: 'Unauthorized' }) })
+	);
+
+	const profile = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/me' && response.request().method() === 'GET');
+	await page.goto('/setup-2fa');
+	await profile;
+	await expect(page).toHaveURL(/\/login$/);
+});
+
+test('excluded-account PATCH from the period panel redirects an expired session to login', async ({ page }) => {
+	await signIn(page);
+	const accountResponse = await page.request.post('/api/accounts', {
+		data: { name: 'E2E auth redirect', currency: 'CRC', type: 'bank', initial_balance: '0' },
+		headers: { origin: new URL(page.url()).origin }
+	});
+	expect(accountResponse.ok(), await accountResponse.text()).toBe(true);
+
+	await page.route('**/api/me', (route) => {
+		if (route.request().method() === 'PATCH') {
+			return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ code: 'unauthorized', message: 'Unauthorized' }) });
+		}
+		return route.continue();
+	});
+	await page.goto('/expenses');
+	await page.locator('header button[aria-controls="accounts-panel"]:visible').first().click();
+	const panel = page.getByRole('dialog', { name: 'Period and accounts' });
+	const patch = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/me' && response.request().method() === 'PATCH');
+	await panel.getByRole('switch', { name: 'Include E2E auth redirect' }).first().click();
+	await patch;
 	await expect(page).toHaveURL(/\/login$/);
 });
 

@@ -4,6 +4,7 @@
 	import { client, ok, type Schemas } from '#lib/api.ts';
 	import { t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
+	import { connectivity } from '#lib/connectivity.svelte.ts';
 	import EntryForm from '#lib/EntryForm.svelte';
 	import TransferForm from './TransferForm.svelte';
 
@@ -19,7 +20,8 @@
 	let held = false;
 
 	const writable = $derived((accounts ?? []).filter((a) => !a.archived && a.access !== 'view'));
-	const canTransfer = $derived(writable.length >= 2);
+	const offlineMode = $derived(typeof navigator !== 'undefined' && (!navigator.onLine || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable'));
+	const canTransfer = $derived(!offlineMode && writable.length >= 2);
 	// Page kind nearest the button (first in the reversed column), the other kind next, transfer farthest.
 	const other = $derived<Kind>(kind === 'income' ? 'expense' : 'income');
 	const colour = (k: Kind) => (k === 'income' ? 'bg-incf' : 'bg-expf');
@@ -141,9 +143,9 @@
 				</li>
 			{/each}
 			<li role="none">
-				<button type="button" role="menuitem" aria-disabled={!canTransfer} class="{item} {canTransfer ? '' : 'opacity-60'}" onclick={() => pick('transfer')}>
+				<button type="button" role="menuitem" disabled={!canTransfer} aria-disabled={!canTransfer} class="{item} {canTransfer ? '' : 'opacity-60'}" onclick={() => pick('transfer')}>
 					<span class="{dot} bg-[#475569]"><ArrowLeftRight class="size-6" aria-hidden="true" /></span>
-					<span class={pill}><span class="text-[15px] font-semibold leading-tight">{t('fab.transfer')}</span><span class="text-xs leading-tight text-muted">{t(accounts && !canTransfer ? 'fab.transfer_need' : 'fab.transfer_sub')}</span></span>
+					<span class={pill}><span class="text-[15px] font-semibold leading-tight">{t('fab.transfer')}</span><span class="text-xs leading-tight text-muted">{t(offlineMode ? 'offline.read_only' : accounts && !canTransfer ? 'fab.transfer_need' : 'fab.transfer_sub')}</span></span>
 				</button>
 			</li>
 		</ul>

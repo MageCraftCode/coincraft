@@ -9,6 +9,9 @@
 	import Loader from '#lib/ui/Loader.svelte';
 	import Busy from '#lib/ui/Busy.svelte';
 	import { busyKey } from '#lib/busy.svelte.ts';
+	import { clearOfflineOnSignOut } from '#lib/offline/repository.ts';
+	import { invalidateConnectionSession, requireServerProfile } from '#lib/connectivity.svelte.ts';
+	import { resetSummary } from '#lib/summary.svelte.ts';
 	const bz = busyKey();
 
 	let { me, reload }: { me: Schemas['MeOut']; reload: () => Promise<void> } = $props();
@@ -62,6 +65,9 @@
 	}
 	// No bulk endpoint: revoke every other session, then end this one. Any failure keeps the user here with a fresh list.
 	async function signOutAll() {
+		const userId = profile.id;
+		invalidateConnectionSession();
+		requireServerProfile();
 		error = '';
 		const failed = (await Promise.allSettled(sessions.filter((s) => !s.current).map((s) => client.DELETE('/me/sessions/{id}', { params: { path: { id: s.id } } })))).find((r) => r.status === 'rejected');
 		try {
@@ -72,7 +78,18 @@
 			await load().catch(() => {});
 			return;
 		}
-		profile.loaded = false;
+		profile.loaded = true;
+		profile.id = '';
+		profile.email = '';
+		profile.display_name = '';
+		resetSummary();
+		try {
+			await clearOfflineOnSignOut(userId || undefined);
+		} catch (clearError) {
+			console.error('Offline data could not be cleared on sign-out', clearError);
+			error = t('offline.storage_error');
+			return;
+		}
 		await goto('/login');
 	}
 

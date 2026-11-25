@@ -7,16 +7,22 @@
 	import { onMount, tick } from 'svelte';
 	import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
-	import { client, ok } from '#lib/api.ts';
+	import { page } from '$app/state';
+	import { ApiError, ok, readShellProfile } from '#lib/api.ts';
+	import { canContinueRecovery, connectivity, currentSessionEpoch, hintConnectivity, invalidateConnectionSession, isCurrentSession, registerApiRecovery, registerSessionCancellation, reportAuthentication, serverProfileRequired, type AuthReachability } from '#lib/connectivity.svelte.ts';
 	import { i18n, setLang, t } from '#lib/i18n.svelte.ts';
 	import { me, setFabSide } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { BRAND } from '#lib/brand.ts';
-	import { initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
-	import { loadSummary, summary } from '#lib/summary.svelte.ts';
+	import { excludedSnapshot, initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
+	import { activateServerProfile, preparedOfflineProfile, refreshRollingOffline } from '#lib/offline/repository.ts';
+	import { offlineState } from '#lib/offline/state.svelte.ts';
+	import { onOfflineInvalidation } from '#lib/offline/db.ts';
+	import { loadSummary, resetSummary, summary } from '#lib/summary.svelte.ts';
 	import { applyTheme } from '#lib/theme.ts';
 	import AccountsPanel from './AccountsPanel.svelte';
 	import Bell from './Bell.svelte';
+	import ConnectionStatus from './ConnectionStatus.svelte';
 	import Fab from './Fab.svelte';
 	import Logo from './Logo.svelte';
 	import Nav from './Nav.svelte';
@@ -37,24 +43,99 @@
 		(next ? closeBtn : menuBtn)?.focus();
 	}
 	// A 401 here sends the visitor to /login (inside the client).
-	const loadMe = () =>
-		ok(client.GET('/me'))
-			.then((m) => {
+	type MeResult = AuthReachability;
+	let meRequest: Promise<MeResult> | null = null;
+	let meController: AbortController | null = null;
+	const loadMe = () => {
+		if (meRequest) return meRequest;
+		let request!: Promise<MeResult>;
+		const epoch = currentSessionEpoch();
+		const controller = new AbortController();
+		meController = controller;
+		const unregisterCancellation = registerSessionCancellation(() => controller.abort());
+		request = (async () => {
+			const current = () => isCurrentSession(epoch);
+			const timeout = setTimeout(() => controller.abort(), 3500);
+			try {
+				const excludedAt = excludedSnapshot();
+				const m = await ok(readShellProfile(controller.signal));
+				if (!current()) return 'unconfirmed';
 				// The instance requires two-factor and this user has none: nothing else is offered.
 				if (m.two_factor_required) void goto('/setup-2fa');
 				setLang(m.language);
 				applyTheme(m.theme === 'light' ? 'light' : 'dark');
+				me.id = m.id;
 				me.email = m.email;
 				me.display_name = m.display_name;
 				me.timezone = m.timezone;
 				me.monthStartDay = m.month_start_day;
 				setFabSide(m.fab_side);
 				initPeriod(m.timezone, m.month_start_day);
-				loadExcluded(m.hidden_accounts);
-			})
-			.catch((error) => {
-				if (error instanceof TypeError) offline = true;
-			});
+				loadExcluded(m.hidden_accounts, excludedAt);
+				void activateServerProfile(m, epoch)
+					.then((enabled) => enabled && current() && navigator.onLine ? refreshRollingOffline({
+						userId: m.id,
+						display_name: m.display_name,
+						hidden_accounts: [...m.hidden_accounts],
+						language: m.language,
+						main_currency: m.main_currency,
+						month_start_day: m.month_start_day,
+						theme: m.theme,
+						timezone: m.timezone
+					}) : false)
+					.catch((storageError) => {
+						offlineState.error = 'storage';
+						console.error('Offline profile activation failed', storageError);
+					});
+				reportAuthentication('loaded');
+				return 'loaded';
+			} catch (error) {
+				const result =
+					error instanceof ApiError && error.status >= 500
+						? 'serverUnavailable'
+						: error instanceof ApiError && (error.status === 401 || error.status === 403)
+							? 'signInRequired'
+							: error instanceof ApiError && error.status >= 400
+								? 'unconfirmed'
+								: 'offline';
+				if (current()) {
+					if (!(error instanceof ApiError && error.status < 500) && !serverProfileRequired()) {
+						try {
+							const cached = await preparedOfflineProfile();
+							if (cached && current()) {
+								me.id = cached.userId;
+								me.display_name = cached.display_name;
+								me.timezone = cached.timezone;
+								me.monthStartDay = cached.month_start_day;
+								setLang(cached.language);
+								applyTheme(cached.theme === 'light' ? 'light' : 'dark');
+								initPeriod(cached.timezone, cached.month_start_day);
+								loadExcluded(cached.hidden_accounts);
+							}
+						} catch (storageError) {
+							offlineState.error = 'storage';
+							console.error('Offline profile bootstrap failed', storageError);
+						}
+					}
+					if (error instanceof ApiError && error.status === 401 && error.code === 'unauthorized') {
+						void goto(location.pathname.startsWith('/oauth/') ? `/login?next=${encodeURIComponent(location.pathname + location.search)}` : '/login');
+					}
+					if (error instanceof ApiError && error.status === 403 && error.code === 'totp_required_by_policy' && !location.pathname.startsWith('/setup-2fa')) {
+						void goto('/setup-2fa');
+					}
+					reportAuthentication(result);
+				}
+				return result;
+			} finally {
+				clearTimeout(timeout);
+				unregisterCancellation();
+				if (meController === controller) meController = null;
+				if (meRequest === request) meRequest = null;
+			}
+		})();
+		meRequest = request;
+		return request;
+	};
 	// Only real pages mount a Shell, so the 404 page never calls /me.
 	$effect(() => {
 		if (me.loaded) return;
@@ -63,10 +144,18 @@
 	});
 	// Re-reads when the period or the excluded accounts change; the nav totals come from it on every page.
 	$effect(() => {
+		me.id;
 		void loadSummary();
 	});
 	// The controls wait for the period: it is set once /me has given the timezone.
 	const showPeriod = $derived((withPeriod || allTime) && !!(period.month || period.from));
+	const offlineMode = $derived(offline || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable');
+	// Only a screen opened while unreachable is replaced: one failed call must not unmount a form and its error.
+	let reached = $state(false);
+	$effect(() => {
+		if (connectivity.status === 'online') reached = true;
+	});
+	const offlineRouteUnsupported = $derived(offlineMode && !reached && !['/', '/expenses', '/incomes'].includes(page.url.pathname));
 	const subtitle = $derived(`${period.excluded.length ? t('panel.custom') : t('panel.all_accounts')}${monthNav || allTime ? ` / ${allTime ? t('period.all_time') : rangeText(i18n.lang)}` : ''}`);
 	const money = (v: string) => formatMoney(v, summary.data!.currency, i18n.lang);
 	const totals = $derived(
@@ -80,27 +169,126 @@
 	}
 	// Every page mounts its own Shell, so a drawer link remounts it: the flag carries "came from the drawer" over.
 	onMount(() => {
-		offline = !navigator.onLine;
-		const setOffline = () => (offline = !navigator.onLine);
+		const unsubscribeOffline = onOfflineInvalidation((message) => {
+			if (message.type === 'identity' && me.id && message.userId !== me.id) {
+				invalidateConnectionSession();
+				resetSummary();
+				me.id = '';
+				me.email = '';
+				me.display_name = '';
+				me.loaded = true;
+				void goto('/login');
+			} else if (message.type === 'cleared' && message.userId === me.id) {
+				invalidateConnectionSession();
+				resetSummary();
+				me.id = '';
+				me.email = '';
+				me.display_name = '';
+				me.loaded = true;
+				void goto('/login');
+			} else if (message.type === 'opted-out' && message.userId === me.id) {
+				resetSummary();
+			}
+		});
+		let wasOnline = navigator.onLine;
+		offline = !wasOnline;
+		let recovery = 0;
+		let recovering = false;
+		let connectivityTimer: ReturnType<typeof setInterval> | undefined;
+		let retryTimer: ReturnType<typeof setTimeout> | undefined;
+		let cancelRetry: (() => void) | undefined;
+		const cancelRecovery = () => {
+			recovery++;
+			recovering = false;
+			cancelRetry?.();
+			if (retryTimer) clearTimeout(retryTimer);
+			retryTimer = undefined;
+			cancelRetry = undefined;
+		};
+		const waitForRetry = () =>
+			new Promise<void>((resolve) => {
+				const finish = () => {
+					if (retryTimer) clearTimeout(retryTimer);
+					retryTimer = undefined;
+					cancelRetry = undefined;
+					resolve();
+				};
+				retryTimer = setTimeout(finish, 300);
+				cancelRetry = finish;
+			});
+		const recover = async (mine: number, apiProven: boolean, epoch: number, profileLoaded = false) => {
+			try {
+				let result: MeResult = profileLoaded ? 'loaded' : await loadMe();
+				if (mine !== recovery || !canContinueRecovery(epoch, apiProven, navigator.onLine)) return;
+				if (result === 'offline' || result === 'serverUnavailable') {
+					await waitForRetry();
+					if (mine !== recovery || !canContinueRecovery(epoch, apiProven, navigator.onLine)) return;
+					result = await loadMe();
+				}
+				if (mine !== recovery || !canContinueRecovery(epoch, apiProven, navigator.onLine) || result !== 'loaded') return;
+				void loadSummary();
+				onwrite?.();
+			} finally {
+				if (mine === recovery) recovering = false;
+			}
+		};
 		// Loads that failed while offline would otherwise stay on their error until a manual Retry.
-		const reload = () => {
-			setOffline();
-			void loadSummary();
-			onwrite?.();
+		const reload = (apiProven = false, epoch = currentSessionEpoch(), profileLoaded = false) => {
+			if (recovering) return;
+			recovering = true;
+			void recover(++recovery, apiProven, epoch, profileLoaded);
+		};
+		const unregisterApiRecovery = registerApiRecovery((epoch, profileLoaded) => {
+			if (isCurrentSession(epoch)) reload(true, epoch, profileLoaded);
+		});
+		const sampleConnectivity = () => {
+			const online = navigator.onLine;
+			const changed = online !== wasOnline;
+			const reconnected = online && !wasOnline;
+			wasOnline = online;
+			offline = !online;
+			if (changed) hintConnectivity(loadMe);
+			if (!online) cancelRecovery();
+			else if (reconnected) reload();
+		};
+		const stopConnectivitySampling = () => {
+			if (connectivityTimer) clearInterval(connectivityTimer);
+			connectivityTimer = undefined;
+		};
+		const startConnectivitySampling = () => {
+			if (!connectivityTimer && document.visibilityState === 'visible') {
+				connectivityTimer = setInterval(sampleConnectivity, 1000);
+			}
 		};
 		// A start day (or zone) changed on another device or tab: the period bounds shown here would be stale.
-		const refreshMe = () => document.visibilityState === 'visible' && void loadMe();
-		document.addEventListener('visibilitychange', refreshMe);
-		window.addEventListener('online', reload);
-		window.addEventListener('offline', setOffline);
+		const visibilityChanged = () => {
+			if (document.visibilityState === 'visible') {
+				sampleConnectivity();
+				if (navigator.onLine) reload();
+				else void loadMe();
+				startConnectivitySampling();
+			} else stopConnectivitySampling();
+		};
+		document.addEventListener('visibilitychange', visibilityChanged);
+		window.addEventListener('online', sampleConnectivity);
+		window.addEventListener('offline', sampleConnectivity);
 		if (fromDrawer) {
 			fromDrawer = false;
 			heading?.focus();
 		}
+		startConnectivitySampling();
 		return () => {
-			document.removeEventListener('visibilitychange', refreshMe);
-			window.removeEventListener('online', reload);
-			window.removeEventListener('offline', setOffline);
+			unsubscribeOffline();
+			cancelRecovery();
+			unregisterApiRecovery();
+			if (meRequest) {
+				meController?.abort();
+				me.loaded = false;
+			}
+			stopConnectivitySampling();
+			document.removeEventListener('visibilitychange', visibilityChanged);
+			window.removeEventListener('online', sampleConnectivity);
+			window.removeEventListener('offline', sampleConnectivity);
 		};
 	});
 </script>
@@ -146,11 +334,16 @@
 				{#if allTime || !monthNav}<span class="num text-xs text-muted">{allTime ? t('period.all_time') : rangeText(i18n.lang)}</span>{/if}
 			</button>
 		{/if}
+		<ConnectionStatus placement="header" authCheck={loadMe} />
 		<Bell />
 	</header>
+	<ConnectionStatus placement="strip" authCheck={loadMe} />
 	{#if offline}<div role="status" class="border-b border-line bg-surface2 px-4 py-2 text-sm text-muted">{t('common.offline')}</div>{/if}
 	<div class="relative flex min-h-0 flex-1">
-		<main class="min-w-0 flex-1 overflow-y-auto" id="main">{@render children()}</main>
+		<main class="min-w-0 flex-1 overflow-y-auto" id="main">
+			{#if offlineRouteUnsupported}<section class="mx-auto max-w-2xl p-6 lg:p-10"><h2 class="text-xl font-semibold">{title}</h2><p class="mt-3 rounded-xl border border-line bg-surface p-4 text-sm text-muted">{t('offline.unsupported_route')}</p></section>
+			{:else}{@render children()}{/if}
+		</main>
 		{#if right}<aside class="hidden w-[420px] shrink-0 overflow-y-auto border-l border-line lg:block">{@render right()}</aside>{/if}
 		{#if fab}<Fab kind={fab} shifted={showPeriod && panelOpen} onsaved={() => { void loadSummary(); onwrite?.(); }} />{/if}
 		{#if showPeriod && panelOpen}<AccountsPanel onclose={closePanel} {onwrite} />{/if}

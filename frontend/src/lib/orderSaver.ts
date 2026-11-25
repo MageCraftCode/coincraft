@@ -11,7 +11,7 @@ export function orderSaver(put: (ids: string[]) => Promise<unknown>, resync: (is
 		pending = 0,
 		failed = false,
 		gen = 0;
-	return (ids: string[]) => {
+	const save = (ids: string[]) => {
 		pending++;
 		gen++;
 		chain = chain.then(async () => {
@@ -28,4 +28,5 @@ export function orderSaver(put: (ids: string[]) => Promise<unknown>, resync: (is
 			}
 		});
 	};
+	return Object.assign(save, { busy: () => pending > 0 });
 }

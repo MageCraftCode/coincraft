@@ -5,6 +5,7 @@ import { version } from '$app/env';
 const cacheName = `cache-${version}`;
 // Versioned files may be cache-first: each build gets a new cache name.
 const cacheAssets = [...build, ...files, ...prerendered].map(({ path }) => path).concat('/index.html');
+const navigationTimeoutMs = 3500;
 type WorkerEvent = Event & { waitUntil(promise: Promise<unknown>): void };
 type WorkerFetchEvent = WorkerEvent & { request: Request; respondWith(response: Response | Promise<Response>): void };
 
@@ -21,9 +22,33 @@ self.addEventListener('activate', (event: WorkerEvent) => {
 self.addEventListener('fetch', (event: WorkerFetchEvent) => {
 	const request = event.request;
 	const url = new URL(request.url);
-	if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+	if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
 	if (request.mode === 'navigate') {
-		event.respondWith(fetch(request).catch(() => caches.match('/index.html').then((response) => response ?? Response.error())));
+		event.respondWith(
+			(async () => {
+				let timeout: ReturnType<typeof setTimeout> | undefined;
+				let response: Response | undefined;
+				try {
+					const network = fetch(request);
+					response = await Promise.race([
+						network,
+						new Promise<never>((_, reject) => {
+							timeout = setTimeout(() => reject(new Error('Navigation request timed out')), navigationTimeoutMs);
+						})
+					]);
+				} catch {
+					// Network failure and timeout both use the locally cached app shell.
+				} finally {
+					if (timeout) clearTimeout(timeout);
+				}
+				if (response?.ok) return response;
+				const shell = await caches.match('/index.html');
+				return shell ?? new Response('<!doctype html><html lang="en"><meta charset="utf-8"><title>CoinCraft unavailable</title><body><h1>CoinCraft is temporarily unavailable</h1><p>The app shell is not cached on this device. Reconnect and try again.</p></body></html>', {
+					status: 503,
+					headers: { 'Content-Type': 'text/html; charset=utf-8' }
+				});
+			})()
+		);
 		return;
 	}
 	event.respondWith(caches.match(request).then((response) => response ?? fetch(request)));

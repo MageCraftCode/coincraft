@@ -1,6 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const POLICY = '**/policy.e2e.ts';
+const PWA_TESTS = ['**/pwa.e2e.ts', '**/offline-*.e2e.ts'];
+const webkitBaseURL = (globalThis as typeof globalThis & { process?: { env?: Record<string, string | undefined> } }).process?.env?.COINCRAFT_E2E_WEBKIT_BASE_URL;
+if (webkitBaseURL && new URL(webkitBaseURL).protocol !== 'https:') {
+	throw new Error('COINCRAFT_E2E_WEBKIT_BASE_URL must use HTTPS because the session cookie is Secure.');
+}
+const policyDependencies = ['mobile', 'desktop', 'firefox-pwa', ...(webkitBaseURL ? ['webkit-pwa'] : [])];
 
 // e2e runs against the real axum binary serving the built SPA (same shape as production).
 export default defineConfig({
@@ -12,9 +18,13 @@ export default defineConfig({
 	projects: [
 		{ name: 'mobile', testIgnore: POLICY, use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } },
 		{ name: 'desktop', testIgnore: POLICY, use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
+		{ name: 'firefox-pwa', testMatch: PWA_TESTS, use: { browserName: 'firefox', viewport: { width: 1440, height: 900 } } },
+		...(webkitBaseURL
+			? [{ name: 'webkit-pwa', testMatch: PWA_TESTS, use: { browserName: 'webkit' as const, baseURL: webkitBaseURL, viewport: { width: 390, height: 844 } } }]
+			: []),
 		// The require-2FA policy is instance-wide: while it is on, every user without 2FA is locked out of the app, so
 		// its spec runs alone, after everything else, one viewport at a time.
-		{ name: 'policy-mobile', testMatch: POLICY, dependencies: ['mobile', 'desktop'], use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } },
+		{ name: 'policy-mobile', testMatch: POLICY, dependencies: policyDependencies, use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } } },
 		{ name: 'policy-desktop', testMatch: POLICY, dependencies: ['policy-mobile'], use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }
 	],
 	webServer: [
