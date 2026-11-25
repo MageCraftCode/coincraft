@@ -136,6 +136,14 @@ test('card last4 and bank persist; a second account cannot take the same key', a
 	await save(page, 'PATCH');
 	await expect(page.getByRole('alert')).toHaveText('Another account already uses these digits.');
 	await expectNoHorizontalScroll(page);
+
+	// last: the clash above needs the first account to still hold the bank
+	await page.goto(`/accounts/${first.id}`);
+	await expect(page.getByLabel('Bank (optional)')).toHaveValue('BAC');
+	await page.getByLabel('Bank (optional)').selectOption({ label: 'No bank' });
+	await save(page, 'PATCH');
+	const stored = (await (await page.request.get('/api/accounts')).json()) as { id: string; bank: string | null }[];
+	expect(stored.find((a) => a.id === first.id)!.bank).toBeNull();
 });
 
 test('a bank outside the built-in list survives a save from the page', async ({ page }, info) => {
