@@ -228,7 +228,7 @@
 								<input id="last4" class="mt-1 min-h-11 w-full rounded border px-3 tracking-widest sm:max-w-40 {last4Error ? 'border-exp ring-1 ring-exp' : ''}" inputmode="numeric" maxlength="4" placeholder="0000" aria-invalid={last4Error ? 'true' : undefined} aria-describedby={last4Error ? 'last4-err' : 'last4-help'} bind:value={last4} oninput={() => (last4Error = '')} />
 								{#if last4Error}<p id="last4-err" role="alert" class="mt-1.5 flex items-start gap-1.5 text-sm text-exp"><CircleAlert class="mt-0.5 size-4 shrink-0" /><span>{last4Error}</span></p>{/if}
 							</div>
-							<label class="flex flex-col gap-1">{t('accounts.bank')}<select class="min-h-11 rounded border px-3 disabled:opacity-60" disabled={!last4} bind:value={bank}><option value="">{t('accounts.bank_none')}</option>{#each banks as b (b.bank)}<option value={b.bank}>{b.label}</option>{/each}</select></label>
+							<label class="flex flex-col gap-1">{t('accounts.bank')}<select class="min-h-11 rounded border px-3 disabled:opacity-60" disabled={!last4} bind:value={bank}><option value="">{t('accounts.bank_none')}</option>{#each banks as b (b.bank)}<option value={b.bank}>{b.label}</option>{/each}{#if account.bank && !banks.some((b) => b.bank === account?.bank)}<option value={account.bank}>{account.bank}</option>{/if}</select></label>
 							<p id="last4-help" class="flex items-start gap-2 text-xs text-muted"><Info class="mt-px size-4 shrink-0" /><span>{t('accounts.mail_help')}</span></p>
 						</fieldset>
 					{/if}

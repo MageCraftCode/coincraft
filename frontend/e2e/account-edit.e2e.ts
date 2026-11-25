@@ -138,6 +138,28 @@ test('card last4 and bank persist; a second account cannot take the same key', a
 	await expectNoHorizontalScroll(page);
 });
 
+test('a bank outside the built-in list survives a save from the page', async ({ page }, info) => {
+	const { create } = await setup(page, info, 'custombank');
+	const headers = { origin: new URL(info.project.use.baseURL!).origin };
+	const post = async (url: string, data: object, method: 'post' | 'put' = 'post') => {
+		const res = await page.request[method](url, { data, headers });
+		expect(res.ok(), await res.text()).toBe(true);
+	};
+	// a custom bank exists only as a pattern domain, and saving a pattern needs a (fake) mailbox
+	const domain = 'bncr.fi.cr'; // the fake mailbox's unsupported bank; global-setup removes its patterns
+	await post('/api/bank-import/source', { address: 'titular.prueba@example.com', password: 'e2e fake app password' }, 'put');
+	const field = (label: string) => ({ label });
+	await post('/api/bank-import/patterns', { pattern: { domain, subject_regex: '(?i)^compra aprobada', money_format: 'us', kind: 'expense', ignore_reason: null, fields: { amount: field('Monto'), currency: { fixed: 'CRC' }, date: { regex: 'Fecha: (\\S+)' }, time: null, merchant: field('Comercio'), hint: null } } });
+	const acc = await create({ name: 'E2E Banco Propio', type: 'card', last4: '7305', bank: domain });
+	await page.goto(`/accounts/${acc.id}`);
+	await expect(page.getByLabel('Bank (optional)')).toHaveValue(domain);
+	await page.getByLabel('Name').fill('E2E Banco Renombrado');
+	await save(page, 'PATCH');
+	await page.reload();
+	await expect(page.getByLabel('Name')).toHaveValue('E2E Banco Renombrado');
+	await expect(page.getByLabel('Bank (optional)')).toHaveValue(domain);
+});
+
 test('cash account has no mail import group', async ({ page }, info) => {
 	const { create } = await setup(page, info, 'cash');
 	const cash = await create({ name: 'E2E Efectivo', type: 'cash' });
