@@ -116,6 +116,20 @@ async function updatePersistenceStatus(userId: string) {
 	if (updated) broadcast({ type: 'persistence', userId });
 }
 
+/** Stops serving the cached profile on a signed-out screen: its data stays, and that user's next online `/me` restores access. */
+export async function retireOfflineIdentity(): Promise<void> {
+	let userId = '';
+	await transaction(['identity'], 'readwrite', (tx, fail) => {
+		const identities = tx.objectStore('identity');
+		requestResult(identities.get(ACTIVE_IDENTITY) as IDBRequest<{ userId: string } | undefined>, tx, fail, (identity) => {
+			if (!identity) return;
+			userId = identity.userId;
+			identities.delete(ACTIVE_IDENTITY);
+		});
+	});
+	if (userId) broadcast({ type: 'cleared', userId });
+}
+
 export async function enableOffline(profile: OfflineProfile): Promise<OfflinePreference['persistence']> {
 	const persistence = typeof navigator.storage?.persist === 'function' ? 'unknown' : 'unsupported';
 	await transaction(['profiles', 'preferences', 'identity'], 'readwrite', (tx) => {
