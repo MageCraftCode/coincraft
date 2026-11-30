@@ -916,7 +916,7 @@ pub struct BankRuleOut {
     /// `learned` | `manual`.
     pub origin: String,
     pub hits: i32,
-    /// The recurring rules linked to it (`PATCH /rules/{id}` with `bank_rule_id`) that the caller can see.
+    /// The recurring rules linked to it (`PATCH /rules/{id}` with `bank_merchant`) that the caller can see.
     pub charges: Vec<LinkedChargeOut>,
 }
 
@@ -1107,18 +1107,7 @@ pub async fn put_rule(
         .execute(&mut *tx)
         .await?;
         for (rule, tolerance, days) in links {
-            // only the account owner's imports can ever fulfil it (account_map maps to own accounts only)
-            let own = sqlx::query_scalar!(
-                r#"SELECT a.owner_id = pw_uid() AS "own!" FROM recurrence_rule r JOIN account a ON a.id = r.account_id
-                   WHERE r.id = $1"#,
-                rule
-            )
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or(AppError::NotFound)?;
-            if !own {
-                return Err(AppError::Forbidden);
-            }
+            store::own_rule(&mut tx, rule).await?;
             sqlx::query!(
                 "UPDATE recurrence_rule SET bank_rule_id = $2, amount_tolerance = $3, match_days = $4 WHERE id = $1",
                 rule,
@@ -3432,6 +3421,207 @@ mod tests {
             (StatusCode::OK, Some(2)),
             "{r}"
         );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn patching_bank_merchant_links_a_recurring_rule(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let req = |c: &String, m: Method, uri: String, b: Option<Value>| {
+            let (app, c) = (app.clone(), c.clone());
+            async move {
+                let (s, _, v) = call(app, m, &uri, Some(&c), b).await;
+                (s, v)
+            }
+        };
+        let o = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let ed = testutil::login(app.clone(), "editor@x.io", testutil::PW).await;
+        let vw = testutil::login(app.clone(), "viewer@x.io", testutil::PW).await;
+        let sx = testutil::login(app.clone(), "stranger@x.io", testutil::PW).await;
+        let mk = |body: Value| {
+            let o = o.clone();
+            let req = &req;
+            async move {
+                let (s, r) = req(&o, Method::POST, "/api/rules".into(), Some(body)).await;
+                assert_eq!(s, StatusCode::CREATED, "{r}");
+                r["id"].as_str().unwrap().to_owned()
+            }
+        };
+        let rule = mk(json!({
+            "account_id": fx.acc, "kind": "expense", "amount": "27415", "description": "Internet",
+            "category_id": fx.own_cat, "freq": "monthly", "anchor": "2026-11-01"
+        }))
+        .await;
+        let other = mk(json!({
+            "account_id": fx.acc, "kind": "expense", "amount": "5000", "description": "Celular",
+            "freq": "monthly", "anchor": "2026-11-01"
+        }))
+        .await;
+        let patch = |c: &String, id: &str, b: Value| {
+            req(c, Method::PATCH, format!("/api/rules/{id}"), Some(b))
+        };
+        let state = |id: &str| {
+            let st = st.clone();
+            let id: Uuid = id.parse().unwrap();
+            async move {
+                let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+                sqlx::query!(
+                    r#"SELECT r.done_through, b.merchant_norm AS "m?", b.origin AS "origin?", b.category_id AS "cat?", b.hits AS "hits?"
+                       FROM recurrence_rule r LEFT JOIN bank_rule b ON b.id = r.bank_rule_id WHERE r.id = $1"#,
+                    id
+                )
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap()
+            }
+        };
+        let before = state(&rule).await.done_through;
+
+        // links, creating the merchant rule with the recurring rule's category; the importer's lookup finds it
+        let (s, r) = patch(&o, &rule, json!({"bank_merchant": "  FIBRANET   Telecom "})).await;
+        assert_eq!(
+            (s, r["bank_merchant"].as_str()),
+            (StatusCode::OK, Some("fibranet telecom")),
+            "{r}"
+        );
+        let a = state(&rule).await;
+        assert_eq!(
+            (a.m.as_deref(), a.origin.as_deref(), a.cat, a.done_through),
+            (
+                Some("fibranet telecom"),
+                Some("manual"),
+                Some(fx.own_cat),
+                before
+            )
+        );
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        let found = crate::bank_import::store::recurring_rules(
+            &mut tx,
+            fx.acc,
+            "expense",
+            "Fibranet  telecom",
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            found.iter().map(|r| r.id.to_string()).collect::<Vec<_>>(),
+            std::slice::from_ref(&rule)
+        );
+        drop(tx);
+
+        // idempotent; a second rule on the same merchant reuses the merchant rule untouched (no category taken)
+        assert_eq!(
+            patch(&o, &rule, json!({"bank_merchant": "fibranet telecom"}))
+                .await
+                .0,
+            StatusCode::OK
+        );
+        let (s, r2) = patch(&o, &other, json!({"bank_merchant": "fibranet telecom"})).await;
+        assert_eq!(
+            (s, &r2["bank_rule_id"]),
+            (StatusCode::OK, &r["bank_rule_id"])
+        );
+        assert_eq!(state(&other).await.cat, Some(fx.own_cat));
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        let n = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM bank_rule"#)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(n, 1);
+        drop(tx);
+
+        // re-link to another merchant overwrites; the old merchant rule stays
+        let (s, r3) = patch(&o, &rule, json!({"bank_merchant": "kolbi"})).await;
+        assert_eq!(
+            (s, r3["bank_merchant"].as_str()),
+            (StatusCode::OK, Some("kolbi"))
+        );
+        // null unlinks and keeps the merchant rule; absent changes nothing
+        let (s, r4) = patch(&o, &rule, json!({"bank_merchant": null})).await;
+        assert_eq!(
+            (s, &r4["bank_rule_id"], &r4["bank_merchant"]),
+            (StatusCode::OK, &Value::Null, &Value::Null)
+        );
+        patch(&o, &other, json!({"description": "Movil"})).await;
+        assert_eq!(state(&other).await.m.as_deref(), Some("fibranet telecom"));
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        let n = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM bank_rule"#)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
+        drop(tx);
+
+        // owner only: editor 403, viewer 403, stranger 404; nothing changes
+        for (c, code) in [
+            (&ed, StatusCode::FORBIDDEN),
+            (&vw, StatusCode::FORBIDDEN),
+            (&sx, StatusCode::NOT_FOUND),
+        ] {
+            let (s, _) = patch(c, &other, json!({"bank_merchant": "hacked"})).await;
+            assert_eq!(s, code);
+        }
+        assert_eq!(state(&other).await.m.as_deref(), Some("fibranet telecom"));
+
+        // invalid merchants and a transfer refuse the whole patch
+        for bad in ["   ", "a\u{0}b", &"x".repeat(201)] {
+            let (s, v) = patch(
+                &o,
+                &other,
+                json!({"description": "changed", "bank_merchant": bad}),
+            )
+            .await;
+            assert_eq!(
+                (s, v["code"].as_str()),
+                (StatusCode::BAD_REQUEST, Some("invalid_merchant"))
+            );
+        }
+        let acc2 = {
+            let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+            let id = sqlx::query_scalar!("INSERT INTO account (owner_id, name, currency) VALUES (pw_uid(), 'Ahorro', 'CRC') RETURNING id")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            id
+        };
+        let transfer = mk(json!({
+            "account_id": fx.acc, "to_account_id": acc2, "kind": "transfer", "amount": "100",
+            "freq": "monthly", "anchor": "2026-11-01"
+        }))
+        .await;
+        let (s, v) = patch(
+            &o,
+            &transfer,
+            json!({"description": "changed", "bank_merchant": "x"}),
+        )
+        .await;
+        assert_eq!(
+            (s, v["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_transfer_rule"))
+        );
+        let (_, l) = req(&o, Method::GET, "/api/rules".into(), None).await;
+        assert!(
+            l.as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["description"] != "changed"),
+            "{l}"
+        );
+
+        // an archived or foreign category is not copied onto a new merchant rule
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        sqlx::query!(
+            "UPDATE category SET archived = true WHERE id = $1",
+            fx.own_cat
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        patch(&o, &rule, json!({"bank_merchant": "pricesmart"})).await;
+        assert_eq!(state(&rule).await.cat, None);
     }
 
     #[sqlx::test(migrations = "../../migrations")]

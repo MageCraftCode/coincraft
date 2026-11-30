@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO bank_rule (owner_id, merchant_norm, origin, category_id)\n                 VALUES (pw_uid(), $1, 'manual',\n                         (SELECT c.id FROM recurrence_rule r JOIN category c ON c.id = r.category_id\n                          WHERE r.id = $2 AND c.owner_id = pw_uid() AND NOT c.archived))\n                 RETURNING id, category_id",
+  "query": "INSERT INTO bank_rule (owner_id, merchant_norm, origin, category_id)\n         VALUES (pw_uid(), $1, 'manual',\n                 (SELECT c.id FROM recurrence_rule r JOIN category c ON c.id = r.category_id\n                  WHERE r.id = $2 AND c.owner_id = pw_uid() AND NOT c.archived))\n         RETURNING id, category_id",
   "describe": {
     "columns": [
       {
@@ -37,5 +37,5 @@
       true
     ]
   },
-  "hash": "6c876715d39eb2caae927854303f4ac2a75a54d04bf84faff6dbaa8e3c6cfc53"
+  "hash": "5833b170617866e7a0370f1996e3806265e0287fc37fbb945cbc5fe356f8421c"
 }

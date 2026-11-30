@@ -2523,7 +2523,7 @@ export interface components {
         BankRuleOut: {
             /** Format: uuid */
             category_id?: string | null;
-            /** @description The recurring rules linked to it (`PATCH /rules/{id}` with `bank_rule_id`) that the caller can see. */
+            /** @description The recurring rules linked to it (`PATCH /rules/{id}` with `bank_merchant`) that the caller can see. */
             charges: components["schemas"]["LinkedChargeOut"][];
             /** Format: int32 */
             hits: number;
@@ -3867,6 +3867,12 @@ export interface components {
             /** @description `null` clears it (no limit). */
             amount_tolerance?: string | null;
             anchor?: string | null;
+            /**
+             * @description The merchant as it appears in the bank mail (account owner only; not for a transfer): links this rule to the
+             *     caller's merchant rule for it, made when missing, so imported movements fulfil the rule. That rule also
+             *     categorises the merchant's future mails. `null` unlinks and keeps the merchant rule; absent leaves it.
+             */
+            bank_merchant?: string | null;
             /** Format: uuid */
             category_id?: string | null;
             description?: string | null;

@@ -336,17 +336,7 @@ pub async fn link(
     if m.booked {
         return Err(AppError::Conflict("already_booked"));
     }
-    let own = sqlx::query_scalar!(
-        r#"SELECT a.owner_id = pw_uid() AS "own!" FROM recurrence_rule r JOIN account a ON a.id = r.account_id
-           WHERE r.id = $1"#,
-        rule
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFound)?;
-    if !own {
-        return Err(AppError::Forbidden);
-    }
+    store::own_rule(tx, rule).await?;
     let txn = m
         .txn
         .filter(|_| m.flag.as_deref() == Some("posible_duplicado"))
@@ -363,24 +353,8 @@ pub async fn link(
         (false, b) => (b, None),
         (true, Some(b)) => (Some(b), None),
         (true, None) => {
-            let merchant = store::normalise_merchant(&txn.merchant);
-            if merchant.is_empty() || merchant.chars().count() > 200 || merchant.contains('\0') {
-                return Err(AppError::Validation("invalid_merchant"));
-            }
-            // The charge's category goes with it, when it is one the merchant rule may have. Without one the rule
-            // only holds the link, which the importer accepts (it books by link, not by category).
-            let b = sqlx::query!(
-                "INSERT INTO bank_rule (owner_id, merchant_norm, origin, category_id)
-                 VALUES (pw_uid(), $1, 'manual',
-                         (SELECT c.id FROM recurrence_rule r JOIN category c ON c.id = r.category_id
-                          WHERE r.id = $2 AND c.owner_id = pw_uid() AND NOT c.archived))
-                 RETURNING id, category_id",
-                merchant,
-                rule
-            )
-            .fetch_one(&mut *tx)
-            .await?;
-            (Some(b.id), Some(b.category_id))
+            let (b, made) = store::merchant_rule(tx, &txn.merchant, rule).await?;
+            (Some(b), made)
         }
     };
     let linked = match (remember, c.bank_rule_id) {
