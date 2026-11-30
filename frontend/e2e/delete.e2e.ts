@@ -1,0 +1,176 @@
+import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { crAt, crToday, makeUser, uniq } from './helpers';
+
+const origin = 'http://localhost:8088';
+const TRANSFER_CONFIRM = 'Delete this transfer? It is removed from the accounts you can edit. This cannot be undone.';
+const SPLIT_CONFIRM = 'Delete the split entry? It is deleted whole, with all its parts. This cannot be undone.';
+
+async function send<T>(page: Page, method: 'post' | 'put', path: string, data: object): Promise<T> {
+	const response = await page.request[method](path, { data, headers: { origin } });
+	expect(response.ok(), await response.text()).toBe(true);
+	return response.json() as Promise<T>;
+}
+type Row = { id: string; kind: string; description: string };
+const entries = async (page: Page) => (await (await page.request.get(`/api/entries?month=${crToday().slice(0, 7)}`)).json()) as Row[];
+
+async function setup(page: Page, info: TestInfo, suffix: string, second = 'CRC') {
+	const user = await makeUser(page, uniq(`e2e-del-${suffix}-${info.project.name}@example.test`));
+	const account = (name: string, currency: string) => send<{ id: string }>(page, 'post', '/api/accounts', { name, currency, type: 'bank', initial_balance: '1000' });
+	return { user, a: await account('E2E A', 'CRC'), b: await account('E2E B', second) };
+}
+const transfer = (page: Page, from: string, to: string, amountTo?: string) =>
+	send(page, 'post', '/api/transfers', { from_account: from, to_account: to, amount: '700', amount_to: amountTo, occurred_at: crAt('00:10'), description: 'E2E move', idempotency_key: crypto.randomUUID() });
+
+/** Clicks the delete button and answers the native confirm; returns its text. */
+async function deleteAnd(page: Page, dialog: Locator, accept: boolean) {
+	let message = '';
+	page.once('dialog', (d) => {
+		message = d.message();
+		void (accept ? d.accept() : d.dismiss());
+	});
+	await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+	return message;
+}
+
+test('delete_transfer_asks_first_and_removes_both_legs', async ({ page }, info) => {
+	const { a, b } = await setup(page, info, 'xfer');
+	await transfer(page, a.id, b.id);
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E A ⇄ E2E B/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit transfer' });
+	expect(await deleteAnd(page, dialog, false)).toBe(TRANSFER_CONFIRM);
+	await expect(dialog).toBeVisible();
+	expect((await entries(page)).filter((e) => e.kind === 'transfer')).toHaveLength(2);
+	await deleteAnd(page, dialog, true);
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /E2E A ⇄ E2E B/ })).toHaveCount(0);
+	expect(await entries(page)).toHaveLength(0);
+});
+
+test('delete_split_from_a_part_removes_it_whole', async ({ page }, info) => {
+	const { a } = await setup(page, info, 'split');
+	const entry = await send<{ id: string }>(page, 'post', '/api/entries', { kind: 'expense', amount: '10', account_id: a.id, occurred_at: crAt('00:10'), description: 'E2E whole', idempotency_key: crypto.randomUUID() });
+	await send(page, 'put', `/api/entries/${entry.id}/split`, { parts: [{ amount: '4', description: 'E2E part one' }, { amount: '6', description: 'E2E part two' }] });
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E part one/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit entry' });
+	await dialog.getByRole('button', { name: 'Show more' }).click();
+	// Everything but the two buttons stays read-only.
+	await expect(dialog.getByLabel('Amount')).not.toBeEditable();
+	await expect(dialog.getByRole('button', { name: 'Use my location' })).toBeDisabled();
+	expect(await deleteAnd(page, dialog, true)).toBe(SPLIT_CONFIRM);
+	await expect(dialog).toHaveCount(0);
+	await expect(page.getByRole('button', { name: /E2E part/ })).toHaveCount(0);
+	expect(await entries(page)).toHaveLength(0);
+});
+
+test('delete_balance_adjustment', async ({ page }, info) => {
+	const { a } = await setup(page, info, 'adjust');
+	await send(page, 'post', `/api/accounts/${a.id}/adjust`, { target_balance: '900', note: 'E2E adjust', idempotency_key: crypto.randomUUID() });
+	await page.goto('/expenses');
+	// Adjustments are not in the expense or income lists; an entry link opens any entry of the period.
+	const [adjustment] = await entries(page);
+	expect(adjustment.kind).toBe('adjustment');
+	await page.goto(`/expenses?entry=${adjustment.id}`);
+	const dialog = page.getByRole('dialog', { name: 'Edit entry' });
+	await expect(dialog.getByText('Transfers, adjustments and split entries are read-only here.')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Show more' }).click();
+	expect(await deleteAnd(page, dialog, true)).toBe('Delete this entry?');
+	await expect(dialog).toHaveCount(0);
+	expect(await entries(page)).toHaveLength(0);
+});
+
+test('view_only_has_no_delete_and_an_unwritable_pair_is_explained', async ({ page }, info) => {
+	const { user: owner, a, b } = await setup(page, info, 'owner');
+	await transfer(page, a.id, b.id);
+	const other = await makeUser(page, uniq(`e2e-del-guest-${info.project.name}@example.test`));
+	const as = (data: object) => send(page, 'post', '/api/auth/login', data);
+	const share = (id: string, permission: string) => send(page, 'put', `/api/accounts/${id}/shares`, { email: other.email, permission });
+	await as(owner);
+	await share(a.id, 'view');
+	await share(b.id, 'view');
+	await as(other);
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E A.*⇄ E2E B/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit transfer' });
+	await expect(dialog.getByRole('button', { name: 'Save' }).first()).toBeAttached();
+	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+	// One editable leg: the button is offered, and the server's refusal is explained.
+	await as(owner);
+	await share(b.id, 'edit');
+	await as(other);
+	await page.reload();
+	await page.getByRole('button', { name: /E2E A.*⇄ E2E B/ }).click();
+	await deleteAnd(page, dialog, true);
+	await expect(dialog.getByRole('alert')).toHaveText('You need edit access to both accounts of the transfer.');
+	expect(await entries(page)).toHaveLength(2);
+});
+
+test('transfer_offline_cannot_save_or_delete', async ({ page, context }, info) => {
+	const { a, b } = await setup(page, info, 'offline');
+	await transfer(page, a.id, b.id);
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E A ⇄ E2E B/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit transfer' });
+	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+	await context.setOffline(true);
+	await expect(dialog.getByRole('status').filter({ hasText: 'read-only while offline' })).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+	await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+	await expect(dialog.getByLabel('Amount', { exact: true })).not.toBeEditable();
+});
+
+/** Both ends of the zone (panel's left edge to 5 px before the pill, full row height) focus the amount. */
+async function expectHitArea(page: Page, dialog: Locator, name: string) {
+	const input = dialog.getByLabel(name, { exact: true });
+	const row = dialog.getByTestId('amount-row').filter({ has: page.getByLabel(name, { exact: true }) });
+	const [frame, box, pill] = await Promise.all([dialog.boundingBox(), row.boundingBox(), row.getByTestId('amount-currency').boundingBox()]);
+	// The dialog's own 1 px border is outside the panel on desktop.
+	const left = frame!.x + 2;
+	const right = pill!.x - 6;
+	for (const [x, y] of [[left, box!.y + 1], [left, box!.y + box!.height - 3], [right, box!.y + 1], [right, box!.y + box!.height - 3]]) {
+		await dialog.getByLabel('Description').focus();
+		await page.mouse.click(x, y);
+		await expect(input, `${name} at ${x},${y}`).toBeFocused();
+	}
+	await dialog.getByLabel('Description').focus();
+	await page.mouse.click(pill!.x - 2, box!.y + box!.height / 2);
+	await expect(input).not.toBeFocused();
+}
+
+test('amount_hit_area_of_expense_and_income', async ({ page }, info) => {
+	await setup(page, info, 'hit');
+	for (const [path, name] of [['/expenses', 'New expense'], ['/incomes', 'New income']]) {
+		await page.goto(path);
+		await page.getByRole('button', { name: /^New entry/ }).click();
+		const dialog = page.getByRole('dialog', { name });
+		await expect(dialog.getByTestId('amount-currency')).toHaveText('CRC');
+		await expectHitArea(page, dialog, 'Amount');
+	}
+});
+
+test('amount_hit_area_and_keypad_target_of_a_transfer', async ({ page }, info) => {
+	await setup(page, info, 'hit2', 'USD');
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /^New entry/ }).click({ button: 'right' });
+	await page.getByRole('menuitem', { name: /^Transfer/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'New transfer' });
+	const sent = dialog.getByLabel('Amount', { exact: true });
+	const received = dialog.getByLabel('Amount received', { exact: true });
+	await expect(received).toBeVisible();
+	await expectHitArea(page, dialog, 'Amount');
+	await expectHitArea(page, dialog, 'Amount received');
+	const key = (k: string) => dialog.getByRole('group', { name: 'Numeric keypad' }).getByRole('button', { name: k, exact: true }).click();
+	// The keypad writes into the highlighted amount: the last one touched.
+	await key('7');
+	await sent.focus();
+	await key('5');
+	await key('00');
+	await expect(received).toHaveValue('7');
+	await expect(sent).toHaveValue('500');
+	// Same currency: one amount, with the single-amount hit area.
+	await dialog.getByLabel('To account').selectOption({ label: 'E2E A · CRC' });
+	await expect(received).toHaveCount(0);
+	await expect(dialog.getByText('Transfer in CRC')).toBeVisible();
+	await expectHitArea(page, dialog, 'Amount');
+});
