@@ -3531,11 +3531,45 @@ mod tests {
         assert_eq!(n, 1);
         drop(tx);
 
+        // an existing merchant rule with its own category, tags and hits is reused exactly as it is
+        let cat2 = {
+            let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+            let c = sqlx::query_scalar!("INSERT INTO category (owner_id, name, kind) VALUES (pw_uid(), 'Otra', 'expense') RETURNING id")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            sqlx::query!(
+                "INSERT INTO bank_rule (owner_id, merchant_norm, origin, category_id, tag_ids, hits)
+                 VALUES (pw_uid(), 'mercado ejemplo', 'learned', $1, $2, 3)",
+                c,
+                &[fx.tag]
+            )
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            c
+        };
+        let (s, _) = patch(&o, &other, json!({"bank_merchant": "Mercado  Ejemplo"})).await;
+        assert_eq!(s, StatusCode::OK);
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        let b = sqlx::query!("SELECT category_id, tag_ids, origin, hits FROM bank_rule WHERE merchant_norm = 'mercado ejemplo'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        drop(tx);
+        assert_eq!(
+            (b.category_id, b.tag_ids, b.origin.as_str(), b.hits),
+            (Some(cat2), vec![fx.tag], "learned", 3)
+        );
+        assert_eq!(state(&other).await.m.as_deref(), Some("mercado ejemplo"));
+        patch(&o, &other, json!({"bank_merchant": "fibranet telecom"})).await;
+
         // re-link to another merchant overwrites; the old merchant rule stays
-        let (s, r3) = patch(&o, &rule, json!({"bank_merchant": "kolbi"})).await;
+        let (s, r3) = patch(&o, &rule, json!({"bank_merchant": "mercado ejemplo norte"})).await;
         assert_eq!(
             (s, r3["bank_merchant"].as_str()),
-            (StatusCode::OK, Some("kolbi"))
+            (StatusCode::OK, Some("mercado ejemplo norte"))
         );
         // null unlinks and keeps the merchant rule; absent changes nothing
         let (s, r4) = patch(&o, &rule, json!({"bank_merchant": null})).await;
@@ -3550,7 +3584,7 @@ mod tests {
             .fetch_one(&mut *tx)
             .await
             .unwrap();
-        assert_eq!(n, 2);
+        assert_eq!(n, 3);
         drop(tx);
 
         // owner only: editor 403, viewer 403, stranger 404; nothing changes
@@ -3610,7 +3644,7 @@ mod tests {
             "{l}"
         );
 
-        // an archived or foreign category is not copied onto a new merchant rule
+        // an archived category is not copied (a rule on an owned account never has a foreign one: categories are mapped to the owner's) onto a new merchant rule
         let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
         sqlx::query!(
             "UPDATE category SET archived = true WHERE id = $1",
@@ -3620,7 +3654,7 @@ mod tests {
         .await
         .unwrap();
         tx.commit().await.unwrap();
-        patch(&o, &rule, json!({"bank_merchant": "pricesmart"})).await;
+        patch(&o, &rule, json!({"bank_merchant": "almacen ejemplo"})).await;
         assert_eq!(state(&rule).await.cat, None);
     }
 
