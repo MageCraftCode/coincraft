@@ -19,6 +19,11 @@ async function setup(page: Page, info: TestInfo, name: string) {
 	const category = (await post(page, info, '/api/categories', { name: 'E2E categoría', kind: 'expense' })) as { id: string };
 	return { account, category };
 }
+// The list shows the current month: near a month end the future entries these tests seed fall in the next one.
+async function openList(page: Page, entryDay: string) {
+	await page.addInitScript((month) => localStorage.setItem('pw.period', JSON.stringify({ month, from: null, to: null })), entryDay.slice(0, 7));
+	await page.goto('/expenses');
+}
 async function form(page: Page) {
 	await page.goto('/expenses');
 	await page.getByRole('button', { name: 'Nuevo movimiento' }).click();
@@ -52,6 +57,8 @@ test('at_entry_time', async ({ page }, info) => {
 	await category(dialog);
 	await choose(dialog, 'A la hora del movimiento');
 	await save(dialog).click();
+	await expect(dialog).toHaveCount(0);
+	await openList(page, plusDays(1));
 	await page.getByRole('button', { name: /E2E categoría/ }).click();
 	const edit = page.getByRole('dialog', { name: 'Editar movimiento' });
 	await edit.getByRole('button', { name: 'Mostrar más' }).click();
@@ -99,7 +106,7 @@ test('past_entry_custom_allowed', async ({ page }, info) => {
 test('clear_reminder', async ({ page }, info) => {
 	const { account, category } = await setup(page, info, 'clear');
 	const entry = (await post(page, info, '/api/entries', { kind: 'expense', amount: '1', account_id: account.id, category_id: category.id, occurred_at: `${plusDays(2)}T08:00`, remind_at: `${plusDays(1)}T08:00`, idempotency_key: crypto.randomUUID() })) as { id: string };
-	await page.goto('/expenses');
+	await openList(page, plusDays(2));
 	await page.getByRole('button', { name: /E2E categoría/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'Editar movimiento' });
 	await dialog.getByRole('button', { name: 'Mostrar más' }).click();
@@ -144,7 +151,7 @@ test('unchanged_past_remind_at_not_resent', async ({ page }, info) => {
 	const { account, category } = await setup(page, info, 'past-unchanged');
 	const entry = (await post(page, info, '/api/entries', { kind: 'expense', amount: '1', account_id: account.id, category_id: category.id, occurred_at: `${plusDays(1)}T08:00`, idempotency_key: crypto.randomUUID() })) as { id: string };
 	await overrideEntry(page, entry.id, { remind_at: '01/01/20 08:00', remind_local: '2020-01-01T08:00' });
-	await page.goto('/expenses');
+	await openList(page, plusDays(1));
 	await page.getByRole('button', { name: /E2E categoría/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'Editar movimiento' });
 	await dialog.getByRole('button', { name: 'Mostrar más' }).click();
@@ -164,7 +171,7 @@ test('non_creator_no_editor', async ({ page }, info) => {
 	const share = await page.request.put(`/api/accounts/${account.id}/shares`, { data: { email: editor.email, permission: 'edit' }, headers: { origin: origin(info) } });
 	expect(share.ok(), await share.text()).toBe(true);
 	await post(page, info, '/api/auth/login', editor);
-	await page.goto('/expenses');
+	await openList(page, plusDays(1));
 	await page.getByRole('button', { name: /E2E categoría/ }).click();
 	const dialog = page.getByRole('dialog', { name: 'Editar movimiento' });
 	await dialog.getByRole('button', { name: 'Mostrar más' }).click();
