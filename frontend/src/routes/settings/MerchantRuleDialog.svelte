@@ -185,30 +185,30 @@
 					</div>
 				</div>
 				<div role="status">
-				{#if preview}
-					{@const n = preview.matches.length}
-					<section aria-labelledby="pat-res" class="rounded-xl border border-line">
-						<div class="flex items-baseline justify-between gap-2 border-b border-line/60 px-3 py-2.5">
-							<h4 id="pat-res" class="text-sm font-semibold">{preview.more ? t('bank.pat.count_more', { n: String(n) }) : n === 1 ? t('bank.pat.count_one') : n ? t('bank.pat.count', { n: String(n) }) : t('bank.pat.none')}</h4>
-							<span class="text-xs text-muted">{t('bank.pat.all_mails')}</span>
-						</div>
-						<ul class="divide-y divide-line/60">
-							{#each preview.matches.slice(0, SHOWN) as m (m.merchant)}
-								<li class="px-3 py-2.5">
-									<p class="break-all text-sm font-medium uppercase">{m.merchant}</p>
-									<div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-										<span class="num text-xs text-muted">{m.mails === 1 ? t('bank.pat.mail_one', { at: m.last_at }) : t('bank.pat.mails', { n: String(m.mails), at: m.last_at })}</span>
-										{#if m.exact_wins}<span class="{badge} bg-acc/15 text-acct"><Check class="size-3.5" aria-hidden="true" />{t('bank.pat.exact_wins')}</span>{/if}
-										{#if m.overlaps}<span class="{badge} bg-amber-500/15 text-amber-600 dark:text-amber-400"><TriangleAlert class="size-3.5" aria-hidden="true" />{t('bank.pat.overlaps')}</span>{/if}
-									</div>
-									{#if m.exact_wins}<p class="mt-1 text-xs text-muted">{t('bank.pat.exact_note')}</p>{/if}
-									{#if m.overlaps}<p class="mt-1 text-xs text-muted">{t('bank.pat.overlap_note')}</p>{/if}
-								</li>
-							{/each}
-						</ul>
-						{#if n > SHOWN}<p class="border-t border-line/60 px-3 py-2.5 text-sm text-muted">{t('bank.pat.more', { n: String(n - SHOWN) + (preview.more ? '+' : '') })}</p>{/if}
-					</section>
-				{/if}
+					{#if preview}
+						{@const n = preview.matches.length}
+						<section aria-labelledby="pat-res" class="rounded-xl border border-line">
+							<div class="flex items-baseline justify-between gap-2 border-b border-line/60 px-3 py-2.5">
+								<h4 id="pat-res" class="text-sm font-semibold">{preview.more ? t('bank.pat.count_more', { n: String(n) }) : n === 1 ? t('bank.pat.count_one') : n ? t('bank.pat.count', { n: String(n) }) : t('bank.pat.none')}</h4>
+								<span class="text-xs text-muted">{t('bank.pat.all_mails')}</span>
+							</div>
+							<ul class="divide-y divide-line/60">
+								{#each preview.matches.slice(0, SHOWN) as m (m.merchant)}
+									<li class="px-3 py-2.5">
+										<p class="break-all text-sm font-medium uppercase">{m.merchant}</p>
+										<div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+											<span class="num text-xs text-muted">{m.mails === 1 ? t('bank.pat.mail_one', { at: m.last_at }) : t('bank.pat.mails', { n: String(m.mails), at: m.last_at })}</span>
+											{#if m.exact_wins}<span class="{badge} bg-acc/15 text-acct"><Check class="size-3.5" aria-hidden="true" />{t('bank.pat.exact_wins')}</span>{/if}
+											{#if m.overlaps}<span class="{badge} bg-amber-500/15 text-amber-600 dark:text-amber-400"><TriangleAlert class="size-3.5" aria-hidden="true" />{t('bank.pat.overlaps')}</span>{/if}
+										</div>
+										{#if m.exact_wins}<p class="mt-1 text-xs text-muted">{t('bank.pat.exact_note')}</p>{/if}
+										{#if m.overlaps}<p class="mt-1 text-xs text-muted">{t('bank.pat.overlap_note')}</p>{/if}
+									</li>
+								{/each}
+							</ul>
+							{#if n > SHOWN}<p class="border-t border-line/60 px-3 py-2.5 text-sm text-muted">{t('bank.pat.more', { n: String(n - SHOWN) + (preview.more ? '+' : '') })}</p>{/if}
+						</section>
+					{/if}
 				</div>
 			{:else}
 				<label class="flex flex-col gap-1 text-sm font-semibold">{t('bank.rules.merchant')}<input class="{field} font-normal" maxlength="200" placeholder={t('bank.rules.merchant_placeholder')} bind:value={merchant} /><span class="text-xs font-normal text-muted">{t('bank.rules.merchant_hint')}</span></label>
