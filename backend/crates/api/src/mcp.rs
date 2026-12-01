@@ -419,7 +419,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "create_recurring",
-            "Create a recurring rule (freq: weekly, monthly or yearly). `kind` is expense, income or transfer; a transfer also needs `to_account_id` (same owner as `account_id`, no category, tags or `variable`): `amount` is what leaves `account_id`, and across currencies the received amount is converted at each occurrence's date rate and editable when confirming. `anchor` is the first YYYY-MM-DD. `match_days` (0-15, default 3): how many days off its date a bank-imported movement may be and still fulfil an occurrence. `amount_tolerance` (decimal string >= 0, absent = no limit): how far a bank-imported amount may be from the occurrence's and still fulfil it. `idempotency_key` is required.",
+            "Create a recurring rule (freq: weekly, monthly or yearly). `kind` is expense, income or transfer; a transfer also needs `to_account_id` (same owner as `account_id`, no category, tags or `variable`): `amount` is what leaves `account_id`, and across currencies the received amount is converted at each occurrence's date rate and editable when confirming. `anchor` is the first YYYY-MM-DD. `match_days` (0-15, default 5): how many days off its date a bank-imported movement may be and still fulfil an occurrence. `amount_tolerance` (decimal string >= 0, absent = no limit): how far a bank-imported amount may be from the occurrence's and still fulfil it. `idempotency_key` is required.",
             {
                 let mut p = props(&[
                     ("account_id", "string"),
@@ -444,7 +444,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "update_recurring",
-            "Change a recurring rule by id. `match_days` (0-15, default 3): how many days off its date a bank-imported movement may be and still fulfil an occurrence. `amount_tolerance` (decimal string >= 0, null = no limit): how far a bank-imported amount may be from the occurrence's and still fulfil it.",
+            "Change a recurring rule by id. `match_days` (0-15, default 5): how many days off its date a bank-imported movement may be and still fulfil an occurrence. `amount_tolerance` (decimal string >= 0, null = no limit): how far a bank-imported amount may be from the occurrence's and still fulfil it.",
             props(&[
                 ("id", "string"),
                 ("amount", "string"),

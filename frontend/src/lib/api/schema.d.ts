@@ -3799,7 +3799,7 @@ export interface components {
             kind: components["schemas"]["RuleKind"];
             /**
              * Format: int32
-             * @description Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 3).
+             * @description Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 5).
              */
             match_days?: number | null;
             tag_ids?: string[];

@@ -2908,6 +2908,16 @@ mod tests {
             RULE_TEXT,
         )
         .await;
+        // a narrow window (the default is 5, which would reach this movement four days off)
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        sqlx::query!(
+            "UPDATE recurrence_rule SET match_days = 3 WHERE id = $1",
+            rule
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
         let f = Fake::new();
         f.add("bac", "purchase-1", 11);
         run(&e, &f).await;
