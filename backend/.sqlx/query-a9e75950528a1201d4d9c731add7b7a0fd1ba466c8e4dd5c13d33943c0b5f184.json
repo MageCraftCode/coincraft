@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM bank_rule WHERE owner_id = pw_uid()\n           AND merchant_norm IS NOT DISTINCT FROM $1 AND merchant_pattern IS NOT DISTINCT FROM $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_rule",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a9e75950528a1201d4d9c731add7b7a0fd1ba466c8e4dd5c13d33943c0b5f184"
+}

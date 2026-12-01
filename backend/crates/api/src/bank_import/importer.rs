@@ -1,6 +1,6 @@
 //! One run over a user's mailbox: fetch the new bank mails, store them, pair them into movements and book the
 //! movements as entries. Mail comes through the `Fetch` seam, so tests never touch the network.
-use super::store::{self, Inbound, NewEntry};
+use super::store::{self, Applied, Inbound, Linked, NewEntry, PatternRule};
 use crate::{AppState, db::as_user, error::AppError, money, notify, secrets};
 use bank_mail::{
     MailError,
@@ -889,12 +889,18 @@ async fn pair_pending(
     let tz = sqlx::query_scalar!("SELECT timezone FROM app_user WHERE id = $1", owner)
         .fetch_one(&st.pool)
         .await?;
-    let (pending, recent, map) = {
+    let (pending, recent, map, patterns) = {
         let mut tx = as_user(&st.pool, owner).await?;
         let pending = store::pending(&mut tx, book_from.map(|d| (d, tz.as_str()))).await?;
         let times: Vec<_> = pending.iter().map(|m| m.txn.occurred_at).collect();
         let recent = store::recent(&mut tx, &times).await?;
-        (pending, recent, store::account_map(&mut tx).await?)
+        let map = store::account_map(&mut tx).await?;
+        (
+            pending,
+            recent,
+            map,
+            store::merchant_patterns(&mut tx).await?,
+        )
     };
     if pending.is_empty() {
         return Ok(());
@@ -926,13 +932,13 @@ async fn pair_pending(
             .is_some_and(|k| map.contains_key(&k))
     };
     if dry_run {
-        report.preview = preview(st, owner, &movements, &new, &mismatch).await?;
+        report.preview = preview(st, owner, &patterns, &movements, &new, &mismatch).await?;
     }
     // Movements dated before today (a backlog from an old start date or a catch-up) get one summary, not one notice each.
     let today = crate::state::local_date(now, &tz);
     let mut backlog = Vec::new();
     for movement in movements {
-        let applied = apply(st, owner, now, dry_run, &movement, &mismatch).await;
+        let applied = apply(st, owner, &patterns, now, dry_run, &movement, &mismatch).await;
         match applied {
             Ok((entries, waiting, booked)) => {
                 report.entries_created += entries;
@@ -961,6 +967,7 @@ async fn pair_pending(
 async fn preview(
     st: &AppState,
     owner: Uuid,
+    patterns: &[PatternRule],
     movements: &[Movement],
     new: &[Msg],
     mismatch: &impl Fn(u64) -> bool,
@@ -1037,12 +1044,15 @@ async fn preview(
             currency: txn.currency.to_owned(),
             occurred_at: txn.occurred_at,
             category: if status == "would_create" {
-                match (
-                    store::rule_category(&mut tx, &txn.merchant, kind).await?,
-                    bank_mail::rules::rule_of(&txn.template),
-                ) {
-                    (None, Some(r)) => store::template_category(&mut tx, r.id, kind).await?,
-                    (c, _) => c,
+                match store::rule_for(&mut tx, patterns, &txn.merchant, kind, false).await? {
+                    Applied::Ambiguous => None,
+                    Applied::Rule {
+                        category: Some(c), ..
+                    } => Some(c),
+                    _ => match bank_mail::rules::rule_of(&txn.template) {
+                        Some(r) => store::template_category(&mut tx, r.id, kind).await?,
+                        None => None,
+                    },
                 }
             } else {
                 None
@@ -1064,6 +1074,7 @@ fn movement_msgids(m: &Movement) -> &[u64] {
 async fn apply(
     st: &AppState,
     owner: Uuid,
+    patterns: &[PatternRule],
     now: OffsetDateTime,
     dry_run: bool,
     movement: &Movement,
@@ -1094,7 +1105,7 @@ async fn apply(
             (0, msgids.len())
         }
         Movement::Single { .. } | Movement::Transfer { .. } => {
-            match occurrence_for(&mut tx, movement).await? {
+            match occurrence_for(&mut tx, patterns, movement).await? {
                 Link::Ambiguous => {
                     // several recurring rules fit equally well: Review decides, nothing is guessed
                     let all = movement_msgids(movement);
@@ -1104,7 +1115,8 @@ async fn apply(
                     (0, 0)
                 }
                 link => {
-                    let (n, entry, fresh) = book_new(&mut tx, owner, movement, &link, now).await?;
+                    let (n, entry, fresh) =
+                        book_new(&mut tx, owner, patterns, movement, &link, now).await?;
                     let at = match movement {
                         Movement::Single { txn, .. } => txn.occurred_at,
                         Movement::Transfer { occurred_at, .. } => *occurred_at,
@@ -1127,7 +1139,7 @@ async fn apply(
             // Not bookable, or several rule occurrences fit: nothing is replaced (Review decides). The entries it
             // would replace never fulfil an occurrence (they would not be untouched), so the link does not depend on them.
             let link = if bookable(into) {
-                occurrence_for(&mut tx, into).await?
+                occurrence_for(&mut tx, patterns, into).await?
             } else {
                 Link::Ambiguous
             };
@@ -1142,7 +1154,8 @@ async fn apply(
                 Some(affected) => {
                     let ids: Vec<Uuid> = affected.iter().map(|e| e.id).collect();
                     let freed = store::delete_entries(&mut tx, &ids).await?;
-                    let (n, entry, _) = book_new(&mut tx, owner, into, &link, now).await?;
+                    let (n, entry, _) =
+                        book_new(&mut tx, owner, patterns, into, &link, now).await?;
                     store::mark_booked(&mut tx, &freed, Some(entry), now).await?;
                     (n, 0)
                 }
@@ -1229,7 +1242,11 @@ fn pick(found: Vec<Occurrence>, day: Date) -> Link {
 /// user's merchant rule for the mail's merchant (`store::recurring_rules`), its date within
 /// the rule's `match_days` of the movement's local date, not fulfilled yet. An occurrence not made yet counts only
 /// if the job would still make it (a date it already passed without an entry was deleted on purpose).
-async fn occurrence_for(tx: &mut PgConnection, movement: &Movement) -> Result<Link, AppError> {
+async fn occurrence_for(
+    tx: &mut PgConnection,
+    patterns: &[PatternRule],
+    movement: &Movement,
+) -> Result<Link, AppError> {
     let Movement::Single { account, txn, .. } = movement else {
         return Ok(Link::Free);
     };
@@ -1238,7 +1255,10 @@ async fn occurrence_for(tx: &mut PgConnection, movement: &Movement) -> Result<Li
         Kind::Income => ("income", money::Kind::Income),
         _ => return Ok(Link::Free),
     };
-    let rules = store::recurring_rules(tx, *account, kind, &txn.merchant).await?;
+    let rules = match store::recurring_rules(tx, patterns, *account, kind, &txn.merchant).await? {
+        Linked::Rules(r) => r,
+        Linked::Ambiguous => return Ok(Link::Ambiguous),
+    };
     if rules.is_empty() {
         return Ok(Link::Free);
     }
@@ -1296,6 +1316,7 @@ async fn occurrence_for(tx: &mut PgConnection, movement: &Movement) -> Result<Li
 async fn book_new(
     tx: &mut PgConnection,
     owner: Uuid,
+    patterns: &[PatternRule],
     movement: &Movement,
     link: &Link,
     now: OffsetDateTime,
@@ -1349,15 +1370,17 @@ async fn book_new(
             } else {
                 ("income", money::Kind::Income)
             };
-            // learned rule > the user's default category of the built-in rule > none
-            let (rule_cat, tags) = store::rule_for(tx, &txn.merchant, kind)
-                .await?
-                .unwrap_or_default();
-            let default_cat = match (rule_cat, bank_mail::rules::rule_of(&txn.template)) {
-                (None, Some(r)) => store::template_category(tx, r.id, kind).await?,
-                _ => None,
+            // merchant rule > the user's default category of the built-in rule > none; overlapping patterns: none
+            let applied = store::rule_for(tx, patterns, &txn.merchant, kind, true).await?;
+            let ambiguous = applied == Applied::Ambiguous;
+            let (category, tags) = match applied {
+                Applied::Rule { category, tags } => (category, tags),
+                _ => (None, Vec::new()),
             };
-            let category = rule_cat.or(default_cat);
+            let category = match (category, bank_mail::rules::rule_of(&txn.template)) {
+                (None, Some(r)) if !ambiguous => store::template_category(tx, r.id, kind).await?,
+                (c, _) => c,
+            };
             let review_state = if category.is_some() || !tags.is_empty() {
                 "guessed"
             } else {
@@ -2130,6 +2153,7 @@ mod tests {
         apply(
             &e.st,
             e.owner,
+            &[],
             OffsetDateTime::now_utc(),
             false,
             &up,
@@ -2303,6 +2327,7 @@ mod tests {
         apply(
             &e.st,
             e.owner,
+            &[],
             OffsetDateTime::now_utc(),
             false,
             &merge,
@@ -2369,6 +2394,7 @@ mod tests {
         apply(
             &e.st,
             e.owner,
+            &[],
             OffsetDateTime::now_utc(),
             false,
             &single(vec![11]),
@@ -2379,6 +2405,7 @@ mod tests {
         let second = apply(
             &e.st,
             e.owner,
+            &[],
             OffsetDateTime::now_utc(),
             false,
             &single(vec![12, 11]),
@@ -2617,6 +2644,10 @@ mod tests {
 
     /// The BAC fixture as another synthetic mail: its own authorisation code, amount and local time.
     fn bac_mail(f: &Fake, msgid: u64, auth: &str, amount: &str, when: &str) {
+        bac_mail_of(f, msgid, auth, amount, when, "COMERCIO PRUEBA 1");
+    }
+
+    fn bac_mail_of(f: &Fake, msgid: u64, auth: &str, amount: &str, when: &str, merchant: &str) {
         let path = format!(
             "{}/../bank_mail/tests/fixtures/bac/purchase-1.fixture.txt",
             env!("CARGO_MANIFEST_DIR")
@@ -2625,7 +2656,8 @@ mod tests {
             .unwrap()
             .replace("476527", auth)
             .replace("CRC 32,339.51", &format!("CRC {amount}"))
-            .replace("Nov 9, 2023, 18:29", when);
+            .replace("Nov 9, 2023, 18:29", when)
+            .replace("COMERCIO PRUEBA 1", merchant);
         f.mails.lock().unwrap().push(RawMail {
             msgid,
             internal_date: OffsetDateTime::now_utc(),
@@ -2947,7 +2979,14 @@ mod tests {
         f.add("bac", "purchase-1", 11);
         // a second charge the next morning, outside the pairing window of the first
         bac_mail(&f, 12, "476528", "32,339.51", "Nov 10, 2023, 09:00");
-        assert_eq!(run(&e, &f).await.entries_created, 2);
+        let r = run(&e, &f).await;
+        assert_eq!(
+            r.entries_created,
+            2,
+            "{r:?} {:?} {:?}",
+            flags(&e).await,
+            booked(&e).await
+        );
         let rules: Vec<_> = booked(&e).await.into_iter().map(|b| b.rule).collect();
         assert_eq!(rules, [Some(rule), None]);
     }
@@ -3572,7 +3611,7 @@ mod tests {
         .unwrap();
         drop(tx);
         assert_eq!(
-            (rule.merchant_norm, rule.origin.as_str()),
+            (rule.merchant_norm.unwrap(), rule.origin.as_str()),
             (store::normalise_merchant(RULE_TEXT), "manual")
         );
         assert_eq!(r.unlink().await, StatusCode::OK);
@@ -3700,5 +3739,244 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         assert_eq!(r.mail().await, (true, None));
+    }
+
+    // Regex merchant rules: `bank_rule.merchant_pattern` (see store::compile_pattern and pick_rule).
+
+    const VARIANT_A: &str = "SEGURO VIDA PLAN A";
+    const VARIANT_B: &str = "VIDA DEBITO EJEMPLO /2026-10-01 (REF 13268141)";
+    const VARIANTS: &str = r"seguro vida plan a|vida debito ejemplo .*";
+
+    /// A manual pattern rule of the owner, optionally with a category.
+    async fn pattern_rule(e: &Env, pattern: &str, category: Option<Uuid>) -> Uuid {
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        let id = sqlx::query_scalar!(
+            "INSERT INTO bank_rule (owner_id, merchant_pattern, category_id, origin)
+             VALUES (pw_uid(), $1, $2, 'manual') RETURNING id",
+            pattern,
+            category
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        id
+    }
+
+    /// A recurring rule linked to the bank rule `to` instead of the exact text `recurring_rule` links.
+    async fn recurring_linked_to(e: &Env, acct: Uuid, amount: &str, to: Uuid) -> Uuid {
+        let rule = recurring_rule(
+            e,
+            acct,
+            "expense",
+            amount,
+            "2023-10-09",
+            false,
+            "Otro texto",
+        )
+        .await;
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        sqlx::query!(
+            "UPDATE recurrence_rule SET bank_rule_id = $2 WHERE id = $1",
+            rule,
+            to
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        rule
+    }
+
+    async fn category(e: &Env, name: &str) -> Uuid {
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        let id = sqlx::query_scalar!(
+            "INSERT INTO category (owner_id, name, kind) VALUES ($1, $2, 'expense') RETURNING id",
+            e.owner,
+            name
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        id
+    }
+
+    async fn entry_category(e: &Env) -> Vec<(Option<Uuid>, String)> {
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        sqlx::query!("SELECT category_id, review_state FROM entry ORDER BY occurred_at")
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.category_id, r.review_state))
+            .collect()
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn one_pattern_fulfils_both_merchant_variants(pool: PgPool) {
+        let (e, acct) = rule_env(pool).await;
+        let p = pattern_rule(&e, VARIANTS, None).await;
+        let rule = recurring_linked_to(&e, acct, "32339.51", p).await;
+        let f = Fake::new();
+        bac_mail_of(
+            &f,
+            11,
+            "111111",
+            "32,339.51",
+            "Nov 9, 2023, 18:29",
+            VARIANT_A,
+        );
+        bac_mail_of(
+            &f,
+            12,
+            "222222",
+            "32,339.51",
+            "Dic 9, 2023, 18:29",
+            VARIANT_B,
+        );
+        assert_eq!(run(&e, &f).await.entries_created, 2);
+        let rows = booked(&e).await;
+        let got: Vec<_> = rows.iter().map(|b| (b.rule, b.day.as_deref())).collect();
+        assert_eq!(
+            got,
+            [
+                (Some(rule), Some("2023-11-09")),
+                (Some(rule), Some("2023-12-09"))
+            ]
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn an_exact_rule_beats_a_pattern(pool: PgPool) {
+        let (e, acct) = rule_env(pool).await;
+        let p = pattern_rule(&e, "comercio .*", None).await;
+        let _other = recurring_linked_to(&e, acct, "32339.51", p).await;
+        let exact = recurring_rule(
+            &e,
+            acct,
+            "expense",
+            "32339.51",
+            "2023-10-09",
+            false,
+            RULE_TEXT,
+        )
+        .await;
+        let f = Fake::new();
+        f.add("bac", "purchase-1", 11);
+        run(&e, &f).await;
+        let rows = booked(&e).await;
+        assert_eq!((rows.len(), rows[0].rule), (1, Some(exact)));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_learned_exact_rule_without_links_does_not_hide_a_linked_pattern(pool: PgPool) {
+        let (e, acct) = rule_env(pool).await;
+        let p = pattern_rule(&e, "comercio .*", None).await;
+        let rule = recurring_linked_to(&e, acct, "32339.51", p).await;
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        sqlx::query!(
+            "INSERT INTO bank_rule (owner_id, merchant_norm, origin) VALUES (pw_uid(), 'comercio prueba 1', 'learned')"
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let f = Fake::new();
+        f.add("bac", "purchase-1", 11);
+        run(&e, &f).await;
+        let rows = booked(&e).await;
+        assert_eq!((rows.len(), rows[0].rule), (1, Some(rule)));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn two_linked_patterns_that_match_send_the_mail_to_review(pool: PgPool) {
+        let (e, acct) = rule_env(pool).await;
+        let p1 = pattern_rule(&e, "comercio .*", None).await;
+        let p2 = pattern_rule(&e, ".* prueba 1", None).await;
+        recurring_linked_to(&e, acct, "32339.51", p1).await;
+        recurring_linked_to(&e, acct, "32339.51", p2).await;
+        let f = Fake::new();
+        f.add("bac", "purchase-1", 11);
+        assert_eq!(run(&e, &f).await.entries_created, 0);
+        assert_eq!(flags(&e).await, [(11, Some("posible_duplicado".into()))]);
+        assert!(booked(&e).await.is_empty());
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn overlapping_patterns_give_no_category_and_one_pattern_gives_its_own(pool: PgPool) {
+        let (e, acct) = rule_env(pool).await;
+        let _ = acct;
+        let (a, b) = (category(&e, "Seguros").await, category(&e, "Hogar").await);
+        pattern_rule(&e, "seguro .*", Some(a)).await;
+        pattern_rule(&e, ".* plan a", Some(b)).await;
+        pattern_rule(&e, "vida debito .*", Some(b)).await;
+        let f = Fake::new();
+        // overlaps two patterns: unreviewed, no category; only the third matches B: its category
+        bac_mail_of(
+            &f,
+            11,
+            "111111",
+            "1,000.00",
+            "Nov 9, 2023, 18:29",
+            VARIANT_A,
+        );
+        bac_mail_of(
+            &f,
+            12,
+            "222222",
+            "1,000.00",
+            "Nov 10, 2023, 18:29",
+            VARIANT_B,
+        );
+        run(&e, &f).await;
+        assert_eq!(
+            entry_category(&e).await,
+            [(None, "unreviewed".into()), (Some(b), "guessed".into())]
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_dry_run_previews_the_category_of_a_pattern_and_books_nothing(pool: PgPool) {
+        let e = setup(pool, "dry_run").await;
+        let acct = account(&e, "BAC", "CRC").await;
+        map(&e, "BAC", "card", "1111", "CRC", acct).await;
+        let cat = category(&e, "Seguros").await;
+        pattern_rule(&e, VARIANTS, Some(cat)).await;
+        let f = Fake::new();
+        bac_mail_of(
+            &f,
+            11,
+            "111111",
+            "1,000.00",
+            "Nov 9, 2023, 18:29",
+            VARIANT_B,
+        );
+        let r = run(&e, &f).await;
+        assert_eq!(r.entries_created, 0);
+        assert_eq!(r.preview.len(), 1);
+        assert_eq!(r.preview[0].category, Some(cat));
+        assert_eq!(owned(&e, "entry").await, 0);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_stored_pattern_that_no_longer_compiles_is_skipped(pool: PgPool) {
+        let (e, acct) = rule_env(pool).await;
+        let _ = acct;
+        let cat = category(&e, "Seguros").await;
+        pattern_rule(&e, "(sin cerrar", None).await;
+        pattern_rule(&e, VARIANTS, Some(cat)).await;
+        let f = Fake::new();
+        bac_mail_of(
+            &f,
+            11,
+            "111111",
+            "1,000.00",
+            "Nov 9, 2023, 18:29",
+            VARIANT_A,
+        );
+        let r = run(&e, &f).await;
+        assert_eq!((r.errors, r.entries_created), (0, 1));
+        assert_eq!(entry_category(&e).await, [(Some(cat), "guessed".into())]);
     }
 }

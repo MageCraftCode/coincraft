@@ -1013,8 +1013,8 @@ pub async fn list_rules(
 ) -> Result<Json<Vec<BankRuleOut>>, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
     let rows = sqlx::query!(
-        "SELECT id, merchant_norm, category_id, tag_ids, origin, hits FROM bank_rule
-         WHERE owner_id = pw_uid() ORDER BY merchant_norm"
+        r#"SELECT id, coalesce(merchant_norm, merchant_pattern) AS "merchant!", category_id, tag_ids, origin, hits
+           FROM bank_rule WHERE owner_id = pw_uid() ORDER BY 2"#
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -1026,7 +1026,7 @@ pub async fn list_rules(
             .map(|r| BankRuleOut {
                 charges: linked.remove(&r.id).unwrap_or_default(),
                 id: r.id,
-                merchant: r.merchant_norm,
+                merchant: r.merchant,
                 category_id: r.category_id,
                 tag_ids: r.tag_ids,
                 origin: r.origin,
@@ -3496,14 +3496,19 @@ mod tests {
             )
         );
         let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
-        let found = crate::bank_import::store::recurring_rules(
-            &mut tx,
-            fx.acc,
-            "expense",
-            "Fibranet  telecom",
-        )
-        .await
-        .unwrap();
+        let crate::bank_import::store::Linked::Rules(found) =
+            crate::bank_import::store::recurring_rules(
+                &mut tx,
+                &[],
+                fx.acc,
+                "expense",
+                "Fibranet  telecom",
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("ambiguous")
+        };
         assert_eq!(
             found.iter().map(|r| r.id.to_string()).collect::<Vec<_>>(),
             std::slice::from_ref(&rule)

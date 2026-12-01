@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, merchant_norm, category_id, tag_ids, origin, hits FROM bank_rule\n         WHERE owner_id = pw_uid() ORDER BY merchant_norm",
+  "query": "SELECT id, coalesce(merchant_norm, merchant_pattern) AS \"merchant!\", category_id, tag_ids, origin, hits\n           FROM bank_rule WHERE owner_id = pw_uid() ORDER BY 2",
   "describe": {
     "columns": [
       {
@@ -16,14 +16,9 @@
       },
       {
         "ordinal": 1,
-        "name": "merchant_norm",
+        "name": "merchant!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "bank_rule",
-            "name": "merchant_norm"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 2,
@@ -75,12 +70,12 @@
     },
     "nullable": [
       false,
-      false,
+      null,
       true,
       false,
       false,
       false
     ]
   },
-  "hash": "93fe47cab697d882a0cbbcebaa38ef9b8cd20569ec164d042002a92baa9a1f79"
+  "hash": "0766d39d1baf220bea19a34a7368aed6c84d9906907db2ea05fe90c788cebb37"
 }

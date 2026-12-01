@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.amount, r.variable, r.freq, r.interval, r.anchor, r.end_date, r.created_at,\n                  r.done_through, r.match_days, r.amount_tolerance,\n                  (SELECT e.amount FROM entry e WHERE e.rule_id = r.id ORDER BY e.occurrence_date DESC LIMIT 1) AS latest\n           FROM recurrence_rule r JOIN account a ON a.id = r.account_id\n           JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid() AND b.merchant_norm = $3\n           WHERE r.account_id = $1 AND r.kind = $2 AND a.owner_id = pw_uid()\n           ORDER BY r.id",
+  "query": "SELECT r.id, r.amount, r.variable, r.freq, r.interval, r.anchor, r.end_date, r.created_at,\n                  r.done_through, r.match_days, r.amount_tolerance,\n                  (SELECT e.amount FROM entry e WHERE e.rule_id = r.id ORDER BY e.occurrence_date DESC LIMIT 1) AS latest,\n                  b.id AS bank_rule, COALESCE(b.merchant_norm = $3, false) AS \"exact!\"\n           FROM recurrence_rule r JOIN account a ON a.id = r.account_id\n           JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid()\n           WHERE r.account_id = $1 AND r.kind = $2 AND a.owner_id = pw_uid()\n           ORDER BY r.id",
   "describe": {
     "columns": [
       {
@@ -129,6 +129,23 @@
         "name": "latest",
         "type_info": "Numeric",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "bank_rule",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_rule",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "exact!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -150,8 +167,10 @@
       true,
       false,
       true,
+      null,
+      false,
       null
     ]
   },
-  "hash": "7091365aa8d8a374983cba02c0fbfcd6712fc49b65f2a4ba616ed6f1ac11c02b"
+  "hash": "c10f8a3a8032276503ab2d7563ffb11ed973343b077663b25051ef38187307bf"
 }

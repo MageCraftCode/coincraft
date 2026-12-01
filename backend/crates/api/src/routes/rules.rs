@@ -525,7 +525,7 @@ pub async fn update(
                     return Err(AppError::Validation("invalid_transfer_rule"));
                 }
                 Some(
-                    crate::bank_import::store::merchant_rule(&mut tx, m, id)
+                    crate::bank_import::store::merchant_rule(&mut tx, m, false, id)
                         .await?
                         .0,
                 )
