@@ -10,7 +10,7 @@ async function send<T>(page: Page, method: 'post' | 'put', path: string, data: o
 	expect(response.ok(), await response.text()).toBe(true);
 	return response.json() as Promise<T>;
 }
-type Row = { id: string; kind: string; description: string };
+type Row = { id: string; kind: string; description: string; amount: string };
 const entries = async (page: Page) => (await (await page.request.get(`/api/entries?month=${crToday().slice(0, 7)}`)).json()) as Row[];
 
 async function setup(page: Page, info: TestInfo, suffix: string, second = 'CRC') {
@@ -120,6 +120,76 @@ test('transfer_offline_cannot_save_or_delete', async ({ page, context }, info) =
 	await expect(dialog.getByLabel('Amount', { exact: true })).not.toBeEditable();
 });
 
+test('delete_prefers_the_own_leg_and_the_one_sided_rest_is_deletable', async ({ page }, info) => {
+	const { user: owner, a: shared } = await setup(page, info, 'sided');
+	const guest = await makeUser(page, uniq(`e2e-del-own-${info.project.name}@example.test`));
+	const as = (data: object) => send(page, 'post', '/api/auth/login', data);
+	const share = (permission: string) => send(page, 'put', `/api/accounts/${shared.id}/shares`, { email: guest.email, permission });
+	await as(owner);
+	await share('edit');
+	await as(guest);
+	const own = await send<{ id: string }>(page, 'post', '/api/accounts', { name: 'E2E Own', currency: 'CRC', type: 'bank', initial_balance: '0' });
+	// The view-only leg is the source, so it is the one listed and the first of the pair.
+	await transfer(page, shared.id, own.id);
+	await as(owner);
+	await share('view');
+	await as(guest);
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E A.*⇄ E2E Own/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit transfer' });
+	await deleteAnd(page, dialog, true);
+	await expect(dialog).toHaveCount(0);
+
+	// Only the view-only side is left; its owner sees a one-sided movement, opened and deleted as an entry.
+	await as(owner);
+	const left = await entries(page);
+	expect(left).toHaveLength(1);
+	expect(left[0].amount).toBe('-700.0000');
+	await page.goto(`/expenses?entry=${left[0].id}`);
+	const survivor = page.getByRole('dialog', { name: 'Edit entry' });
+	await survivor.getByRole('button', { name: 'Show more' }).click();
+	await deleteAnd(page, survivor, true);
+	await expect(survivor).toHaveCount(0);
+	expect(await entries(page)).toHaveLength(0);
+});
+
+test('transfer_with_a_hidden_account_edits_and_deletes_both_legs', async ({ page }, info) => {
+	const { a, b } = await setup(page, info, 'hidden');
+	await transfer(page, a.id, b.id);
+	const hide = async (ids: string[]) => expect((await page.request.patch('/api/me', { data: { hidden_accounts: ids }, headers: { origin } })).ok()).toBe(true);
+	await hide([b.id]);
+	await page.goto('/expenses');
+	await page.getByRole('listitem').getByRole('button', { name: /E2E move/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit transfer' });
+	await expect(dialog.getByLabel('To account')).toHaveValue('');
+	await dialog.getByLabel('Amount', { exact: true }).fill('900');
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog).toHaveCount(0);
+	await hide([]);
+	expect((await entries(page)).map((e) => e.amount).sort()).toEqual(['-900.0000', '900.0000']);
+	await hide([b.id]);
+	await page.reload();
+	await page.getByRole('listitem').getByRole('button', { name: /E2E move/ }).click();
+	await expect(dialog.getByLabel('To account')).toHaveValue('');
+	await deleteAnd(page, dialog, true);
+	await expect(dialog).toHaveCount(0);
+	await hide([]);
+	expect(await entries(page)).toHaveLength(0);
+});
+
+test('expense_offline_offers_no_delete', async ({ page, context }, info) => {
+	const { a } = await setup(page, info, 'offexp');
+	await send(page, 'post', '/api/entries', { kind: 'expense', amount: '10', account_id: a.id, occurred_at: crAt('00:10'), description: 'E2E offline expense', idempotency_key: crypto.randomUUID() });
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E offline expense/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit entry' });
+	await dialog.getByRole('button', { name: 'Show more' }).click();
+	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeVisible();
+	await context.setOffline(true);
+	await expect(dialog.getByRole('status').filter({ hasText: 'read-only while offline' })).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
+});
+
 /** Both ends of the zone (panel's left edge to 5 px before the pill, full row height) focus the amount. */
 async function expectHitArea(page: Page, dialog: Locator, name: string) {
 	const input = dialog.getByLabel(name, { exact: true });
@@ -136,6 +206,13 @@ async function expectHitArea(page: Page, dialog: Locator, name: string) {
 	await dialog.getByLabel('Description').focus();
 	await page.mouse.click(pill!.x - 2, box!.y + box!.height / 2);
 	await expect(input).not.toBeFocused();
+	// A click away from the number must not drop the caret in front of it: typing appends.
+	await input.fill('100');
+	await dialog.getByLabel('Description').focus();
+	await page.mouse.click(left, box!.y + box!.height / 2);
+	await page.keyboard.type('5');
+	await expect(input, `${name} caret`).toHaveValue('1005');
+	await input.fill('');
 }
 
 test('amount_hit_area_of_expense_and_income', async ({ page }, info) => {
