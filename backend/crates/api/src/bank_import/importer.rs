@@ -1832,6 +1832,7 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         ))
         .unwrap();
+        assert!(raw.contains("Nov 9, 2023, 18:29"));
         for m in 1..=12u8 {
             let at = time::Date::from_calendar_date(2024, m.try_into().unwrap(), 15)
                 .unwrap()
