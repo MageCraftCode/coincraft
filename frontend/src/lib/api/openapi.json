@@ -2150,6 +2150,43 @@
         }
       }
     },
+    "/bank-import/rules/preview": {
+      "get": {
+        "summary": "The parsed-mail merchants a pattern would match, before saving it.",
+        "operationId": "get_bank_import_rules_preview",
+        "parameters": [
+          {
+            "name": "pattern",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatternPreviewOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/bank-import/rules/{id}": {
       "delete": {
         "operationId": "delete_bank_import_rules_id",
@@ -7316,6 +7353,10 @@
           "merchant": {
             "type": "string"
           },
+          "pattern": {
+            "type": "boolean",
+            "description": "`merchant` is a regex (whole normalised merchant, case-insensitive, at most 200 characters, never matching\nthe empty text; at most 100 per user) instead of an exact merchant."
+          },
           "tag_ids": {
             "type": "array",
             "items": {
@@ -7331,6 +7372,7 @@
         "required": [
           "id",
           "merchant",
+          "pattern",
           "tag_ids",
           "origin",
           "hits",
@@ -7361,11 +7403,15 @@
           },
           "merchant": {
             "type": "string",
-            "description": "Normalised: lower case, single spaces."
+            "description": "Normalised (lower case, single spaces), or the pattern text when `pattern`."
           },
           "origin": {
             "type": "string",
             "description": "`learned` | `manual`."
+          },
+          "pattern": {
+            "type": "boolean",
+            "description": "`merchant` is a regex matched against the whole normalised merchant, not an exact merchant."
           },
           "tag_ids": {
             "type": "array",
@@ -10552,6 +10598,39 @@
         },
         "additionalProperties": false
       },
+      "PatternMatchOut": {
+        "type": "object",
+        "required": [
+          "merchant",
+          "mails",
+          "last_at",
+          "exact_wins",
+          "overlaps"
+        ],
+        "properties": {
+          "exact_wins": {
+            "type": "boolean",
+            "description": "An exact rule for this merchant exists and wins over any pattern."
+          },
+          "last_at": {
+            "type": "string",
+            "description": "`dd/MM/yy HH:mm` in the user's timezone: the newest of them."
+          },
+          "mails": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Parsed mails of this merchant."
+          },
+          "merchant": {
+            "type": "string",
+            "description": "Normalised merchant as the parsed mails carry it."
+          },
+          "overlaps": {
+            "type": "boolean",
+            "description": "Another stored pattern rule matches this merchant too (two patterns on one merchant are ambiguous)."
+          }
+        }
+      },
       "PatternMute": {
         "type": "object",
         "required": [
@@ -10652,6 +10731,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "PatternPreviewOut": {
+        "type": "object",
+        "required": [
+          "matches",
+          "more"
+        ],
+        "properties": {
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PatternMatchOut"
+            },
+            "description": "The newest 100 matching merchants by last mail."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More than 100 merchants match."
+          }
+        }
       },
       "PayoffIn": {
         "type": "object",
@@ -11671,7 +11770,8 @@
           "freq",
           "interval",
           "anchor",
-          "match_days"
+          "match_days",
+          "bank_merchant_pattern"
         ],
         "properties": {
           "account_id": {
@@ -11698,7 +11798,11 @@
               "string",
               "null"
             ],
-            "description": "That merchant rule's text (normalised)."
+            "description": "That merchant rule's text (normalised), or its pattern when `bank_merchant_pattern`."
+          },
+          "bank_merchant_pattern": {
+            "type": "boolean",
+            "description": "`bank_merchant` is a regex pattern, not an exact merchant."
           },
           "bank_rule_id": {
             "type": [
@@ -11797,6 +11901,10 @@
               "null"
             ],
             "description": "The merchant as it appears in the bank mail (account owner only; not for a transfer): links this rule to the\ncaller's merchant rule for it, made when missing, so imported movements fulfil the rule. That rule also\ncategorises the merchant's future mails. `null` unlinks and keeps the merchant rule; absent leaves it."
+          },
+          "bank_merchant_pattern": {
+            "type": "boolean",
+            "description": "`bank_merchant` is a regex matched against the whole normalised merchant (case-insensitive, at most 200\ncharacters, never empty-matching), not an exact merchant. Needs a `bank_merchant` text."
           },
           "category_id": {
             "type": [

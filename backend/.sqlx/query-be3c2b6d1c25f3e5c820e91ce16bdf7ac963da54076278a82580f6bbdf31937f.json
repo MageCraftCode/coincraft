@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, category_id, tag_ids FROM bank_rule WHERE owner_id = pw_uid() AND merchant_norm = $1",
+  "query": "INSERT INTO bank_rule (owner_id, merchant_norm, merchant_pattern, origin, category_id)\n         VALUES (pw_uid(), $1, $2, 'manual',\n                 (SELECT c.id FROM recurrence_rule r JOIN category c ON c.id = r.category_id\n                  WHERE r.id = $3 AND c.owner_id = pw_uid() AND NOT c.archived))\n         RETURNING id, category_id",
   "describe": {
     "columns": [
       {
@@ -24,29 +24,19 @@
             "name": "category_id"
           }
         }
-      },
-      {
-        "ordinal": 2,
-        "name": "tag_ids",
-        "type_info": "UuidArray",
-        "origin": {
-          "Table": {
-            "table": "bank_rule",
-            "name": "tag_ids"
-          }
-        }
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Text",
+        "Text",
+        "Uuid"
       ]
     },
     "nullable": [
       false,
-      true,
-      false
+      true
     ]
   },
-  "hash": "9f6a998ab4ee6ff7362ee5d59f1346d4e2faba862b376585dda5c6b8f1d673b1"
+  "hash": "be3c2b6d1c25f3e5c820e91ce16bdf7ac963da54076278a82580f6bbdf31937f"
 }

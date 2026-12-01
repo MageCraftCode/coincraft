@@ -35,7 +35,7 @@ test('merchant_rule_links_planned_charges_with_margins', async ({ page }) => {
 	await page.goto('/settings?tab=bank-import');
 	await page.getByRole('button', { name: 'New rule' }).click();
 	const dialog = page.getByRole('dialog', { name: 'New rule' });
-	await dialog.getByLabel('Merchant').fill('FIBRANET TELECOM CIUDAD EJEMPLO');
+	await dialog.getByRole('textbox', { name: 'Merchant' }).fill('FIBRANET TELECOM CIUDAD EJEMPLO');
 	await dialog.getByLabel('Category').selectOption(category.id);
 	await expect(dialog.getByText('No charge linked')).toBeVisible();
 	await shot(page, 'rulelink-new');
