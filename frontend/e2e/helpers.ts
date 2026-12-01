@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { crAtFrom } from './crtime';
 
 export const ADMIN = process.env.E2E_ADMIN_EMAIL ?? 'e2e-admin@example.test';
 export const PW = process.env.E2E_ADMIN_PASSWORD!;
@@ -112,8 +113,8 @@ export function pastDay(latest: string): string {
 	const [day, time] = new Date().toLocaleString('sv-SE', { timeZone: 'America/Costa_Rica' }).split(' ');
 	return time.slice(0, 5) > latest ? day : new Date(Date.parse(`${day}T12:00:00Z`) - 864e5).toISOString().slice(0, 10);
 }
-/** `YYYY-MM-DDTHH:mm` for `time` on `day` (default today); today's seeds move to yesterday when `time` is still ahead. Keeps order only if one `pastDay` serves the whole test. */
-export const crAt = (time: string, day = crToday()) => `${day === crToday() ? pastDay(time) : day}T${time}`;
+/** `YYYY-MM-DDTHH:mm` for `time` on `day` (default today); a time still ahead today is clamped to now (see crtime.ts), never moved to another day. */
+export const crAt = (time: string, day?: string) => crAtFrom(Date.now(), time, day);
 
 /** Press keypad keys ("12,5" or "00"): digits one by one, "00" as its own key. */
 export async function typeAmount(dialog: Locator, keys: string) {

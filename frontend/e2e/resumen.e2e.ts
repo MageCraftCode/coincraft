@@ -152,8 +152,13 @@ test('day_chart_tooltip_and_income_only_bar', async ({ page }, info) => {
 	await expect(tip).toContainText('₡1,000.00');
 	await expect(tip).toContainText('₡5,000.00');
 	await expect(tip).toContainText('+₡4,000.00');
-	await day.press('ArrowLeft'); // the previous day of the month has no entries
-	await expect(tip).not.toContainText('₡5,000.00');
+	if (crToday().endsWith('-01')) {
+		await day.press('ArrowRight'); // day 2 is in the future: "no data" instead of the Net row
+		await expect(page.getByRole('status').filter({ hasText: 'no data' })).toBeVisible();
+	} else {
+		await day.press('ArrowLeft'); // the previous day of the month has no entries
+		await expect(tip).not.toContainText('₡5,000.00');
+	}
 	await day.hover();
 	await expect(tip).toContainText('₡5,000.00');
 });
