@@ -180,7 +180,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         (
             "accounts",
             "Visible accounts with balances (decimal strings), in the order the user set.",
-            none,
+            none.clone(),
         ),
         (
             "categories",
@@ -242,6 +242,11 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
             "review",
             "Bank-import Review queue (no raw mail text).",
             json!({"tab": {"type": "string", "enum": ["pending", "unparsed", "unmapped", "ambiguous", "ignored"]}}),
+        ),
+        (
+            "recurring_rules",
+            "The recurring rules of every account the user can see, with the bank merchant each is linked to (`bank_merchant`, null = not linked: imported movements will not fulfil it).",
+            json!({}),
         ),
         (
             "fx_rate",
@@ -415,23 +420,27 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         (
             "create_recurring",
             "Create a recurring rule (freq: weekly, monthly or yearly). `kind` is expense, income or transfer; a transfer also needs `to_account_id` (same owner as `account_id`, no category, tags or `variable`): `amount` is what leaves `account_id`, and across currencies the received amount is converted at each occurrence's date rate and editable when confirming. `anchor` is the first YYYY-MM-DD. `match_days` (0-15, default 3): how many days off its date a bank-imported movement may be and still fulfil an occurrence. `amount_tolerance` (decimal string >= 0, absent = no limit): how far a bank-imported amount may be from the occurrence's and still fulfil it. `idempotency_key` is required.",
-            props(&[
-                ("account_id", "string"),
-                ("kind", "string"),
-                ("to_account_id", "string"),
-                ("amount", "string"),
-                ("category_id", "string"),
-                ("tag_ids", "array"),
-                ("description", "string"),
-                ("variable", "boolean"),
-                ("freq", "string"),
-                ("interval", "integer"),
-                ("anchor", "string"),
-                ("end_date", "string"),
-                ("match_days", "integer"),
-                ("amount_tolerance", "string"),
-                ("idempotency_key", "string"),
-            ]),
+            {
+                let mut p = props(&[
+                    ("account_id", "string"),
+                    ("kind", "string"),
+                    ("to_account_id", "string"),
+                    ("amount", "string"),
+                    ("category_id", "string"),
+                    ("tag_ids", "array"),
+                    ("description", "string"),
+                    ("variable", "boolean"),
+                    ("freq", "string"),
+                    ("interval", "integer"),
+                    ("anchor", "string"),
+                    ("end_date", "string"),
+                    ("match_days", "integer"),
+                    ("amount_tolerance", "string"),
+                    ("idempotency_key", "string"),
+                ]);
+                p["kind"]["enum"] = json!(["expense", "income", "transfer"]);
+                p
+            },
         ),
         (
             "update_recurring",
@@ -449,6 +458,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
                 ("end_date", "string"),
                 ("match_days", "integer"),
                 ("amount_tolerance", "string"),
+                ("bank_merchant", "string"),
             ]),
         ),
         (
@@ -521,7 +531,7 @@ fn scopes_of(tool: &str) -> &'static [&'static str] {
         }
         "delete_budget" | "delete_recurring" => &["budgets:write", "delete"],
         "whoami" | "accounts" | "categories" | "tags" | "entries" | "entry" | "summary"
-        | "graphs" | "budgets" | "planning" | "review" | "fx_rate" => &["read"],
+        | "graphs" | "budgets" | "planning" | "review" | "fx_rate" | "recurring_rules" => &["read"],
         // A tool added without a line here is callable by nobody.
         _ => &["none"],
     }
@@ -998,6 +1008,10 @@ async fn call_tool(
         }
         "accounts" | "categories" | "tags" | "summary" | "graphs" | "planning" => {
             api_get(m, token, &format!("/{name}"), &query(args, schema, &all)?).await
+        }
+        "recurring_rules" => {
+            query(args, schema, &[])?;
+            api_get(m, token, "/rules", "").await
         }
         "budgets" => {
             let q = query(args, schema, &["month"])?;

@@ -35,6 +35,8 @@ into your own accounts); the rule, its category and its links are saved together
 matched: the movement is booked as a plain entry, even if its text equals the charge's description. *Unlink* only
 removes the link.
 
+A connected agent can link a charge without the web page: the MCP `update_recurring` tool takes `bank_merchant`, the merchant as the bank writes it (`null` unlinks), and `recurring_rules` shows which charges are still unlinked. It creates the merchant rule when missing, and that rule also categorises the merchant's future mails.
+
 ![My rules with a merchant rule that pays two planned charges](../images/bank-rules-list.png)
 
 ![A merchant rule with two linked charges and their margins](../images/bank-rule-links.png)

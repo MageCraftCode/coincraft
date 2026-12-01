@@ -11,6 +11,7 @@ New migrations 0036 to 0052 (two-factor-disabled notice, instance settings, acti
 
 ### Added
 
+- MCP: `recurring_rules` lists the recurring rules with the bank merchant each is linked to, and `update_recurring` takes `bank_merchant` (`PATCH /api/rules/{id}`) to link a rule to a merchant, or `null` to unlink; account owner only. `create_recurring` lists `transfer` among its kinds.
 - Account order: each user orders their accounts by dragging or with the arrows, in the accounts panel and in Settings, Accounts; the entry form, the panel and the MCP `accounts` tool follow it (`PUT /accounts/order`; `sort_order` stays as a tiebreak; migration 0052).
 - Settings: choose the side of the + button on small screens (migration 0051); the tag picker searches as you type and offers to create the tag, and Enter picks an exact match or creates it.
 - `just deploy` (`deploy/deploy.sh`): one command to upgrade the stack in `COINCRAFT_STACK`. It builds the committed `main`, dumps the database, migrates, switches and waits for health; it rolls back to the previous image if the switch fails before any migration ran, and otherwise leaves the app stopped with the dump path printed. Prunes old rollback images and dumps (`COINCRAFT_DEPLOY_KEEP`).

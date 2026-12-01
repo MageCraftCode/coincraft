@@ -7349,7 +7349,7 @@
             "items": {
               "$ref": "#/components/schemas/LinkedChargeOut"
             },
-            "description": "The recurring rules linked to it (`PATCH /rules/{id}` with `bank_rule_id`) that the caller can see."
+            "description": "The recurring rules linked to it (`PATCH /rules/{id}` with `bank_merchant`) that the caller can see."
           },
           "hits": {
             "type": "integer",
@@ -11790,6 +11790,13 @@
               "string",
               "null"
             ]
+          },
+          "bank_merchant": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The merchant as it appears in the bank mail (account owner only; not for a transfer): links this rule to the\ncaller's merchant rule for it, made when missing, so imported movements fulfil the rule. That rule also\ncategorises the merchant's future mails. `null` unlinks and keeps the merchant rule; absent leaves it."
           },
           "category_id": {
             "type": [

@@ -403,6 +403,11 @@ pub struct RulePatch {
     /// `null` clears it (no limit).
     #[serde(default, deserialize_with = "crate::util::double_option")]
     amount_tolerance: Option<Option<String>>,
+    /// The merchant as it appears in the bank mail (account owner only; not for a transfer): links this rule to the
+    /// caller's merchant rule for it, made when missing, so imported movements fulfil the rule. That rule also
+    /// categorises the merchant's future mails. `null` unlinks and keeps the merchant rule; absent leaves it.
+    #[serde(default, deserialize_with = "crate::util::double_option")]
+    bank_merchant: Option<Option<String>>,
 }
 
 /// The rule when the caller may write its account; 404 not visible, 403 view only.
@@ -512,6 +517,29 @@ pub async fn update(
     )
     .execute(&mut *tx)
     .await?;
+    if let Some(m) = &r.bank_merchant {
+        crate::bank_import::store::own_rule(&mut tx, id).await?;
+        let link = match m {
+            Some(m) => {
+                if kind == "transfer" {
+                    return Err(AppError::Validation("invalid_transfer_rule"));
+                }
+                Some(
+                    crate::bank_import::store::merchant_rule(&mut tx, m, id)
+                        .await?
+                        .0,
+                )
+            }
+            None => None,
+        };
+        sqlx::query!(
+            "UPDATE recurrence_rule SET bank_rule_id = $2 WHERE id = $1",
+            id,
+            link
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
     let out = fetch(&mut tx, Some(id))
         .await?
         .pop()

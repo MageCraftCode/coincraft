@@ -90,7 +90,7 @@ async fn session_and_every_read_tool(pool: PgPool) {
     );
     let list = json!({"jsonrpc":"2.0","id":2,"method":"tools/list"});
     let (_, b) = rpc(&app, Some(&t), "localhost", None, list).await;
-    assert_eq!(b["result"]["tools"].as_array().unwrap().len(), 12);
+    assert_eq!(b["result"]["tools"].as_array().unwrap().len(), 13);
 
     let cases = [
         ("whoami", json!({})),
@@ -107,6 +107,7 @@ async fn session_and_every_read_tool(pool: PgPool) {
         ("budgets", json!({"month":"2026-10"})),
         ("planning", json!({})),
         ("review", json!({"tab":"pending"})),
+        ("recurring_rules", json!({})),
     ];
     let mut all = String::new();
     for (n, a) in cases {
@@ -475,7 +476,7 @@ async fn write_tools_are_listed_by_scope(pool: PgPool) {
             && !has(&nd, "delete_budget")
     );
     let a = names(&w.app, &w.all).await;
-    assert_eq!(a.len(), 12 + 17);
+    assert_eq!(a.len(), 13 + 17);
     // scope refusal on call, not just on the list
     for (n, args) in [
         ("create_entry", json!({"account_id": w.fx.acc})),
@@ -956,7 +957,7 @@ async fn schemas_carry_required_and_enums_the_server_accepts(pool: PgPool) {
     );
     assert_eq!(
         rec["properties"]["kind"]["enum"],
-        json!(["expense", "income"])
+        json!(["expense", "income", "transfer"])
     );
     assert!(
         rec["required"]
@@ -978,6 +979,116 @@ async fn schemas_carry_required_and_enums_the_server_accepts(pool: PgPool) {
     // the old, wrong spelling gets a code, not a crash
     let bad = json!({"account_id": w.fx.acc, "kind": "expense", "amount": "3", "freq": "month", "anchor": "2026-12-01", "idempotency_key": "bad"});
     assert!(call(&w.app, &w.all, "create_recurring", bad).await.0);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn recurring_rules_are_listed_and_linked_to_a_bank_merchant(pool: PgPool) {
+    let w = wsetup(pool).await;
+    let t = &w.all;
+    let r = json!({"account_id": w.fx.acc, "kind": "expense", "amount": "15000", "freq": "monthly", "anchor": "2026-11-01",
+                   "description": "internet", "idempotency_key": "bm1"});
+    let rid = call(&w.app, t, "create_recurring", r).await.1["id"].clone();
+    let listed = call(&w.app, &w.read, "recurring_rules", json!({})).await.1;
+    assert_eq!(listed[0]["id"], rid);
+    assert_eq!(listed[0]["bank_merchant"], Value::Null);
+    // another user sees none of it
+    assert_eq!(
+        call(&w.app, &w.stranger, "recurring_rules", json!({}))
+            .await
+            .1,
+        json!([])
+    );
+    // link, then unlink
+    let (err, u) = call(
+        &w.app,
+        t,
+        "update_recurring",
+        json!({"id": rid, "bank_merchant": "Fibranet  Telecom"}),
+    )
+    .await;
+    assert!(!err && u["bank_merchant"] == "fibranet telecom", "{u}");
+    assert_eq!(
+        call(&w.app, &w.read, "recurring_rules", json!({})).await.1[0]["bank_merchant"],
+        "fibranet telecom"
+    );
+    let (err, u) = call(
+        &w.app,
+        t,
+        "update_recurring",
+        json!({"id": rid, "bank_merchant": null}),
+    )
+    .await;
+    assert!(!err && u["bank_merchant"].is_null(), "{u}");
+    // a read token cannot link; the rule of another user is not found
+    let forbidden = (true, json!({"code": "forbidden"}));
+    assert_eq!(
+        call(
+            &w.app,
+            &w.read,
+            "update_recurring",
+            json!({"id": rid, "bank_merchant": "x"})
+        )
+        .await,
+        forbidden
+    );
+    assert_eq!(
+        call(
+            &w.app,
+            &w.stranger,
+            "update_recurring",
+            json!({"id": rid, "bank_merchant": "x"})
+        )
+        .await,
+        (true, json!({"code": "not_found"}))
+    );
+    // an editor of the account is refused: only the owner links
+    let c = login(w.app.clone(), "editor@x.io", PW).await;
+    let ed = token(w.app.clone(), &c, &["read", "budgets:write"]).await;
+    assert_eq!(
+        call(
+            &w.app,
+            &ed,
+            "update_recurring",
+            json!({"id": rid, "bank_merchant": "x"})
+        )
+        .await,
+        forbidden
+    );
+    // a transfer rule cannot be linked
+    let acc2 = own_account_and_category(&w.pool, w.fx.owner).await.0;
+    let tr = json!({"account_id": w.fx.acc, "to_account_id": acc2, "kind": "transfer", "amount": "10", "freq": "monthly",
+                    "anchor": "2026-11-01", "idempotency_key": "bm2"});
+    let (err, tr) = call(&w.app, t, "create_recurring", tr).await;
+    assert!(!err, "{tr}");
+    assert_eq!(
+        call(
+            &w.app,
+            t,
+            "update_recurring",
+            json!({"id": tr["id"], "bank_merchant": "x"})
+        )
+        .await,
+        (true, json!({"code": "invalid_transfer_rule"}))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn recurring_rules_is_closed_on_the_public_tunnel(pool: PgPool) {
+    let mut st = state(pool);
+    st.proxies.tunnel_peers = vec!["172.30.0.0/24".parse().unwrap()];
+    make_user(&st, "a@x.io", PW, false).await;
+    let app = crate::app(st, "/nonexistent");
+    let c = login(app.clone(), "a@x.io", PW).await;
+    let t = token(app.clone(), &c, &["read"]).await;
+    let (s, _) = rpc(
+        &app,
+        Some(&t),
+        "localhost",
+        Some("172.30.0.2"),
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"recurring_rules","arguments":{}}}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

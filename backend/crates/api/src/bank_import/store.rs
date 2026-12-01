@@ -518,6 +518,59 @@ pub fn normalise_merchant(s: &str) -> String {
         .to_lowercase()
 }
 
+/// 404 when the recurring rule is not visible, 403 when its account is not the caller's: only the account owner's
+/// imports can ever fulfil it (`account_map` maps to own accounts only).
+pub async fn own_rule(tx: &mut PgConnection, rule: Uuid) -> Result<(), AppError> {
+    let own = sqlx::query_scalar!(
+        r#"SELECT a.owner_id = pw_uid() AS "own!" FROM recurrence_rule r JOIN account a ON a.id = r.account_id
+           WHERE r.id = $1"#,
+        rule
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound)?;
+    if own {
+        Ok(())
+    } else {
+        Err(AppError::Forbidden)
+    }
+}
+
+/// The caller's merchant rule for `merchant` and, when it had to be made, the category it got. An existing one is
+/// left as it is; a new one takes the category of recurring `rule` when that is the caller's and not archived.
+/// Without one the rule only holds the link, which the importer accepts (it books by link, not by category).
+pub async fn merchant_rule(
+    tx: &mut PgConnection,
+    merchant: &str,
+    rule: Uuid,
+) -> Result<(Uuid, Option<Option<Uuid>>), AppError> {
+    let merchant = normalise_merchant(merchant);
+    if merchant.is_empty() || merchant.chars().count() > 200 || merchant.contains('\0') {
+        return Err(AppError::Validation("invalid_merchant"));
+    }
+    let existing = sqlx::query_scalar!(
+        "SELECT id FROM bank_rule WHERE owner_id = pw_uid() AND merchant_norm = $1",
+        merchant
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(id) = existing {
+        return Ok((id, None));
+    }
+    let b = sqlx::query!(
+        "INSERT INTO bank_rule (owner_id, merchant_norm, origin, category_id)
+         VALUES (pw_uid(), $1, 'manual',
+                 (SELECT c.id FROM recurrence_rule r JOIN category c ON c.id = r.category_id
+                  WHERE r.id = $2 AND c.owner_id = pw_uid() AND NOT c.archived))
+         RETURNING id, category_id",
+        merchant,
+        rule
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    Ok((b.id, Some(b.category_id)))
+}
+
 /// What a rule contributes to a new entry of `kind`: a category of that kind (if still valid) and the tags that
 /// still exist. None when no rule matches or nothing of it applies.
 pub async fn rule_for(
