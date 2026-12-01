@@ -8,12 +8,20 @@ export type AuthCheck = (signal: AbortSignal) => Promise<AuthReachability>;
 export const connectivity = $state({
 	status: 'checking' as ConnectionState,
 	checking: false,
-	dialogOpen: false
+	dialogOpen: false,
+	/** Non-zero flags an unstable connection (shown only while online): drops in the window at the latest one. */
+	unstableDrops: 0
 });
 
 const retryDelays = [500, 1500];
 const timeoutMs = 3500;
 const visiblePollMs = 10_000;
+const dropWindowMs = 600_000;
+const dropsForUnstable = 3;
+let drops: number[] = [];
+let stableTimer: ReturnType<typeof setTimeout> | undefined;
+let settledStatus: ConnectionState = 'checking';
+let manualCheck = false;
 let healthState: 'checking' | 'online' | 'offline' | 'serverUnavailable' | 'unconfirmed' = 'checking';
 let authState: AuthReachability | 'checking' = 'checking';
 let transportState: 'offline' | 'serverUnavailable' | null = null;
@@ -71,6 +79,29 @@ function updateStatus() {
 	else if (healthState === 'offline' || authState === 'offline' || transportState === 'offline') connectivity.status = 'offline';
 	else if (healthState === 'online' && authState === 'loaded') connectivity.status = 'online';
 	else connectivity.status = 'checking';
+	trackDrops();
+}
+
+// Module state on purpose: it survives page navigation (which restarts the probes) and is lost on reload.
+function trackDrops() {
+	const status = connectivity.status;
+	if (status === 'checking') return;
+	const dropped = settledStatus === 'online' && (status === 'offline' || status === 'serverUnavailable') && !manualCheck;
+	settledStatus = status;
+	if (!dropped) return;
+	const now = Date.now();
+	drops = [...drops.filter((at) => now - at < dropWindowMs), now];
+	// Once flagged, any further drop keeps the flag and restarts the countdown.
+	if (drops.length >= dropsForUnstable || connectivity.unstableDrops) connectivity.unstableDrops = drops.length;
+	if (stableTimer) clearTimeout(stableTimer);
+	stableTimer = setTimeout(resetDrops, dropWindowMs);
+}
+
+function resetDrops() {
+	if (stableTimer) clearTimeout(stableTimer);
+	stableTimer = undefined;
+	drops = [];
+	connectivity.unstableDrops = 0;
 }
 
 export function currentSessionEpoch() {
@@ -116,8 +147,9 @@ export function invalidateConnectionSession() {
 	failedPath = recoveredPath = null;
 	lastCheckAt = 0;
 	lastAuthCheckAt = 0;
-	connectivity.status = 'checking';
-	connectivity.checking = false;
+	connectivity.status = settledStatus = 'checking';
+	connectivity.checking = manualCheck = false;
+	resetDrops();
 	resetConnectionDialog();
 }
 
@@ -232,6 +264,7 @@ export function probe(authCheck: AuthCheck, manual = false, silent = false): Pro
 	if (!silent) healthState = 'checking';
 	if (!useRecentAuth) authState = 'checking';
 	connectivity.checking = true;
+	manualCheck = manual;
 	if (!silent) updateStatus();
 	const timeout = setTimeout(() => abortController.abort(), timeoutMs);
 
@@ -280,7 +313,7 @@ export function probe(authCheck: AuthCheck, manual = false, silent = false): Pro
 			if (controller === abortController) controller = null;
 			if (activeCheck === request) {
 				activeCheck = null;
-				connectivity.checking = false;
+				connectivity.checking = manualCheck = false;
 			}
 		}
 	})();
@@ -342,7 +375,7 @@ export function startConnectivity(authCheck: AuthCheck) {
 		controller?.abort();
 		controller = null;
 		activeCheck = null;
-		connectivity.checking = false;
+		connectivity.checking = manualCheck = false;
 		connectivityCleanups.delete(stop);
 	};
 	connectivityCleanups.add(stop);

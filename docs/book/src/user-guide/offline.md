@@ -10,6 +10,8 @@ CoinCraft can keep an explicitly downloaded, read-only copy of your entries on t
 
 The app shell and data must have been loaded at least once while online. A first sign-in, a new device, or a period that has not been downloaded requires a connection. After a successful download, the app can show cached entries while the server is unreachable. The downloaded range and its last update time are shown in the app.
 
+The icon next to the notifications bell shows the connection status; select it for details. It turns amber when the connection has dropped three or more times within 10 minutes, and green again after 10 minutes without drops.
+
 A download reads several server endpoints over an interval; it is not one server-side transaction. CoinCraft publishes the local snapshot only after all requested reads succeed. If a refresh fails, the last complete local snapshot remains available and is still marked with its previous update time.
 
 ## What is available
