@@ -79,9 +79,9 @@ test('pattern_rule_is_probed_created_and_listed', async ({ page }) => {
 	await activeSource(page, 'pattern');
 	const dialog = await newPatternDialog(page);
 	const input = dialog.getByRole('textbox', { name: 'Pattern', exact: true });
-	await input.fill('(comercio|servicio) .*');
+	await input.fill('(comercio|servicio) .*\\d*');
 	await dialog.getByRole('button', { name: 'Test' }).click();
-	await expect(dialog.getByRole('status')).toHaveText('2 merchants match');
+	await expect(dialog.getByRole('status')).toContainText('2 merchants match');
 	await expect(dialog.getByText('All your emails')).toBeVisible();
 	await expect(dialog.getByText('comercio prueba 1')).toBeVisible();
 	await expect(dialog.getByText('servicio demo')).toBeVisible();
@@ -93,16 +93,20 @@ test('pattern_rule_is_probed_created_and_listed', async ({ page }) => {
 	await expect(help.getByRole('heading', { name: 'Cheat sheet' })).toBeVisible();
 	await help.getByRole('button', { name: 'Got it' }).click();
 	await expect(help).toBeHidden();
-	await expect(input).toHaveValue('(comercio|servicio) .*');
+	await expect(input).toHaveValue('(comercio|servicio) .*\\d*');
 
 	const cats = (await (await page.request.get('/api/categories')).json()) as { id: string; kind: string; archived: boolean }[];
 	await dialog.getByLabel('Category').selectOption(cats.find((c) => c.kind === 'expense' && !c.archived)!.id);
 	await dialog.getByRole('button', { name: 'Create rule' }).click();
 	await expect(dialog).toBeHidden();
-	const row = page.getByRole('listitem').filter({ hasText: '(comercio|servicio) .*' });
+	const row = page.getByRole('listitem').filter({ hasText: '(comercio|servicio) .*\\d*' });
 	await expect(row.getByText('Pattern', { exact: true })).toBeVisible();
 	const rules = (await (await page.request.get('/api/bank-import/rules')).json()) as { merchant: string; pattern: boolean }[];
-	expect(rules.filter((r) => r.pattern).map((r) => r.merchant)).toEqual(['(comercio|servicio) .*']);
+	expect(rules.filter((r) => r.pattern).map((r) => r.merchant)).toEqual(['(comercio|servicio) .*\\d*']);
+	// a regex is shown as typed: `\d` must not read `\D`
+	await row.getByRole('button', { name: /^Edit rule/ }).click();
+	const edit = page.getByRole('dialog', { name: 'Edit rule' });
+	await expect(edit.getByText('(comercio|servicio) .*\\d*', { exact: true })).toHaveCSS('text-transform', 'none');
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 

@@ -39,7 +39,7 @@
 	const name = $derived(rule?.merchant ?? merchant.trim());
 	// The errors the backend gives for a pattern show under the field (title + hint); the others in the general alert.
 	const PAT_ERRORS = ['invalid_pattern', 'pattern_too_long', 'pattern_too_complex', 'pattern_too_broad', 'too_many_patterns'];
-	const fail = (code: string) => (PAT_ERRORS.includes(code) ? (perr = code) : (error = errorText(code)));
+	const fail = (code: string) => (PAT_ERRORS.includes(code) && !rule ? (perr = code) : (error = errorText(code)));
 	const edited = () => ((perr = ''), (preview = null));
 	const SHOWN = 5;
 	const CHEAT = [['.', 'bank.pat.c_any'], ['.*', 'bank.pat.c_text'], ['?', 'bank.pat.c_opt'], ['(a|b)', 'bank.pat.c_alt'], ['\\d', 'bank.pat.c_digit'], ['\\.', 'bank.pat.c_dot'], ['[0-9]{4}', 'bank.pat.c_four']] as const;
@@ -85,7 +85,7 @@
 		(all ?? []).filter((r) => writable.has(r.account_id) && `${r.description} ${cat(r.category_id)?.name ?? ''} ${accName(r.account_id)}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 	);
 	// Linked to another of the caller's merchant rules (unlinked here in this session counts as free).
-	const elsewhere = (r: Schemas['RuleOut']) => (r.bank_rule_id && r.bank_rule_id !== rule?.id ? r.bank_merchant : null);
+	const elsewhere = (r: Schemas['RuleOut']) => (r.bank_rule_id && r.bank_rule_id !== rule?.id ? { text: r.bank_merchant ?? '', pattern: r.bank_merchant_pattern } : null);
 	function addPicked() {
 		for (const r of (all ?? []).filter((r) => picked.includes(r.id))) {
 			const c = cat(r.category_id);
@@ -119,10 +119,14 @@
 	async function probe() {
 		error = '';
 		testing = true;
+		const asked = name;
 		try {
-			preview = await ok(client.GET('/bank-import/rules/preview', { params: { query: { pattern: name } } }));
+			const res = await ok(client.GET('/bank-import/rules/preview', { params: { query: { pattern: asked } } }));
+			if (asked !== name) return; // edited meanwhile: the answer is for another pattern
+			preview = res;
 			perr = '';
 		} catch (err) {
+			if (asked !== name) return;
 			preview = null;
 			fail(codeOf(err));
 		} finally {
@@ -180,11 +184,12 @@
 						<button type="button" class="{outline} sm:shrink-0" disabled={!name || !!perr || testing} aria-busy={testing} onclick={probe}><Search class="size-4" aria-hidden="true" />{t('bank.pat.test')}</button>
 					</div>
 				</div>
+				<div role="status">
 				{#if preview}
 					{@const n = preview.matches.length}
 					<section aria-labelledby="pat-res" class="rounded-xl border border-line">
 						<div class="flex items-baseline justify-between gap-2 border-b border-line/60 px-3 py-2.5">
-							<h4 id="pat-res" role="status" class="text-sm font-semibold">{preview.more ? t('bank.pat.count_more', { n: String(n) }) : n === 1 ? t('bank.pat.count_one') : n ? t('bank.pat.count', { n: String(n) }) : t('bank.pat.none')}</h4>
+							<h4 id="pat-res" class="text-sm font-semibold">{preview.more ? t('bank.pat.count_more', { n: String(n) }) : n === 1 ? t('bank.pat.count_one') : n ? t('bank.pat.count', { n: String(n) }) : t('bank.pat.none')}</h4>
 							<span class="text-xs text-muted">{t('bank.pat.all_mails')}</span>
 						</div>
 						<ul class="divide-y divide-line/60">
@@ -204,6 +209,7 @@
 						{#if n > SHOWN}<p class="border-t border-line/60 px-3 py-2.5 text-sm text-muted">{t('bank.pat.more', { n: String(n - SHOWN) + (preview.more ? '+' : '') })}</p>{/if}
 					</section>
 				{/if}
+				</div>
 			{:else}
 				<label class="flex flex-col gap-1 text-sm font-semibold">{t('bank.rules.merchant')}<input class="{field} font-normal" maxlength="200" placeholder={t('bank.rules.merchant_placeholder')} bind:value={merchant} /><span class="text-xs font-normal text-muted">{t('bank.rules.merchant_hint')}</span></label>
 			{/if}
@@ -244,7 +250,7 @@
 			</div>
 			{@render note(t('bank.link.help'))}
 		{:else}
-			<p class="text-sm text-muted">{t('bank.link.lead_a')}<span class="break-words font-medium uppercase text-ink">{name}</span>{t('bank.link.lead_b')}</p>
+			<p class="text-sm text-muted">{t('bank.link.lead_a')}<span class="break-words font-medium text-ink {pat ? 'font-mono' : 'uppercase'}">{name}</span>{t('bank.link.lead_b')}</p>
 			<label class="relative block"><span class="sr-only">{t('bank.link.search')}</span><span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted"><Search class="size-4" aria-hidden="true" /></span><input type="search" placeholder={t('bank.link.search_placeholder')} class="min-h-11 w-full rounded-lg border border-line bg-surface2 pl-9 pr-3 text-[15px]" bind:value={query} /></label>
 			{#each [['expense', t('bank.link.expenses')], ['income', t('bank.link.incomes')]] as [kind, label] (kind)}
 				{@const rows = shown.filter((r) => r.kind === kind)}
@@ -261,7 +267,7 @@
 										<input type="checkbox" class="mt-3 size-5 shrink-0 accent-[var(--acc)]" disabled={here || !!other} checked={picked.includes(r.id)} aria-label={title({ description: r.description, category_name: c?.name })} onchange={(e) => (picked = e.currentTarget.checked ? [...picked, r.id] : picked.filter((p) => p !== r.id))} />
 										{#snippet state()}
 											{#if here}<span class="inline-flex items-center gap-1 text-xs font-medium text-muted"><Check class="size-3.5" aria-hidden="true" />{t('bank.link.here')}</span>
-											{:else if other}<span class="inline-flex max-w-full items-center gap-1 text-xs font-medium text-muted"><Lock class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate">{t('bank.link.other', { merchant: other.toUpperCase() })}</span></span>{/if}
+											{:else if other}<span class="inline-flex max-w-full items-center gap-1 text-xs font-medium text-muted"><Lock class="size-3.5 shrink-0" aria-hidden="true" /><span class="truncate {other.pattern ? 'font-mono' : ''}">{t('bank.link.other', { merchant: other.pattern ? other.text : other.text.toUpperCase() })}</span></span>{/if}
 										{/snippet}
 										{@render head({ ...r, category_name: c?.name, category_icon: c?.icon, category_color: c?.color, account: accName(r.account_id) }, state)}
 									</label>
