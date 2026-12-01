@@ -1251,6 +1251,7 @@ pub async fn preview_pattern(
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct PreviewQuery {
     pattern: String,
 }

@@ -6153,11 +6153,11 @@ export interface operations {
     };
     get_bank_import_rules_preview: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query: {
                 pattern: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

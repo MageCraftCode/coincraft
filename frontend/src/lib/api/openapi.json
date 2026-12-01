@@ -2157,7 +2157,7 @@
         "parameters": [
           {
             "name": "pattern",
-            "in": "path",
+            "in": "query",
             "required": true,
             "schema": {
               "type": "string"
