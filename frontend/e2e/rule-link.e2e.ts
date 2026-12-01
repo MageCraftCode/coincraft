@@ -35,7 +35,7 @@ test('merchant_rule_links_planned_charges_with_margins', async ({ page }) => {
 	await page.goto('/settings?tab=bank-import');
 	await page.getByRole('button', { name: 'New rule' }).click();
 	const dialog = page.getByRole('dialog', { name: 'New rule' });
-	await dialog.getByLabel('Merchant').fill('FIBRANET TELECOM CIUDAD EJEMPLO');
+	await dialog.getByRole('textbox', { name: 'Merchant' }).fill('FIBRANET TELECOM CIUDAD EJEMPLO');
 	await dialog.getByLabel('Category').selectOption(category.id);
 	await expect(dialog.getByText('No charge linked')).toBeVisible();
 	await shot(page, 'rulelink-new');
@@ -56,7 +56,7 @@ test('merchant_rule_links_planned_charges_with_margins', async ({ page }) => {
 	// on blur the margin is grouped like other amounts
 	await dialog.getByLabel('Amount margin of Internet').click();
 	await expect(dialog.getByLabel('Amount margin of Celular')).toHaveValue('5,000.00');
-	await expect(dialog.getByText('Links amounts from ₡7,084.29 to ₡17,084.29, up to 3 days before or after.')).toBeVisible();
+	await expect(dialog.getByText('Links amounts from ₡7,084.29 to ₡17,084.29, up to 5 days before or after.')).toBeVisible();
 	await shot(page, 'rulelink-edit');
 	await dialog.getByRole('button', { name: 'Create rule' }).click();
 	await expect(dialog).toBeHidden();
@@ -68,7 +68,7 @@ test('merchant_rule_links_planned_charges_with_margins', async ({ page }) => {
 	const rules = async () => new Map(((await (await page.request.get('/api/rules')).json()) as Rule[]).map((r) => [r.id, r]));
 	let saved = await rules();
 	expect([saved.get(internet.id)?.bank_merchant, saved.get(internet.id)?.amount_tolerance, saved.get(internet.id)?.match_days]).toEqual(['fibranet telecom ciudad ejemplo', '2000.00', 7]);
-	expect([saved.get(celular.id)?.amount_tolerance, saved.get(celular.id)?.match_days]).toEqual(['5000.00', 3]);
+	expect([saved.get(celular.id)?.amount_tolerance, saved.get(celular.id)?.match_days]).toEqual(['5000.00', 5]);
 
 	// edit: a linked charge shows as already here in the picker; unlink Celular
 	await row.getByRole('button', { name: 'Edit rule fibranet telecom ciudad ejemplo' }).click();

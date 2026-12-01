@@ -76,8 +76,10 @@ pub struct RuleOut {
     /// The caller's merchant rule (bank import) whose movements fulfil this rule's occurrences; `null` when none
     /// or another user's.
     pub bank_rule_id: Option<Uuid>,
-    /// That merchant rule's text (normalised).
+    /// That merchant rule's text (normalised), or its pattern when `bank_merchant_pattern`.
     pub bank_merchant: Option<String>,
+    /// `bank_merchant` is a regex pattern, not an exact merchant.
+    pub bank_merchant_pattern: bool,
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -102,7 +104,7 @@ pub struct RuleIn {
     /// `YYYY-MM-DD`: the first occurrence.
     pub anchor: String,
     pub end_date: Option<String>,
-    /// Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 3).
+    /// Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 5).
     pub match_days: Option<i16>,
     /// Most a bank-imported amount may differ from the occurrence's and still fulfil it (`>= 0`); absent = no limit.
     pub amount_tolerance: Option<String>,
@@ -202,7 +204,8 @@ async fn fetch(tx: &mut sqlx::PgConnection, id: Option<Uuid>) -> Result<Vec<Rule
                   CASE WHEN pw_account_access(r.to_account_id) IS NOT NULL THEN r.to_account_id END AS "to_account_id?",
                   r.amount, r.currency, r.category_id, r.tag_ids, r.description,
                   r.variable, r.freq, r.interval, r.anchor, r.end_date, r.match_days, r.amount_tolerance,
-                  b.id AS "bank_rule_id?", b.merchant_norm AS "bank_merchant?"
+                  b.id AS "bank_rule_id?", COALESCE(b.merchant_norm, b.merchant_pattern) AS "bank_merchant?",
+                  b.merchant_pattern IS NOT NULL AS "bank_merchant_pattern!"
            FROM recurrence_rule r LEFT JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid()
            WHERE $1::uuid IS NULL OR r.id = $1 ORDER BY r.anchor, r.id"#,
         id
@@ -230,6 +233,7 @@ async fn fetch(tx: &mut sqlx::PgConnection, id: Option<Uuid>) -> Result<Vec<Rule
                 amount_tolerance: r.amount_tolerance.map(money::fmt2),
                 bank_rule_id: r.bank_rule_id,
                 bank_merchant: r.bank_merchant,
+                bank_merchant_pattern: r.bank_merchant_pattern,
             })
         })
         .collect()
@@ -408,6 +412,10 @@ pub struct RulePatch {
     /// categorises the merchant's future mails. `null` unlinks and keeps the merchant rule; absent leaves it.
     #[serde(default, deserialize_with = "crate::util::double_option")]
     bank_merchant: Option<Option<String>>,
+    /// `bank_merchant` is a regex matched against the whole normalised merchant (case-insensitive, at most 200
+    /// characters, never empty-matching), not an exact merchant. Needs a `bank_merchant` text.
+    #[serde(default)]
+    bank_merchant_pattern: bool,
 }
 
 /// The rule when the caller may write its account; 404 not visible, 403 view only.
@@ -517,6 +525,9 @@ pub async fn update(
     )
     .execute(&mut *tx)
     .await?;
+    if r.bank_merchant_pattern && !matches!(r.bank_merchant, Some(Some(_))) {
+        return Err(AppError::Validation("invalid_merchant"));
+    }
     if let Some(m) = &r.bank_merchant {
         crate::bank_import::store::own_rule(&mut tx, id).await?;
         let link = match m {
@@ -525,9 +536,14 @@ pub async fn update(
                     return Err(AppError::Validation("invalid_transfer_rule"));
                 }
                 Some(
-                    crate::bank_import::store::merchant_rule(&mut tx, m, id)
-                        .await?
-                        .0,
+                    crate::bank_import::store::merchant_rule(
+                        &mut tx,
+                        m,
+                        r.bank_merchant_pattern,
+                        id,
+                    )
+                    .await?
+                    .0,
                 )
             }
             None => None,

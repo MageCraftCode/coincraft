@@ -22,6 +22,15 @@ SINPE, transfer, account-movement and card-payment emails are no longer read aut
 
 To read another kind of email automatically, build your own pattern from the bank's domain. For example, choose two or three salary-deposit emails from that domain, start **Add support for this bank** in the AI assistant, and review the proposed pattern. A salary email can identify **Empresa Ficticia S.A.** as the employer and **JOHN DOE** as the account holder. Save the pattern after checking its fields. An own pattern on a bank domain is **PRIVATE**: never shared, whether you are an administrator or not. It reads **ONLY** mails that no built-in template reads.
 
+## Pattern rules
+
+One rule can cover several similar merchants. In the merchant rule dialog, *Pattern (advanced)* replaces the exact merchant text with a regular expression, for example `seguro vida plan [ab]` or `mercado ejemplo (norte|sur)`.
+
+- **Full match, ignoring case.** The pattern is compared against the whole merchant, not a part of it, without telling upper and lower case apart; repeated spaces in the merchant count as one. `mercado ejemplo (norte|sur)` matches "MERCADO  EJEMPLO NORTE" but not "mercado ejemplo norte 2".
+- **Priority.** An exact rule always wins over a pattern. When exactly one pattern matches, its category and its linked planned charges apply. When two or more patterns match the same merchant, none applies: the movement gets no category, stays unreviewed, and a planned charge it could fulfil goes to [Review](review.md) instead. For planned charges only the rules linked to that charge count.
+- **Limits.** At most 200 characters and 100 patterns per user. A pattern that also matches empty text (such as `.*`) is refused as too broad, and one that would take too long to evaluate is refused as too complex; an invalid expression is refused with a hint to check parentheses and brackets.
+- **Test before saving.** *Test* (*Probar*) lists the merchants in your emails that the pattern would catch, with how many emails and the last date for each. It flags a merchant that already has an exact rule (*Exact rule wins*) and one that another pattern also covers (*Clashes with another pattern*). Test every pattern before saving it.
+
 ## Linking planned charges
 
 A merchant rule (Settings, Bank import, *My rules*; *New rule* creates one from the merchant text exactly as the

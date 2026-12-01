@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeft, Check, CircleAlert, CircleCheck, CircleHelp, CreditCard, ExternalLink, Info, KeyRound, Landmark, Link, Lock, Mail, MailCheck, Pause, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, Unplug, Eye, ShieldCheck, Wallet, ChevronRight } from '@lucide/svelte';
+	import { ArrowLeft, Check, CircleAlert, CircleCheck, CircleHelp, CreditCard, ExternalLink, Info, KeyRound, Landmark, Link, Lock, Mail, MailCheck, Pause, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, Unplug, Eye, Funnel, ShieldCheck, Wallet, ChevronRight } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
@@ -268,9 +268,10 @@
 			{#each rules as r (r.id)}
 				<li class="flex min-h-14 items-center gap-3 py-2">
 					<div class="min-w-0 flex-1">
-						<p class="truncate text-[15px] font-medium uppercase">{r.merchant}</p>
+						<p class="truncate text-[15px] font-medium {r.pattern ? 'font-mono' : 'uppercase'}">{r.merchant}</p>
 						<div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
 							<p class="flex items-center gap-1 text-xs text-muted"><ChevronRight class="size-3.5" aria-hidden="true" />{catName(r.category_id)}</p>
+							{#if r.pattern}<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-acc/15 px-2 py-0.5 text-xs font-semibold text-acct"><Funnel class="size-3.5" aria-hidden="true" />{t('bank.pat.badge')}</span>{/if}
 							{#if r.charges.length}<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-budf/15 px-2 py-0.5 text-xs font-semibold text-bud"><Link class="size-3.5" aria-hidden="true" />{r.charges.length === 1 ? t('bank.rules.charges_one') : t('bank.rules.charges', { n: String(r.charges.length) })}</span>{/if}
 						</div>
 					</div>

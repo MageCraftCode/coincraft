@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { makeUser, uniq } from './helpers';
+import { crToday, makeUser, uniq } from './helpers';
 
 async function expectNoHorizontalScroll(page: Page) {
 	const [scrollWidth, innerWidth] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
@@ -16,7 +16,7 @@ async function setup(page: Page, info: TestInfo, tag: string) {
 		return (await res.json()) as Acc;
 	};
 	const adjustments = async (id: string) => {
-		const res = await page.request.get(`/api/entries?month=${new Date().toISOString().slice(0, 7)}&account=${id}`);
+		const res = await page.request.get(`/api/entries?month=${crToday().slice(0, 7)}&account=${id}`);
 		return ((await res.json()) as { kind: string }[]).filter((e) => e.kind === 'adjustment');
 	};
 	const balance = async (id: string) => ((await (await page.request.get('/api/accounts')).json()) as Acc[]).find((a) => a.id === id)!.balance;

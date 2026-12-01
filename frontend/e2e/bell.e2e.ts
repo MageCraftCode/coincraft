@@ -7,7 +7,18 @@ async function post(page: Page, path: string, data: object) {
 	expect(res.ok(), await res.text()).toBe(true);
 	return res.json();
 }
-const user = (page: Page, tag: string) => makeUser(page, uniq(`e2e-bell-${tag}-${test.info().project.name}@example.test`), 'es');
+/** From 07:00 on its start day a user also gets a "report ready" notice, which breaks the exact unread counts: move the start day off today unless the test needs day 1. */
+async function user(page: Page, tag: string, keepStartDay = false) {
+	await makeUser(page, uniq(`e2e-bell-${tag}-${test.info().project.name}@example.test`), 'es');
+	if (keepStartDay) return;
+	const res = await page.request.patch('/api/me', { data: { month_start_day: crToday().endsWith('-15') ? 16 : 15 }, headers: { origin: origin() } });
+	expect(res.ok(), await res.text()).toBe(true);
+}
+/** A tick that loaded the user before the patch still raises the day-1 report in the same run as the limit notice: dismiss it. */
+async function dismissReports(page: Page) {
+	const notices = (await (await page.request.get('/api/notifications')).json()) as { id: string; kind: string }[];
+	for (const n of notices.filter((n) => n.kind === 'report_ready')) await page.request.post(`/api/notifications/${n.id}/dismiss`, { headers: { origin: origin() } });
+}
 /** An account whose balance is under its limit; the notifier tick (2 s in e2e) then raises the notice. */
 async function lowAccount(page: Page, name: string) {
 	const account = await post(page, '/api/accounts', { name, currency: 'CRC', type: 'bank', initial_balance: '0', balance_limit: '0' });
@@ -19,6 +30,7 @@ const list = (page: Page) => page.getByRole('dialog', { name: 'Avisos' });
 /** The badge comes with the summary, so reload until the tick has produced `label`. */
 const waitBell = (page: Page, label: string) =>
 	expect(async () => {
+		await dismissReports(page);
 		await page.goto('/');
 		await expect(bell(page)).toHaveAttribute('aria-label', label, { timeout: 1_500 });
 	}).toPass({ timeout: 30_000 });
@@ -91,7 +103,7 @@ test('drawer_focus_and_popover_width', async ({ page }, info) => {
 });
 
 test('report_link_sets_month', async ({ page }, info) => {
-	await user(page, 'month');
+	await user(page, 'month', true);
 	await page.goto('/?month=2026-10');
 	// The phone header only carries the range text.
 	await expect(page.getByText(info.project.name === 'desktop' ? 'Octubre 2026' : /01 oct – 31 oct/).first()).toBeVisible();

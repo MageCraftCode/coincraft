@@ -139,6 +139,7 @@ async fn find(tx: &mut PgConnection, tz: &str, txn: &ParsedTxn) -> Result<Option
     .await?;
     let rules = sqlx::query!(
         r#"SELECT r.id, r.description, r.variable, r.bank_rule_id, r.amount_tolerance, r.match_days,
+                  (SELECT merchant_norm FROM bank_rule WHERE id = r.bank_rule_id AND owner_id = pw_uid()) AS "bank_norm?",
                   (SELECT name FROM category WHERE id = r.category_id) AS "category_name?",
                   (SELECT icon FROM category WHERE id = r.category_id) AS "category_icon?",
                   (SELECT color FROM category WHERE id = r.category_id) AS "category_color?"
@@ -149,12 +150,19 @@ async fn find(tx: &mut PgConnection, tz: &str, txn: &ParsedTxn) -> Result<Option
     )
     .fetch_all(&mut *tx)
     .await?;
-    let merchant_rule = sqlx::query_scalar!(
-        "SELECT id FROM bank_rule WHERE owner_id = pw_uid() AND merchant_norm = $1",
-        store::normalise_merchant(&txn.merchant)
-    )
-    .fetch_optional(&mut *tx)
-    .await?;
+    // picked among the rules linked here, as the importer does (`store::recurring_rules`)
+    let patterns = store::merchant_patterns(tx).await?;
+    let norm = store::normalise_merchant(&txn.merchant);
+    let merchant_rule = match store::pick_among(
+        &patterns,
+        &norm,
+        rules
+            .iter()
+            .filter_map(|r| Some((r.bank_rule_id?, r.bank_norm.as_deref() == Some(&norm)))),
+    ) {
+        store::RuleMatch::One(id) => Some(id),
+        _ => None,
+    };
     let day = crate::state::local_date(txn.occurred_at, tz);
     let (from, to) = (day - Duration::days(WINDOW), day + Duration::days(WINDOW));
     let ids: Vec<Uuid> = rules.iter().map(|r| r.id).collect();
@@ -353,7 +361,7 @@ pub async fn link(
         (false, b) => (b, None),
         (true, Some(b)) => (Some(b), None),
         (true, None) => {
-            let (b, made) = store::merchant_rule(tx, &txn.merchant, rule).await?;
+            let (b, made) = store::merchant_rule(tx, &txn.merchant, false, rule).await?;
             (Some(b), made)
         }
     };

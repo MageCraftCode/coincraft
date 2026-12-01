@@ -130,7 +130,8 @@ test('a_covered_subrange_shows_cached_rows_without_inventing_a_summary', async (
 	const category = (await post(page, '/api/categories', { name: 'Offline subrange category', kind: 'expense' }, baseURL)) as { id: string };
 	const targetAt = crAt('12:00');
 	const targetDate = targetAt.slice(0, 10);
-	const outsideDate = new Date(Date.parse(`${targetDate}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+	// The day before leaves the month on the 1st, so the neighbour is the next day then.
+	const outsideDate = new Date(Date.parse(`${targetDate}T00:00:00Z`) + (targetDate.endsWith('-01') ? 1 : -1) * 86_400_000).toISOString().slice(0, 10);
 	await post(
 		page,
 		'/api/entries',

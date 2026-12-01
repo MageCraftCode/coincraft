@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO bank_rule (owner_id, merchant_norm, category_id, tag_ids, origin)\n         VALUES (pw_uid(), $1, $2, $3, 'manual')\n         ON CONFLICT (owner_id, merchant_norm) DO UPDATE SET category_id = $2, tag_ids = $3, origin = 'manual'\n         RETURNING id, hits",
+  "query": "INSERT INTO bank_rule (owner_id, merchant_pattern, category_id, tag_ids, origin)\n             VALUES (pw_uid(), $1, $2, $3, 'manual')\n             ON CONFLICT (owner_id, merchant_pattern) DO UPDATE SET category_id = $2, tag_ids = $3\n             RETURNING id, hits",
   "describe": {
     "columns": [
       {
@@ -38,5 +38,5 @@
       false
     ]
   },
-  "hash": "9fc85d448975bb5a48eeb8d533e174d313dec56b326f6a38b4922d9c62e2fb78"
+  "hash": "2003e50c05b07d74caa59ef65da7c6e0947775330a9cd247446a768fa7c85dfd"
 }

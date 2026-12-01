@@ -66,3 +66,63 @@ test('default_rules_are_visible_overridable_and_fixed_ones_locked', async ({ pag
 	await expect(page.getByRole('heading', { name: 'Shared patterns (AI)' })).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+// Pattern rules (regex merchants). The fake mailbox's parsed merchants are fixed, so the checks are date-free.
+async function newPatternDialog(page: Page) {
+	await page.getByRole('button', { name: 'New rule' }).click();
+	const dialog = page.getByRole('dialog', { name: 'New rule' });
+	await dialog.getByRole('checkbox', { name: /Pattern \(advanced\)/ }).check();
+	return dialog;
+}
+
+test('pattern_rule_is_probed_created_and_listed', async ({ page }) => {
+	await activeSource(page, 'pattern');
+	const dialog = await newPatternDialog(page);
+	const input = dialog.getByRole('textbox', { name: 'Pattern', exact: true });
+	await input.fill('(comercio|servicio) .*\\d*');
+	await dialog.getByRole('button', { name: 'Test' }).click();
+	await expect(dialog.getByRole('status')).toContainText('2 merchants match');
+	await expect(dialog.getByText('All your emails')).toBeVisible();
+	await expect(dialog.getByText('comercio prueba 1')).toBeVisible();
+	await expect(dialog.getByText('servicio demo')).toBeVisible();
+
+	// the help dialog opens on top and closes without losing the form
+	await dialog.getByRole('button', { name: 'How do they work?' }).click();
+	const help = page.getByRole('dialog', { name: 'Advanced patterns' });
+	await expect(help).toBeVisible();
+	await expect(help.getByRole('heading', { name: 'Cheat sheet' })).toBeVisible();
+	await help.getByRole('button', { name: 'Got it' }).click();
+	await expect(help).toBeHidden();
+	await expect(input).toHaveValue('(comercio|servicio) .*\\d*');
+
+	const cats = (await (await page.request.get('/api/categories')).json()) as { id: string; kind: string; archived: boolean }[];
+	await dialog.getByLabel('Category').selectOption(cats.find((c) => c.kind === 'expense' && !c.archived)!.id);
+	await dialog.getByRole('button', { name: 'Create rule' }).click();
+	await expect(dialog).toBeHidden();
+	const row = page.getByRole('listitem').filter({ hasText: '(comercio|servicio) .*\\d*' });
+	await expect(row.getByText('Pattern', { exact: true })).toBeVisible();
+	const rules = (await (await page.request.get('/api/bank-import/rules')).json()) as { merchant: string; pattern: boolean }[];
+	expect(rules.filter((r) => r.pattern).map((r) => r.merchant)).toEqual(['(comercio|servicio) .*\\d*']);
+	// a regex is shown as typed: `\d` must not read `\D`
+	await row.getByRole('button', { name: /^Edit rule/ }).click();
+	const edit = page.getByRole('dialog', { name: 'Edit rule' });
+	await expect(edit.getByText('(comercio|servicio) .*\\d*', { exact: true })).toHaveCSS('text-transform', 'none');
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('invalid_and_too_broad_patterns_show_the_error_and_block_saving', async ({ page }) => {
+	await activeSource(page, 'patbad');
+	const dialog = await newPatternDialog(page);
+	const input = dialog.getByRole('textbox', { name: 'Pattern', exact: true });
+	await input.fill('(servicio');
+	await dialog.getByRole('button', { name: 'Test' }).click();
+	await expect(dialog.getByRole('alert')).toContainText('The pattern is not valid');
+	await expect(input).toHaveAttribute('aria-invalid', 'true');
+	await expect(dialog.getByRole('button', { name: 'Test' })).toBeDisabled();
+	await expect(dialog.getByRole('button', { name: 'Create rule' })).toBeDisabled();
+	// editing clears it
+	await input.fill('(servicio )?');
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Test' }).click();
+	await expect(dialog.getByRole('alert')).toContainText('Too broad');
+});

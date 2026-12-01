@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, merchant_pattern AS \"pattern!\" FROM bank_rule\n           WHERE owner_id = pw_uid() AND merchant_pattern IS NOT NULL ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_rule",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pattern!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_rule",
+            "name": "merchant_pattern"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "7634e72d5891065f8472a9e6dd4cda3e793cdb4e9baf013e7debb8986b1448f5"
+}

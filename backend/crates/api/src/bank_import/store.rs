@@ -2,6 +2,7 @@
 //! owner (`pw_uid()`), so a forgotten scope can neither read nor write another user's rows.
 use crate::error::AppError;
 use bank_mail::parse::{Hint, Kind, ParsedTxn};
+use regex::{Regex, RegexBuilder};
 use rust_decimal::Decimal;
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
@@ -518,6 +519,141 @@ pub fn normalise_merchant(s: &str) -> String {
         .to_lowercase()
 }
 
+/// Most pattern rules one user may keep (enforced when one is saved), so the importer's linear scan stays cheap.
+pub const MAX_PATTERNS: usize = 100;
+
+/// Checks a user's merchant pattern and returns it trimmed with its matcher. The matcher takes the whole
+/// normalised merchant (`\A(?:p)\z`, case-insensitive). Errors are the API's validation codes.
+pub fn compile_pattern(raw: &str) -> Result<(String, Regex), AppError> {
+    let p = raw.trim();
+    if p.is_empty() || p.contains('\0') {
+        return Err(AppError::Validation("invalid_pattern"));
+    }
+    if p.chars().count() > 200 {
+        return Err(AppError::Validation("pattern_too_long"));
+    }
+    let build = |src: &str| {
+        RegexBuilder::new(src)
+            .case_insensitive(true)
+            .size_limit(64 << 10)
+            .dfa_size_limit(64 << 10)
+            .build()
+            .map_err(|e| match e {
+                regex::Error::CompiledTooBig(_) => AppError::Validation("pattern_too_complex"),
+                _ => AppError::Validation("invalid_pattern"),
+            })
+    };
+    // alone first: wrapped, `a)|(b` would compile as `\A(?:a)|(b)\z` and escape the anchors
+    build(p)?;
+    let re = build(&format!(r"\A(?:{p})\z"))?;
+    if re.is_match("") {
+        return Err(AppError::Validation("pattern_too_broad"));
+    }
+    Ok((p.to_owned(), re))
+}
+
+/// `too_many_patterns` when saving a new pattern rule `pattern` would pass `MAX_PATTERNS`; an existing one is a
+/// re-save, which always passes. Soft under concurrent saves of one user.
+pub async fn check_pattern_cap(tx: &mut PgConnection, pattern: &str) -> Result<(), AppError> {
+    let (n, has) = sqlx::query!(
+        r#"SELECT count(*) AS "n!", COALESCE(bool_or(merchant_pattern = $1), false) AS "has!"
+           FROM bank_rule WHERE owner_id = pw_uid() AND merchant_pattern IS NOT NULL"#,
+        pattern
+    )
+    .fetch_one(tx)
+    .await
+    .map(|r| (r.n, r.has))?;
+    if !has && n >= MAX_PATTERNS as i64 {
+        return Err(AppError::Validation("too_many_patterns"));
+    }
+    Ok(())
+}
+
+/// A stored pattern rule, compiled.
+pub struct PatternRule {
+    pub id: Uuid,
+    pub re: Regex,
+}
+
+/// The caller's pattern rules, compiled. One that no longer compiles (the rules of the engine changed) is skipped.
+pub async fn merchant_patterns(tx: &mut PgConnection) -> Result<Vec<PatternRule>, AppError> {
+    let rows = sqlx::query!(
+        r#"SELECT id, merchant_pattern AS "pattern!" FROM bank_rule
+           WHERE owner_id = pw_uid() AND merchant_pattern IS NOT NULL ORDER BY id"#
+    )
+    .fetch_all(tx)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| match compile_pattern(&r.pattern) {
+            Ok((_, re)) => Some(PatternRule { id: r.id, re }),
+            Err(_) => {
+                tracing::warn!(rule = %r.id, "stored merchant pattern skipped: it does not compile");
+                None
+            }
+        })
+        .collect())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum RuleMatch {
+    None,
+    One(Uuid),
+    /// Several patterns match and no exact rule does: nothing is guessed.
+    Ambiguous,
+}
+
+/// An exact rule wins; else exactly one matching pattern; two or more are ambiguous. `matched` has no repeats.
+pub fn pick_rule(exact: Option<Uuid>, matched: &[Uuid]) -> RuleMatch {
+    match (exact, matched) {
+        (Some(e), _) => RuleMatch::One(e),
+        (None, []) => RuleMatch::None,
+        (None, [p]) => RuleMatch::One(*p),
+        (None, _) => RuleMatch::Ambiguous,
+    }
+}
+
+/// `pick_rule` over the rules `linked` names as (id, is the exact rule for the merchant); `norm` is the normalised merchant.
+// shortcut: linear scan over at most MAX_PATTERNS patterns, use a RegexSet if the cap grows.
+pub fn pick_among(
+    patterns: &[PatternRule],
+    norm: &str,
+    linked: impl Iterator<Item = (Uuid, bool)>,
+) -> RuleMatch {
+    let mut exact = None;
+    let mut matched = Vec::new();
+    for (id, is_exact) in linked {
+        if is_exact {
+            exact = Some(id);
+        } else if !matched.contains(&id)
+            && patterns.iter().any(|p| p.id == id && p.re.is_match(norm))
+        {
+            matched.push(id);
+        }
+    }
+    pick_rule(exact, &matched)
+}
+
+/// The caller's rule for `merchant` among all their rules: its exact rule, else the one matching pattern.
+async fn resolve(
+    tx: &mut PgConnection,
+    patterns: &[PatternRule],
+    merchant: &str,
+) -> Result<RuleMatch, AppError> {
+    let norm = normalise_merchant(merchant);
+    let exact = sqlx::query_scalar!(
+        "SELECT id FROM bank_rule WHERE owner_id = pw_uid() AND merchant_norm = $1",
+        norm
+    )
+    .fetch_optional(tx)
+    .await?;
+    let all = patterns
+        .iter()
+        .map(|p| (p.id, false))
+        .chain(exact.map(|e| (e, true)));
+    Ok(pick_among(patterns, &norm, all))
+}
+
 /// 404 when the recurring rule is not visible, 403 when its account is not the caller's: only the account owner's
 /// imports can ever fulfil it (`account_map` maps to own accounts only).
 pub async fn own_rule(tx: &mut PgConnection, rule: Uuid) -> Result<(), AppError> {
@@ -536,34 +672,47 @@ pub async fn own_rule(tx: &mut PgConnection, rule: Uuid) -> Result<(), AppError>
     }
 }
 
-/// The caller's merchant rule for `merchant` and, when it had to be made, the category it got. An existing one is
-/// left as it is; a new one takes the category of recurring `rule` when that is the caller's and not archived.
-/// Without one the rule only holds the link, which the importer accepts (it books by link, not by category).
+/// The caller's merchant rule for `merchant` (or, with `pattern`, for that pattern) and, when it had to be made, the
+/// category it got. An existing one is left as it is; a new one takes the category of recurring `rule` when that is
+/// the caller's and not archived. Without one the rule only holds the link, which the importer accepts (it books by
+/// link, not by category).
 pub async fn merchant_rule(
     tx: &mut PgConnection,
     merchant: &str,
+    pattern: bool,
     rule: Uuid,
 ) -> Result<(Uuid, Option<Option<Uuid>>), AppError> {
-    let merchant = normalise_merchant(merchant);
-    if merchant.is_empty() || merchant.chars().count() > 200 || merchant.contains('\0') {
-        return Err(AppError::Validation("invalid_merchant"));
-    }
+    let (norm, pat) = if pattern {
+        (None, Some(compile_pattern(merchant)?.0))
+    } else {
+        let m = normalise_merchant(merchant);
+        if m.is_empty() || m.chars().count() > 200 || m.contains('\0') {
+            return Err(AppError::Validation("invalid_merchant"));
+        }
+        (Some(m), None)
+    };
     let existing = sqlx::query_scalar!(
-        "SELECT id FROM bank_rule WHERE owner_id = pw_uid() AND merchant_norm = $1",
-        merchant
+        "SELECT id FROM bank_rule WHERE owner_id = pw_uid()
+           AND merchant_norm IS NOT DISTINCT FROM $1 AND merchant_pattern IS NOT DISTINCT FROM $2",
+        norm,
+        pat
     )
     .fetch_optional(&mut *tx)
     .await?;
     if let Some(id) = existing {
         return Ok((id, None));
     }
+    if let Some(p) = &pat {
+        check_pattern_cap(tx, p).await?;
+    }
     let b = sqlx::query!(
-        "INSERT INTO bank_rule (owner_id, merchant_norm, origin, category_id)
-         VALUES (pw_uid(), $1, 'manual',
+        "INSERT INTO bank_rule (owner_id, merchant_norm, merchant_pattern, origin, category_id)
+         VALUES (pw_uid(), $1, $2, 'manual',
                  (SELECT c.id FROM recurrence_rule r JOIN category c ON c.id = r.category_id
-                  WHERE r.id = $2 AND c.owner_id = pw_uid() AND NOT c.archived))
+                  WHERE r.id = $3 AND c.owner_id = pw_uid() AND NOT c.archived))
          RETURNING id, category_id",
-        merchant,
+        norm,
+        pat,
         rule
     )
     .fetch_one(&mut *tx)
@@ -571,21 +720,42 @@ pub async fn merchant_rule(
     Ok((b.id, Some(b.category_id)))
 }
 
-/// What a rule contributes to a new entry of `kind`: a category of that kind (if still valid) and the tags that
-/// still exist. None when no rule matches or nothing of it applies.
+/// What the rules give a new entry of `kind`.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Applied {
+    /// No rule matches, or nothing of it applies.
+    Nothing,
+    /// A category of that kind (if still valid) and the tags that still exist.
+    Rule {
+        category: Option<Uuid>,
+        tags: Vec<Uuid>,
+    },
+    /// Several patterns match: no category, not even the template's default.
+    Ambiguous,
+}
+
+/// What the caller's rule for `merchant` contributes to a new entry of `kind`. `count_hit` bumps its hit counter.
 pub async fn rule_for(
     tx: &mut PgConnection,
+    patterns: &[PatternRule],
     merchant: &str,
     kind: &str,
-) -> Result<Option<(Option<Uuid>, Vec<Uuid>)>, AppError> {
+    count_hit: bool,
+) -> Result<Applied, AppError> {
+    let id = match resolve(tx, patterns, merchant).await? {
+        RuleMatch::None => return Ok(Applied::Nothing),
+        RuleMatch::Ambiguous => return Ok(Applied::Ambiguous),
+        RuleMatch::One(id) => id,
+    };
     let Some(rule) = sqlx::query!(
-        "SELECT id, category_id, tag_ids FROM bank_rule WHERE owner_id = pw_uid() AND merchant_norm = $1",
-        normalise_merchant(merchant)
+        "SELECT category_id, tag_ids FROM bank_rule WHERE owner_id = pw_uid() AND id = $1",
+        id
     )
     .fetch_optional(&mut *tx)
     .await?
+    // deleted since the run loaded its patterns
     else {
-        return Ok(None);
+        return Ok(Applied::Nothing);
     };
     let category = match rule.category_id {
         Some(c) => {
@@ -606,32 +776,17 @@ pub async fn rule_for(
     .fetch_all(&mut *tx)
     .await?;
     if category.is_none() && tags.is_empty() {
-        return Ok(None);
+        return Ok(Applied::Nothing);
     }
-    sqlx::query!(
-        "UPDATE bank_rule SET hits = hits + 1 WHERE id = $1 AND owner_id = pw_uid()",
-        rule.id
-    )
-    .execute(tx)
-    .await?;
-    Ok(Some((category, tags)))
-}
-
-/// The category a rule would give a new entry of `kind` (same validity as `rule_for`), without counting a hit.
-pub async fn rule_category(
-    tx: &mut PgConnection,
-    merchant: &str,
-    kind: &str,
-) -> Result<Option<Uuid>, AppError> {
-    Ok(sqlx::query_scalar!(
-        "SELECT r.category_id FROM bank_rule r JOIN category c ON c.id = r.category_id
-         WHERE r.owner_id = pw_uid() AND r.merchant_norm = $1 AND c.owner_id = pw_uid() AND c.kind = $2 AND NOT c.archived",
-        normalise_merchant(merchant),
-        kind
-    )
-    .fetch_optional(tx)
-    .await?
-    .flatten())
+    if count_hit {
+        sqlx::query!(
+            "UPDATE bank_rule SET hits = hits + 1 WHERE id = $1 AND owner_id = pw_uid()",
+            id
+        )
+        .execute(tx)
+        .await?;
+    }
+    Ok(Applied::Rule { category, tags })
 }
 
 pub struct NewEntry<'a> {
@@ -849,28 +1004,62 @@ pub struct RecurringRule {
     pub latest: Option<Decimal>,
 }
 
-/// The recurring rules of `account` and `kind` linked by hand to the caller's merchant rule for `merchant`.
+/// The recurring rules a movement may fulfil.
+pub enum Linked {
+    Rules(Vec<RecurringRule>),
+    /// Several linked pattern rules match the merchant and no exact one does.
+    Ambiguous,
+}
+
+/// The recurring rules of `account` and `kind` linked by hand to the caller's rule for `merchant`: picked among the
+/// merchant rules linked here only, so an exact rule nothing links to never hides a pattern's link.
 pub async fn recurring_rules(
     tx: &mut PgConnection,
+    patterns: &[PatternRule],
     account: Uuid,
     kind: &str,
     merchant: &str,
-) -> Result<Vec<RecurringRule>, AppError> {
-    Ok(sqlx::query_as!(
-        RecurringRule,
+) -> Result<Linked, AppError> {
+    let norm = normalise_merchant(merchant);
+    let rows = sqlx::query!(
         r#"SELECT r.id, r.amount, r.variable, r.freq, r.interval, r.anchor, r.end_date, r.created_at,
                   r.done_through, r.match_days, r.amount_tolerance,
-                  (SELECT e.amount FROM entry e WHERE e.rule_id = r.id ORDER BY e.occurrence_date DESC LIMIT 1) AS latest
+                  (SELECT e.amount FROM entry e WHERE e.rule_id = r.id ORDER BY e.occurrence_date DESC LIMIT 1) AS latest,
+                  b.id AS bank_rule, COALESCE(b.merchant_norm = $3, false) AS "exact!"
            FROM recurrence_rule r JOIN account a ON a.id = r.account_id
-           JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid() AND b.merchant_norm = $3
+           JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid()
            WHERE r.account_id = $1 AND r.kind = $2 AND a.owner_id = pw_uid()
            ORDER BY r.id"#,
         account,
         kind,
-        normalise_merchant(merchant)
+        norm
     )
     .fetch_all(tx)
-    .await?)
+    .await?;
+    let chosen = match pick_among(patterns, &norm, rows.iter().map(|r| (r.bank_rule, r.exact))) {
+        RuleMatch::None => return Ok(Linked::Rules(Vec::new())),
+        RuleMatch::Ambiguous => return Ok(Linked::Ambiguous),
+        RuleMatch::One(id) => id,
+    };
+    Ok(Linked::Rules(
+        rows.into_iter()
+            .filter(|r| r.bank_rule == chosen)
+            .map(|r| RecurringRule {
+                id: r.id,
+                amount: r.amount,
+                variable: r.variable,
+                freq: r.freq,
+                interval: r.interval,
+                anchor: r.anchor,
+                end_date: r.end_date,
+                created_at: r.created_at,
+                done_through: r.done_through,
+                match_days: r.match_days,
+                amount_tolerance: r.amount_tolerance,
+                latest: r.latest,
+            })
+            .collect(),
+    ))
 }
 
 /// An occurrence entry already made for one of these rules between `from` and `to`, as seen by a movement of
@@ -1173,6 +1362,13 @@ mod tests {
         .execute(&mut *tx)
         .await
         .unwrap();
+        sqlx::query!(
+            "INSERT INTO bank_rule (owner_id, merchant_pattern, origin) VALUES ($1, 'x.*', 'manual')",
+            a
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
         tx.commit().await.unwrap();
 
         let mut tx = as_user(&st.pool, b).await.unwrap();
@@ -1238,6 +1434,10 @@ mod tests {
             b,
             cat
         ));
+        refused!(sqlx::query!(
+            "INSERT INTO bank_rule (owner_id, merchant_pattern, origin) VALUES ($1, 'y.*', 'manual')",
+            a
+        ));
         // B's own source cannot adopt A's entry either
         let mut tx = as_user(&st.pool, b).await.unwrap();
         let mine = sqlx::query_scalar!(
@@ -1254,5 +1454,140 @@ mod tests {
             mine,
             entry
         ));
+    }
+
+    fn code(r: Result<impl Sized, AppError>) -> &'static str {
+        match r {
+            Err(AppError::Validation(c)) => c,
+            Err(_) => "other",
+            Ok(_) => "ok",
+        }
+    }
+
+    #[test]
+    fn a_pattern_matches_the_whole_normalised_merchant_ignoring_case() {
+        let (_, re) = compile_pattern("  SEGURO .* plan a ").unwrap();
+        assert!(re.is_match("seguro vida plan a"));
+        assert!(!re.is_match("mi seguro vida plan a"));
+        assert!(!re.is_match("seguro vida plan a2"));
+        // alternation stays inside the anchors
+        let (_, re) = compile_pattern("uno|dos").unwrap();
+        assert!(re.is_match("dos") && !re.is_match("uno dos"));
+        // inline flags cannot reach the anchors
+        let (_, re) = compile_pattern("(?m)uno").unwrap();
+        assert!(!re.is_match("x\nuno"));
+    }
+
+    #[test]
+    fn a_pattern_cannot_break_out_of_its_group_or_be_degenerate() {
+        assert_eq!(code(compile_pattern("a)|(b")), "invalid_pattern");
+        assert_eq!(code(compile_pattern("(sin cerrar")), "invalid_pattern");
+        assert_eq!(code(compile_pattern("")), "invalid_pattern");
+        assert_eq!(code(compile_pattern("  ")), "invalid_pattern");
+        assert_eq!(code(compile_pattern("a\0b")), "invalid_pattern");
+        assert_eq!(code(compile_pattern(&"a".repeat(201))), "pattern_too_long");
+        assert_eq!(code(compile_pattern(&"a".repeat(200))), "ok");
+        assert_eq!(
+            code(compile_pattern(r"(\w{50}){50}")),
+            "pattern_too_complex"
+        );
+        assert_eq!(code(compile_pattern(".*")), "pattern_too_broad");
+        assert_eq!(code(compile_pattern("a?")), "pattern_too_broad");
+    }
+
+    #[test]
+    fn exact_wins_then_one_pattern_then_ambiguous() {
+        let (a, b, c) = (Uuid::from_u128(1), Uuid::from_u128(2), Uuid::from_u128(3));
+        assert_eq!(pick_rule(None, &[]), RuleMatch::None);
+        assert_eq!(pick_rule(Some(a), &[b, c]), RuleMatch::One(a));
+        assert_eq!(pick_rule(None, &[b]), RuleMatch::One(b));
+        assert_eq!(pick_rule(None, &[b, c]), RuleMatch::Ambiguous);
+    }
+
+    const DOWN: &str = include_str!("../../../../migrations/0055_bank_rule_pattern.down.sql");
+    const UP: &str = include_str!("../../../../migrations/0055_bank_rule_pattern.up.sql");
+
+    async fn rule_insert(
+        pool: &PgPool,
+        owner: Uuid,
+        norm: Option<&str>,
+        pattern: Option<&str>,
+        origin: &str,
+    ) -> bool {
+        sqlx::query(
+            "INSERT INTO bank_rule (owner_id, merchant_norm, merchant_pattern, origin) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(owner)
+        .bind(norm)
+        .bind(pattern)
+        .bind(origin)
+        .execute(pool)
+        .await
+        .is_ok()
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn the_table_enforces_one_matcher_manual_patterns_and_unique_patterns(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let a = testutil::make_user(&st, "a@x.io", testutil::PW, false).await;
+        let b = testutil::make_user(&st, "b@x.io", testutil::PW, false).await;
+        assert!(rule_insert(&pool, a, None, Some("x.*"), "manual").await);
+        assert!(
+            !rule_insert(&pool, a, None, Some("x.*"), "manual").await,
+            "duplicate"
+        );
+        assert!(
+            rule_insert(&pool, b, None, Some("x.*"), "manual").await,
+            "other owner"
+        );
+        assert!(
+            !rule_insert(&pool, a, Some("n"), Some("y.*"), "manual").await,
+            "both"
+        );
+        assert!(
+            !rule_insert(&pool, a, None, None, "manual").await,
+            "neither"
+        );
+        assert!(
+            !rule_insert(&pool, a, None, Some("z.*"), "learned").await,
+            "learned pattern"
+        );
+        assert!(
+            !rule_insert(&pool, a, None, Some(""), "manual").await,
+            "empty"
+        );
+        assert!(
+            !rule_insert(&pool, a, None, Some(&"a".repeat(201)), "manual").await,
+            "too long"
+        );
+        assert!(rule_insert(&pool, a, Some("exacto"), None, "learned").await);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn the_pattern_migration_goes_down_and_up_again(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let a = testutil::make_user(&st, "a@x.io", testutil::PW, false).await;
+        assert!(rule_insert(&pool, a, None, Some("x.*"), "manual").await);
+        assert!(rule_insert(&pool, a, Some("exacto"), None, "learned").await);
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::raw_sql(DOWN).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+        let left: Vec<String> = sqlx::query_scalar("SELECT merchant_norm FROM bank_rule")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(left, ["exacto"]);
+        assert!(
+            sqlx::query("INSERT INTO bank_rule (owner_id, origin) VALUES ($1, 'manual')")
+                .bind(a)
+                .execute(&pool)
+                .await
+                .is_err(),
+            "merchant_norm is NOT NULL again"
+        );
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::raw_sql(UP).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+        assert!(rule_insert(&pool, a, None, Some("x.*"), "manual").await);
     }
 }

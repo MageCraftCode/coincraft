@@ -90,7 +90,7 @@ async fn session_and_every_read_tool(pool: PgPool) {
     );
     let list = json!({"jsonrpc":"2.0","id":2,"method":"tools/list"});
     let (_, b) = rpc(&app, Some(&t), "localhost", None, list).await;
-    assert_eq!(b["result"]["tools"].as_array().unwrap().len(), 13);
+    assert_eq!(b["result"]["tools"].as_array().unwrap().len(), 14);
 
     let cases = [
         ("whoami", json!({})),
@@ -476,7 +476,7 @@ async fn write_tools_are_listed_by_scope(pool: PgPool) {
             && !has(&nd, "delete_budget")
     );
     let a = names(&w.app, &w.all).await;
-    assert_eq!(a.len(), 13 + 17);
+    assert_eq!(a.len(), 14 + 17);
     // scope refusal on call, not just on the list
     for (n, args) in [
         ("create_entry", json!({"account_id": w.fx.acc})),
@@ -638,6 +638,7 @@ async fn budget_and_recurring_tools(pool: PgPool) {
                    "description": "internet", "idempotency_key": "r1"});
     let (err, ra) = call(&w.app, t, "create_recurring", r.clone()).await;
     assert!(!err, "{ra}");
+    assert_eq!(ra["match_days"], 5, "{ra}");
     assert_eq!(
         call(&w.app, t, "create_recurring", r.clone()).await.1["id"],
         ra["id"]
@@ -1086,6 +1087,141 @@ async fn recurring_rules_is_closed_on_the_public_tunnel(pool: PgPool) {
         "localhost",
         Some("172.30.0.2"),
         json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"recurring_rules","arguments":{}}}),
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_recurring_rule_links_to_a_bank_pattern(pool: PgPool) {
+    let w = wsetup(pool).await;
+    let r = json!({"account_id": w.fx.acc, "kind": "expense", "amount": "15000", "freq": "monthly", "anchor": "2026-11-01",
+                   "description": "seguro", "idempotency_key": "bp1"});
+    let rid = call(&w.app, &w.all, "create_recurring", r).await.1["id"].clone();
+    let (err, u) = call(
+        &w.app,
+        &w.all,
+        "update_recurring",
+        json!({"id": rid, "bank_merchant": "Seguro .* plan a", "bank_merchant_pattern": true}),
+    )
+    .await;
+    assert!(
+        !err && u["bank_merchant"] == "Seguro .* plan a" && u["bank_merchant_pattern"] == true,
+        "{u}"
+    );
+    let listed = call(&w.app, &w.read, "recurring_rules", json!({})).await.1;
+    assert_eq!(
+        (
+            &listed[0]["bank_merchant"],
+            &listed[0]["bank_merchant_pattern"]
+        ),
+        (&json!("Seguro .* plan a"), &json!(true))
+    );
+    assert_eq!(
+        call(
+            &w.app,
+            &w.all,
+            "update_recurring",
+            json!({"id": rid, "bank_merchant": ".*", "bank_merchant_pattern": true})
+        )
+        .await,
+        (true, json!({"code": "pattern_too_broad"}))
+    );
+    let args = json!({"id": rid, "bank_merchant": "x .*", "bank_merchant_pattern": true});
+    assert_eq!(
+        call(&w.app, &w.read, "update_recurring", args.clone()).await,
+        (true, json!({"code": "forbidden"}))
+    );
+    assert_eq!(
+        call(&w.app, &w.stranger, "update_recurring", args).await,
+        (true, json!({"code": "not_found"}))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn bank_rule_preview_reads_only_the_callers_mails(pool: PgPool) {
+    let w = wsetup(pool).await;
+    for (id, m) in [
+        (1, "SEGURO VIDA PLAN A"),
+        (2, "seguro  vida plan a"),
+        (3, "COMERCIO PRUEBA 1"),
+    ] {
+        crate::testutil::parsed_mail(&w.pool, w.fx.owner, id, m, "2026-11-01T15:00:00Z").await;
+    }
+    crate::testutil::parsed_mail(
+        &w.pool,
+        w.fx.stranger,
+        1,
+        "SEGURO VIDA PLAN B",
+        "2026-11-02T15:00:00Z",
+    )
+    .await;
+    let (err, v) = call(
+        &w.app,
+        &w.read,
+        "bank_rule_preview",
+        json!({"pattern": "seguro .*"}),
+    )
+    .await;
+    assert!(!err, "{v}");
+    assert_eq!(
+        v,
+        json!({"more": false, "matches": [{"merchant": "seguro vida plan a", "mails": 2,
+               "last_at": "01/11/26 09:00", "exact_wins": false, "overlaps": false}]})
+    );
+    let (_, v) = call(
+        &w.app,
+        &w.stranger,
+        "bank_rule_preview",
+        json!({"pattern": "seguro .*"}),
+    )
+    .await;
+    assert_eq!(v["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(v["matches"][0]["merchant"], "seguro vida plan b");
+    assert_eq!(
+        call(
+            &w.app,
+            &w.read,
+            "bank_rule_preview",
+            json!({"pattern": ".*"})
+        )
+        .await,
+        (true, json!({"code": "pattern_too_broad"}))
+    );
+    assert!(
+        call(&w.app, &w.read, "bank_rule_preview", json!({}))
+            .await
+            .0
+    );
+    // read scope only
+    let c = login(w.app.clone(), "owner@x.io", PW).await;
+    let writer = token(w.app.clone(), &c, &["entries:write"]).await;
+    assert_eq!(
+        call(
+            &w.app,
+            &writer,
+            "bank_rule_preview",
+            json!({"pattern": "seguro .*"})
+        )
+        .await,
+        (true, json!({"code": "forbidden"}))
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn bank_rule_preview_is_closed_on_the_public_tunnel(pool: PgPool) {
+    let mut st = state(pool);
+    st.proxies.tunnel_peers = vec!["172.30.0.0/24".parse().unwrap()];
+    make_user(&st, "a@x.io", PW, false).await;
+    let app = crate::app(st, "/nonexistent");
+    let c = login(app.clone(), "a@x.io", PW).await;
+    let t = token(app.clone(), &c, &["read"]).await;
+    let (s, _) = rpc(
+        &app,
+        Some(&t),
+        "localhost",
+        Some("172.30.0.2"),
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"bank_rule_preview","arguments":{"pattern":"x .*"}}}),
     )
     .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
