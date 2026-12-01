@@ -374,3 +374,34 @@ pub fn at(s: &str) -> time::OffsetDateTime {
     time::OffsetDateTime::parse(s, &time::format_description::well_known::Rfc3339)
         .expect("RFC 3339")
 }
+
+/// A parsed bank mail of `owner` with this merchant (as the importer stores it), keyed by `msgid`; the owner's mail
+/// source is made on first use.
+pub async fn parsed_mail(pool: &PgPool, owner: uuid::Uuid, msgid: i64, merchant: &str, when: &str) {
+    let mut tx = coincraft::db::as_user(pool, owner).await.unwrap();
+    let source = match sqlx::query_scalar!("SELECT id FROM mail_source")
+        .fetch_optional(&mut *tx)
+        .await
+        .unwrap()
+    {
+        Some(id) => id,
+        None => sqlx::query_scalar!(
+            "INSERT INTO mail_source (owner_id, address, since) VALUES (pw_uid(), 'm@x.io', '2026-01-01') RETURNING id"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap(),
+    };
+    sqlx::query!(
+        "INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, outcome, parsed, occurred_at)
+         VALUES (pw_uid(), $1, $2, $4, 'txn', jsonb_build_object('merchant', $3::text), $4)",
+        source,
+        msgid,
+        merchant,
+        at(when)
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}

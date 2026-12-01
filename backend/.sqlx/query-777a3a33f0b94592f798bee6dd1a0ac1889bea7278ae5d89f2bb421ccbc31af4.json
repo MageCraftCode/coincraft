@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.account_id, r.kind,\n                  CASE WHEN pw_account_access(r.to_account_id) IS NOT NULL THEN r.to_account_id END AS \"to_account_id?\",\n                  r.amount, r.currency, r.category_id, r.tag_ids, r.description,\n                  r.variable, r.freq, r.interval, r.anchor, r.end_date, r.match_days, r.amount_tolerance,\n                  b.id AS \"bank_rule_id?\", b.merchant_norm AS \"bank_merchant?\"\n           FROM recurrence_rule r LEFT JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid()\n           WHERE $1::uuid IS NULL OR r.id = $1 ORDER BY r.anchor, r.id",
+  "query": "SELECT r.id, r.account_id, r.kind,\n                  CASE WHEN pw_account_access(r.to_account_id) IS NOT NULL THEN r.to_account_id END AS \"to_account_id?\",\n                  r.amount, r.currency, r.category_id, r.tag_ids, r.description,\n                  r.variable, r.freq, r.interval, r.anchor, r.end_date, r.match_days, r.amount_tolerance,\n                  b.id AS \"bank_rule_id?\", COALESCE(b.merchant_norm, b.merchant_pattern) AS \"bank_merchant?\",\n                  b.merchant_pattern IS NOT NULL AS \"bank_merchant_pattern!\"\n           FROM recurrence_rule r LEFT JOIN bank_rule b ON b.id = r.bank_rule_id AND b.owner_id = pw_uid()\n           WHERE $1::uuid IS NULL OR r.id = $1 ORDER BY r.anchor, r.id",
   "describe": {
     "columns": [
       {
@@ -189,12 +189,13 @@
         "ordinal": 17,
         "name": "bank_merchant?",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "bank_rule",
-            "name": "merchant_norm"
-          }
-        }
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 18,
+        "name": "bank_merchant_pattern!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -220,8 +221,9 @@
       false,
       true,
       false,
-      true
+      null,
+      null
     ]
   },
-  "hash": "bd49ee9cd33df8c9f9f163e2fe7862c6ebec78cc3d9f320776109882d4899acf"
+  "hash": "777a3a33f0b94592f798bee6dd1a0ac1889bea7278ae5d89f2bb421ccbc31af4"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, coalesce(merchant_norm, merchant_pattern) AS \"merchant!\", category_id, tag_ids, origin, hits\n           FROM bank_rule WHERE owner_id = pw_uid() ORDER BY 2",
+  "query": "SELECT id, coalesce(merchant_norm, merchant_pattern) AS \"merchant!\", merchant_pattern IS NOT NULL AS \"pattern!\", category_id, tag_ids, origin, hits\n           FROM bank_rule WHERE owner_id = pw_uid() ORDER BY 2",
   "describe": {
     "columns": [
       {
@@ -22,6 +22,12 @@
       },
       {
         "ordinal": 2,
+        "name": "pattern!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
         "name": "category_id",
         "type_info": "Uuid",
         "origin": {
@@ -32,7 +38,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "tag_ids",
         "type_info": "UuidArray",
         "origin": {
@@ -43,7 +49,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "origin",
         "type_info": "Text",
         "origin": {
@@ -54,7 +60,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "hits",
         "type_info": "Int4",
         "origin": {
@@ -71,11 +77,12 @@
     "nullable": [
       false,
       null,
+      null,
       true,
       false,
       false,
       false
     ]
   },
-  "hash": "0766d39d1baf220bea19a34a7368aed6c84d9906907db2ea05fe90c788cebb37"
+  "hash": "444f288301226f45476130080013a96888f986a31899c5a5e3c6eb1088c31103"
 }

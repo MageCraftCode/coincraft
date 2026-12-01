@@ -165,6 +165,7 @@ fn required_of(tool: &str) -> &'static [&'static str] {
         "convert_to_installments" => &["id", "installments", "idempotency_key"],
         "pay_off_installments" => &["id", "date"],
         "fx_rate" => &["currency"],
+        "bank_rule_preview" => &["pattern"],
         _ => &[],
     }
 }
@@ -247,6 +248,11 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
             "recurring_rules",
             "The recurring rules of every account the user can see, with the bank merchant each is linked to (`bank_merchant`, null = not linked: imported movements will not fulfil it).",
             json!({}),
+        ),
+        (
+            "bank_rule_preview",
+            "The bank-mail merchants a regex `pattern` would match (before linking it with `update_recurring` `bank_merchant_pattern`): `{matches:[{merchant, mails, last_at, exact_wins, overlaps}], more}`. The pattern must match the whole normalised merchant (lower case, single spaces), case-insensitive, at most 200 characters, never the empty text. `exact_wins`: an exact rule for that merchant exists; `overlaps`: another pattern rule matches it too (then nothing is guessed).",
+            props(&[("pattern", "string")]),
         ),
         (
             "fx_rate",
@@ -444,7 +450,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "update_recurring",
-            "Change a recurring rule by id. `match_days` (0-15, default 5): how many days off its date a bank-imported movement may be and still fulfil an occurrence. `amount_tolerance` (decimal string >= 0, null = no limit): how far a bank-imported amount may be from the occurrence's and still fulfil it.",
+            "Change a recurring rule by id. `bank_merchant` links it to the bank-mail merchant whose movements fulfil it; with `bank_merchant_pattern: true` it is a regex over the whole normalised merchant (see `bank_rule_preview`). `match_days` (0-15, default 5): how many days off its date a bank-imported movement may be and still fulfil an occurrence. `amount_tolerance` (decimal string >= 0, null = no limit): how far a bank-imported amount may be from the occurrence's and still fulfil it.",
             props(&[
                 ("id", "string"),
                 ("amount", "string"),
@@ -459,6 +465,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
                 ("match_days", "integer"),
                 ("amount_tolerance", "string"),
                 ("bank_merchant", "string"),
+                ("bank_merchant_pattern", "boolean"),
             ]),
         ),
         (
@@ -531,7 +538,8 @@ fn scopes_of(tool: &str) -> &'static [&'static str] {
         }
         "delete_budget" | "delete_recurring" => &["budgets:write", "delete"],
         "whoami" | "accounts" | "categories" | "tags" | "entries" | "entry" | "summary"
-        | "graphs" | "budgets" | "planning" | "review" | "fx_rate" | "recurring_rules" => &["read"],
+        | "graphs" | "budgets" | "planning" | "review" | "fx_rate" | "recurring_rules"
+        | "bank_rule_preview" => &["read"],
         // A tool added without a line here is callable by nobody.
         _ => &["none"],
     }
@@ -1012,6 +1020,17 @@ async fn call_tool(
         "recurring_rules" => {
             query(args, schema, &[])?;
             api_get(m, token, "/rules", "").await
+        }
+        "bank_rule_preview" => {
+            let pattern = args["pattern"].as_str().ok_or_else(|| bad("bad_request"))?;
+            let out =
+                crate::routes::bank_import::preview_pattern(&m.st, u.id, &u.timezone, pattern)
+                    .await
+                    .map_err(|e| match e {
+                        AppError::Validation(c) => bad(c),
+                        _ => bad("internal"),
+                    })?;
+            serde_json::to_value(out).map_err(|_| bad("internal"))
         }
         "budgets" => {
             let q = query(args, schema, &["month"])?;

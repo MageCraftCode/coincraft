@@ -520,7 +520,6 @@ pub fn normalise_merchant(s: &str) -> String {
 }
 
 /// Most pattern rules one user may keep (enforced when one is saved), so the importer's linear scan stays cheap.
-#[allow(dead_code)] // enforced by the rule routes (next step)
 pub const MAX_PATTERNS: usize = 100;
 
 /// Checks a user's merchant pattern and returns it trimmed with its matcher. The matcher takes the whole
@@ -551,6 +550,23 @@ pub fn compile_pattern(raw: &str) -> Result<(String, Regex), AppError> {
         return Err(AppError::Validation("pattern_too_broad"));
     }
     Ok((p.to_owned(), re))
+}
+
+/// `too_many_patterns` when saving a new pattern rule `pattern` would pass `MAX_PATTERNS`; an existing one is a
+/// re-save, which always passes. Soft under concurrent saves of one user.
+pub async fn check_pattern_cap(tx: &mut PgConnection, pattern: &str) -> Result<(), AppError> {
+    let (n, has) = sqlx::query!(
+        r#"SELECT count(*) AS "n!", COALESCE(bool_or(merchant_pattern = $1), false) AS "has!"
+           FROM bank_rule WHERE owner_id = pw_uid() AND merchant_pattern IS NOT NULL"#,
+        pattern
+    )
+    .fetch_one(tx)
+    .await
+    .map(|r| (r.n, r.has))?;
+    if !has && n >= MAX_PATTERNS as i64 {
+        return Err(AppError::Validation("too_many_patterns"));
+    }
+    Ok(())
 }
 
 /// A stored pattern rule, compiled.
@@ -685,6 +701,9 @@ pub async fn merchant_rule(
     .await?;
     if let Some(id) = existing {
         return Ok((id, None));
+    }
+    if let Some(p) = &pat {
+        check_pattern_cap(tx, p).await?;
     }
     let b = sqlx::query!(
         "INSERT INTO bank_rule (owner_id, merchant_norm, merchant_pattern, origin, category_id)
