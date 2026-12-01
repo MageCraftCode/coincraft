@@ -638,6 +638,7 @@ async fn budget_and_recurring_tools(pool: PgPool) {
                    "description": "internet", "idempotency_key": "r1"});
     let (err, ra) = call(&w.app, t, "create_recurring", r.clone()).await;
     assert!(!err, "{ra}");
+    assert_eq!(ra["match_days"], 5, "{ra}");
     assert_eq!(
         call(&w.app, t, "create_recurring", r.clone()).await.1["id"],
         ra["id"]

@@ -102,7 +102,7 @@ pub struct RuleIn {
     /// `YYYY-MM-DD`: the first occurrence.
     pub anchor: String,
     pub end_date: Option<String>,
-    /// Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 3).
+    /// Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 5).
     pub match_days: Option<i16>,
     /// Most a bank-imported amount may differ from the occurrence's and still fulfil it (`>= 0`); absent = no limit.
     pub amount_tolerance: Option<String>,

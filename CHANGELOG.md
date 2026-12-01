@@ -34,6 +34,7 @@ New migrations 0036 to 0052 (two-factor-disabled notice, instance settings, acti
 
 ### Changed
 
+- Recurring rules created without `match_days` now get a 5-day margin instead of 3 (migration 0054); existing rules keep theirs.
 - Telegram notices are now HTML messages (`parse_mode=HTML`): a bold "CoinCraft" title with one round icon per kind (🔴 expense, 🟢 income, 🔵 transfer, ⚠️ budget at 80 %, ‼️ budget at 100 %, 🟣 security, ✅ test, and so on), a detail line, and a text link ("Abrir movimiento") instead of the raw URL. Names and descriptions are HTML-escaped once; the body is capped at 4096 characters (an oversized link is dropped, the alert is not); an entry text that cannot be parsed falls back to the raw text with its link. No migration, no new setting. Push, email and in-app text are unchanged. See [Notifications](docs/book/src/user-guide/notifications.md).
 - Changing a cuota's category also changes the later cuotas of its plan (paid ones and other fields are left alone).
 - Category colors are consistent between the Expenses/Incomes donut and the graphs.
