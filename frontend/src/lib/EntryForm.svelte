@@ -112,8 +112,10 @@
 	const canConvert = $derived(!!entry && writable && entry.kind === 'expense' && !entry.installment && !entry.is_split_parent && !entry.split_parent_id);
 	// The keypad gives way to the Save button whenever the form has more to scroll through.
 	const compact = $derived(more || (showPago && plazos) || !!entry?.installment);
+	// A split part carries no plan: only its parent tells that it is a cuota, whose deletion the server always refuses.
+	let parentFree = $state(false);
 	// Wider than `writable`: adjustments and split parts are read-only here but can be deleted. Installments go from their plan.
-	const deletable = $derived(loaded && !offlineMode && !!entry && entry.kind !== 'transfer' && !entry.installment && accounts.some((a) => a.id === entry.account_id && a.access !== 'view'));
+	const deletable = $derived(loaded && !offlineMode && !!entry && entry.kind !== 'transfer' && !entry.installment && (!entry.split_parent_id || parentFree) && accounts.some((a) => a.id === entry.account_id && a.access !== 'view'));
 	const canSave = $derived(writable && !saving && !deleting && !!accountId && !!date && !!time && validAmount && repeatOk && (!splitting || splitOk) && (!(showPago && plazos) || !!splitCuotas(amount ?? '', instN)));
 	const occurredLocal = $derived(`${date}T${time}`);
 	const reminderCategory = $derived(categories.find((category) => category.id === categoryId)?.name ?? entry?.category?.name ?? t('entries.no_category'));
@@ -162,6 +164,15 @@
 	$effect(() => {
 		const id = entry?.installment?.plan_id;
 		if (id) ok(client.GET('/installment-plans/{id}', { params: { path: { id } } })).then((p) => (plan = p)).catch((err) => (error = errorText(codeOf(err))));
+	});
+	$effect(() => {
+		const parent = entry?.split_parent_id;
+		if (!parent) return;
+		// There is no single-entry endpoint: parts share their parent's account and day.
+		const from = entry.occurred_local.slice(0, 10);
+		const to = new Date(Date.parse(`${from}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+		// On failure Delete just stays hidden.
+		ok(client.GET('/entries', { params: { query: { from, to, account: entry.account_id } } })).then((day) => (parentFree = day.some((e) => e.id === parent && !e.installment))).catch(() => {});
 	});
 	const press = (k: string) => (amountText += k);
 	const createTag = async (name: string) => {

@@ -120,7 +120,7 @@ test('transfer_offline_cannot_save_or_delete', async ({ page, context }, info) =
 	await expect(dialog.getByLabel('Amount', { exact: true })).not.toBeEditable();
 });
 
-test('delete_prefers_the_own_leg_and_the_one_sided_rest_is_deletable', async ({ page }, info) => {
+test('delete_skips_the_view_only_leg_and_the_one_sided_rest_is_deletable', async ({ page }, info) => {
 	const { user: owner, a: shared } = await setup(page, info, 'sided');
 	const guest = await makeUser(page, uniq(`e2e-del-own-${info.project.name}@example.test`));
 	const as = (data: object) => send(page, 'post', '/api/auth/login', data);
@@ -175,6 +175,38 @@ test('transfer_with_a_hidden_account_edits_and_deletes_both_legs', async ({ page
 	await expect(dialog).toHaveCount(0);
 	await hide([]);
 	expect(await entries(page)).toHaveLength(0);
+});
+
+test('hidden_source_edit_changes_only_the_received_amount', async ({ page }, info) => {
+	const { a, b } = await setup(page, info, 'hidsrc', 'USD');
+	await transfer(page, a.id, b.id, '1.5');
+	const hide = async (ids: string[]) => expect((await page.request.patch('/api/me', { data: { hidden_accounts: ids }, headers: { origin } })).ok()).toBe(true);
+	await hide([a.id]);
+	await page.goto('/incomes');
+	await page.getByRole('listitem').getByRole('button', { name: /E2E move/ }).click();
+	const dialog = page.getByRole('dialog', { name: 'Edit transfer' });
+	await expect(dialog.getByLabel('From account')).toHaveValue('');
+	await expect(dialog.getByLabel('Amount', { exact: true })).toHaveValue('1.50');
+	await dialog.getByLabel('Amount', { exact: true }).fill('9');
+	await dialog.getByRole('button', { name: 'Save' }).click();
+	await expect(dialog).toHaveCount(0);
+	await hide([]);
+	expect((await entries(page)).map((e) => e.amount).sort()).toEqual(['-700.0000', '9.0000']);
+});
+
+test('a_split_installment_part_offers_no_delete', async ({ page }, info) => {
+	const { a } = await setup(page, info, 'cuota');
+	const cuota = await send<{ id: string }>(page, 'post', '/api/entries', { kind: 'expense', amount: '12000', installments: 3, account_id: a.id, occurred_at: crAt('00:01'), description: 'E2E cuota', idempotency_key: crypto.randomUUID() });
+	await send(page, 'put', `/api/entries/${cuota.id}/split`, { parts: [{ amount: '1500', description: 'E2E cuota one' }, { amount: '2500', description: 'E2E cuota two' }] });
+	await page.goto('/expenses');
+	const parent = page.waitForResponse((r) => r.url().includes('/api/entries?') && r.url().includes(`account=${a.id}`));
+	await page.getByRole('button', { name: /E2E cuota one/ }).click();
+	await parent;
+	const dialog = page.getByRole('dialog', { name: 'Edit entry' });
+	await dialog.getByRole('button', { name: 'Show more' }).click();
+	// The notice shows once the accounts have loaded: before that no entry offers Delete.
+	await expect(dialog.getByText('Transfers, adjustments and split entries are read-only here.')).toBeVisible();
+	await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toHaveCount(0);
 });
 
 test('expense_offline_offers_no_delete', async ({ page, context }, info) => {

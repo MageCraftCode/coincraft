@@ -57,12 +57,8 @@
 	const target = $derived(dual ? active : 'from');
 	const occurredAt = $derived(`${date}T${time}`);
 	const canSave = $derived(!offlineMode && !busy && (!!edit || (!!from && !!to && from !== to)) && !!date && !!time && positive(amount) && (!dual || positive(amountTo)) && repeatOk);
-	// The server deletes both legs through either one: ask through a leg of an own account first (it may drop its side
-	// even when it cannot write the other), else through any account that is not view-only.
-	const deleteLeg = $derived.by(() => {
-		const legs = [edit?.out, edit?.inn].filter((leg) => !!leg);
-		return legs.find((leg) => account(leg.account_id)?.access === 'owner') ?? legs.find((leg) => (account(leg.account_id)?.access ?? 'view') !== 'view');
-	});
+	// The server deletes both legs through either one, so any leg in an account that is not view-only will do.
+	const deleteLeg = $derived([edit?.out, edit?.inn].find((leg) => !!leg && (account(leg.account_id)?.access ?? 'view') !== 'view'));
 	$effect(() => dialog.showModal());
 
 	const press = (k: string) => (target === 'to' ? (amountTo += k) : (amount += k));
@@ -77,7 +73,9 @@
 		saving = true;
 		try {
 			if (edit) {
-				const body = { amount: amount === seed.amount ? undefined : norm(amount)!, amount_to: crossCurrency && amountTo !== seed.amountTo ? norm(amountTo)! : undefined, description, ...(occurredAt === seed.at ? {} : { occurred_at: occurredAt, time_known: true }) };
+				const changed = amount === seed.amount ? undefined : norm(amount)!;
+				// With the source hidden the one amount shown is the received one; as `amount` it would rewrite the hidden leg.
+				const body = { amount: edit.out ? changed : undefined, amount_to: !edit.out ? changed : crossCurrency && amountTo !== seed.amountTo ? norm(amountTo)! : undefined, description, ...(occurredAt === seed.at ? {} : { occurred_at: occurredAt, time_known: true }) };
 				await ok(client.PATCH('/transfers/{id}', { params: { path: { id: edit.id } }, body }));
 			} else if (repeating) {
 				// The rule's first occurrence is the chosen day; the job writes both legs when it is due.
