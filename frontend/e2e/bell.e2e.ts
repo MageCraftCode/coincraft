@@ -14,6 +14,11 @@ async function user(page: Page, tag: string, keepStartDay = false) {
 	const res = await page.request.patch('/api/me', { data: { month_start_day: crToday().endsWith('-15') ? 16 : 15 }, headers: { origin: origin() } });
 	expect(res.ok(), await res.text()).toBe(true);
 }
+/** A tick that loaded the user before the patch still raises the day-1 report in the same run as the limit notice: dismiss it. */
+async function dismissReports(page: Page) {
+	const notices = (await (await page.request.get('/api/notifications')).json()) as { id: string; kind: string }[];
+	for (const n of notices.filter((n) => n.kind === 'report_ready')) await page.request.post(`/api/notifications/${n.id}/dismiss`, { headers: { origin: origin() } });
+}
 /** An account whose balance is under its limit; the notifier tick (2 s in e2e) then raises the notice. */
 async function lowAccount(page: Page, name: string) {
 	const account = await post(page, '/api/accounts', { name, currency: 'CRC', type: 'bank', initial_balance: '0', balance_limit: '0' });
@@ -25,6 +30,7 @@ const list = (page: Page) => page.getByRole('dialog', { name: 'Avisos' });
 /** The badge comes with the summary, so reload until the tick has produced `label`. */
 const waitBell = (page: Page, label: string) =>
 	expect(async () => {
+		await dismissReports(page);
 		await page.goto('/');
 		await expect(bell(page)).toHaveAttribute('aria-label', label, { timeout: 1_500 });
 	}).toPass({ timeout: 30_000 });
