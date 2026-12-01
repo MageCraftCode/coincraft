@@ -286,11 +286,30 @@ mod fake {
 /// A BAC mail's local time ("Nov 9, 2023, 18:29"), for the fake mailbox.
 #[cfg(any(test, feature = "e2e-fake-mail"))]
 fn mail_time(now: OffsetDateTime) -> String {
-    crate::tz::local_datetime(now, &crate::tz::Tz::parse(crate::tz::DEFAULT_TZ))
-        .format(format_description!(
-            "[month repr:short] [day padding:none], [year], [hour]:[minute]"
-        ))
-        .expect("a local date-time formats")
+    use time::Month::*;
+    let l = crate::tz::local_datetime(now, &crate::tz::Tz::parse(crate::tz::DEFAULT_TZ));
+    // BAC writes Spanish abbreviations; `[month repr:short]` is English ("Dec").
+    let month = match l.month() {
+        January => "Ene",
+        February => "Feb",
+        March => "Mar",
+        April => "Abr",
+        May => "May",
+        June => "Jun",
+        July => "Jul",
+        August => "Ago",
+        September => "Sep",
+        October => "Oct",
+        November => "Nov",
+        December => "Dic",
+    };
+    format!(
+        "{month} {}, {}, {:02}:{:02}",
+        l.day(),
+        l.year(),
+        l.hour(),
+        l.minute()
+    )
 }
 
 fn imap_date(s: &str) -> OffsetDateTime {
@@ -1781,6 +1800,30 @@ mod tests {
         );
         run(&e, &f).await;
         assert_eq!(entry_notices(&e).await.len(), 1);
+    }
+
+    #[test]
+    fn mail_time_month_parses_in_every_month() {
+        let raw = std::fs::read_to_string(format!(
+            "{}/../bank_mail/tests/fixtures/bac/purchase-1.fixture.txt",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap();
+        for m in 1..=12u8 {
+            let at = time::Date::from_calendar_date(2024, m.try_into().unwrap(), 15)
+                .unwrap()
+                .with_hms(12, 0, 0)
+                .unwrap()
+                .assume_utc();
+            let raw = raw.replace("Nov 9, 2023, 18:29", &mail_time(at));
+            assert!(
+                matches!(
+                    bank_mail::parse::classify(raw.as_bytes()),
+                    bank_mail::parse::Outcome::Txn(_)
+                ),
+                "month {m}"
+            );
+        }
     }
 
     #[sqlx::test(migrations = "../../migrations")]
