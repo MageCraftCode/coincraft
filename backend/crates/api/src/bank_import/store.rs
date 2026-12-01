@@ -728,12 +728,16 @@ pub async fn rule_for(
         RuleMatch::Ambiguous => return Ok(Applied::Ambiguous),
         RuleMatch::One(id) => id,
     };
-    let rule = sqlx::query!(
+    let Some(rule) = sqlx::query!(
         "SELECT category_id, tag_ids FROM bank_rule WHERE owner_id = pw_uid() AND id = $1",
         id
     )
-    .fetch_one(&mut *tx)
-    .await?;
+    .fetch_optional(&mut *tx)
+    .await?
+    // deleted since the run loaded its patterns
+    else {
+        return Ok(Applied::Nothing);
+    };
     let category = match rule.category_id {
         Some(c) => {
             sqlx::query_scalar!(

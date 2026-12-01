@@ -2979,14 +2979,7 @@ mod tests {
         f.add("bac", "purchase-1", 11);
         // a second charge the next morning, outside the pairing window of the first
         bac_mail(&f, 12, "476528", "32,339.51", "Nov 10, 2023, 09:00");
-        let r = run(&e, &f).await;
-        assert_eq!(
-            r.entries_created,
-            2,
-            "{r:?} {:?} {:?}",
-            flags(&e).await,
-            booked(&e).await
-        );
+        assert_eq!(run(&e, &f).await.entries_created, 2);
         let rules: Vec<_> = booked(&e).await.into_iter().map(|b| b.rule).collect();
         assert_eq!(rules, [Some(rule), None]);
     }
@@ -3425,6 +3418,51 @@ mod tests {
             unlink(&self.e, r).await;
             r
         }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn review_marks_the_charges_linked_to_the_pattern_that_matches(pool: PgPool) {
+        let (e, acct) = rule_env(pool).await;
+        let hit = pattern_rule(&e, "comercio .*", None).await;
+        let miss = pattern_rule(&e, "otro .*", None).await;
+        let a = recurring_linked_to(&e, acct, "30000", hit).await;
+        let b = recurring_linked_to(&e, acct, "30000", hit).await;
+        let other = recurring_linked_to(&e, acct, "30000", miss).await;
+        let f = Fake::new();
+        f.add("bac", "purchase-1", 11);
+        run(&e, &f).await;
+        assert_eq!(flags(&e).await, [(11, Some("posible_duplicado".into()))]);
+        let app = crate::app(e.st.clone(), "/nonexistent");
+        let c = testutil::login(app.clone(), "o@x.io", testutil::PW).await;
+        let mut tx = as_user(&e.st.pool, e.owner).await.unwrap();
+        let msg = sqlx::query_scalar!("SELECT id FROM inbound_message")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        drop(tx);
+        let r = Review {
+            e,
+            acct,
+            a,
+            b,
+            app,
+            c,
+            msg,
+        };
+        let v = r.candidates().await;
+        let linked = |id: Uuid| {
+            v["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["rule_id"] == json!(id))
+                .map(|x| x["linked"].as_bool().unwrap())
+        };
+        assert_eq!(
+            (linked(a), linked(b), linked(other)),
+            (Some(true), Some(true), Some(false)),
+            "{v}"
+        );
     }
 
     #[sqlx::test(migrations = "../../migrations")]
