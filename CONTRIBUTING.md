@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and pull requests are welcome. Open an issue before a large change, branch from `main`, and send a PR.
+Issues and pull requests are welcome. Open an issue before a large change, branch from the open `release/*` branch (or from `main` if none is open and it is not a hotfix), and open the PR against that branch.
 Contributions are licensed under the project's AGPL-3.0; no CLA or sign-off is needed.
 
 Quick start for contributors:

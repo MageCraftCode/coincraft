@@ -30,5 +30,6 @@
   - [Delete your data](user-guide/danger-zone.md)
   - [Administration](user-guide/admin.md)
 - [Contributing](contributing.md)
+  - [Releases](releases.md)
   - [Adding a bank parser](contributing-banks.md)
 - [FAQ](faq.md)
