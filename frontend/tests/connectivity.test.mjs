@@ -571,3 +571,29 @@ test('manual retries, sign-in states and a new session are not drops', async () 
 	assert.equal(probe.connectivity.unstableDrops, 0);
 	stop();
 });
+
+test('a stray failed request that heals without a failing health probe, or a late one after recovery, is not a drop', async () => {
+	const { probe, stop, drop } = await dropHarness();
+	await drop();
+	await drop();
+	for (let i = 0; i < 5; i++) {
+		probe.emitObservation({ epoch: 0, path: '/api/entries', method: 'GET', outcome: 'transportError' });
+		probe.emitObservation({ epoch: 0, path: '/api/entries', method: 'GET', outcome: 'success', status: 200 });
+	}
+	assert.equal(probe.connectivity.unstableDrops, 0);
+	await drop();
+	assert.equal(probe.connectivity.unstableDrops, 3);
+	stop();
+});
+
+test('a real drop is still counted when a manual probe is the one that confirms it', async () => {
+	const { probe, stop, drop, goDown } = await dropHarness();
+	await drop();
+	await drop();
+	probe.emitObservation({ epoch: 0, path: '/api/entries', method: 'GET', outcome: 'transportError' });
+	goDown();
+	await probe.retryConnectivity(async () => 'loaded');
+	await probe.retryConnectivity(async () => 'loaded');
+	assert.equal(probe.connectivity.unstableDrops, 3);
+	stop();
+});

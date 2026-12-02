@@ -22,6 +22,7 @@ let drops: number[] = [];
 let stableTimer: ReturnType<typeof setTimeout> | undefined;
 let settledStatus: ConnectionState = 'checking';
 let manualCheck = false;
+let dropArmed = false;
 let healthState: 'checking' | 'online' | 'offline' | 'serverUnavailable' | 'unconfirmed' = 'checking';
 let authState: AuthReachability | 'checking' = 'checking';
 let transportState: 'offline' | 'serverUnavailable' | null = null;
@@ -83,12 +84,17 @@ function updateStatus() {
 }
 
 // Module state on purpose: it survives page navigation (which restarts the probes) and is lost on reload.
+// One drop per outage: it is armed when a settled online state turns down (not during a manual retry) and
+// counted once a health probe confirms the outage, so a stray failed request that heals by itself is not a drop.
 function trackDrops() {
 	const status = connectivity.status;
 	if (status === 'checking') return;
-	const dropped = settledStatus === 'online' && (status === 'offline' || status === 'serverUnavailable') && !manualCheck;
+	const down = status === 'offline' || status === 'serverUnavailable';
+	if (down && settledStatus === 'online' && !manualCheck) dropArmed = true;
+	else if (!down) dropArmed = false;
 	settledStatus = status;
-	if (!dropped) return;
+	if (!dropArmed || (healthState !== 'offline' && healthState !== 'serverUnavailable')) return;
+	dropArmed = false;
 	const now = Date.now();
 	drops = [...drops.filter((at) => now - at < dropWindowMs), now];
 	// Once flagged, any further drop keeps the flag and restarts the countdown.
@@ -101,6 +107,7 @@ function resetDrops() {
 	if (stableTimer) clearTimeout(stableTimer);
 	stableTimer = undefined;
 	drops = [];
+	dropArmed = false;
 	connectivity.unstableDrops = 0;
 }
 
