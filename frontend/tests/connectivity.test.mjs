@@ -596,3 +596,23 @@ test('a real drop is still counted when a manual probe is the one that confirms 
 	assert.equal(probe.connectivity.unstableDrops, 3);
 	stop();
 });
+
+test('ten quick offline -> online flaps before any probe confirms count ten drops, once each', async () => {
+	let down = false;
+	const probe = makeConnectivity({ health: async () => down ? { status: 'degraded', db: 'down' } : { status: 'ok', db: 'ok' } });
+	const stop = probe.startConnectivity(async () => 'loaded');
+	await flush();
+	for (let i = 1; i <= 10; i++) {
+		probe.window.dispatch('offline');
+		probe.window.dispatch('online');
+		await probe.clock.tick(150);
+		assert.equal(probe.connectivity.unstableDrops, i >= 3 ? i : 0);
+	}
+	// An outage the offline event already counted does not count again when the probe fails.
+	down = true;
+	probe.window.dispatch('offline');
+	await probe.clock.tick(150);
+	assert.equal(probe.connectivity.status, 'serverUnavailable');
+	assert.equal(probe.connectivity.unstableDrops, 11);
+	stop();
+});
