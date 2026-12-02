@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bank_rule (owner_id, merchant_norm, category_id, tag_ids, origin)\n             VALUES (pw_uid(), $1, $2, $3, 'manual')\n             ON CONFLICT (owner_id, merchant_norm) DO UPDATE SET category_id = $2, tag_ids = $3, origin = 'manual'\n             RETURNING id, hits",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bank_rule",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "hits",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "bank_rule",
+            "name": "hits"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "4257edf181cca53fdd5208a645f01304bcbd7a7b9dcb61fb13a44c66bb7b5623"
+}

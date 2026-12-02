@@ -593,6 +593,7 @@ dependencies = [
  "jiff",
  "lettre",
  "p256",
+ "regex",
  "reqwest",
  "rpassword",
  "rust_decimal",

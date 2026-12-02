@@ -1611,16 +1611,16 @@ mod tests {
         let id = rule(&pool, &fx, false, "2026-10-15", "2026-10-01T12:00:00Z").await;
         let uri = format!("/api/rules/{id}");
         let (_, b) = api(&st, "viewer@x.io", Method::GET, "/api/rules", json!(null)).await;
-        assert_eq!(b[0]["match_days"], 3);
+        assert_eq!(b[0]["match_days"], 5);
         let patch = |who, d| api(&st, who, Method::PATCH, &uri, json!({"match_days": d}));
-        assert_eq!(patch("viewer@x.io", 5).await.0, StatusCode::FORBIDDEN);
-        assert_eq!(patch("stranger@x.io", 5).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(patch("viewer@x.io", 7).await.0, StatusCode::FORBIDDEN);
+        assert_eq!(patch("stranger@x.io", 7).await.0, StatusCode::NOT_FOUND);
         assert_eq!(
             patch("owner@x.io", 16).await.1["code"],
             "invalid_match_days"
         );
-        let (s, b) = patch("editor@x.io", 5).await;
-        assert_eq!((s, &b["match_days"]), (StatusCode::OK, &json!(5)));
+        let (s, b) = patch("editor@x.io", 7).await;
+        assert_eq!((s, &b["match_days"]), (StatusCode::OK, &json!(7)));
         let create = |d| {
             api(
                 &st,
@@ -1632,7 +1632,21 @@ mod tests {
             )
         };
         assert_eq!(create(json!(16)).await.1["code"], "invalid_match_days");
-        let (s, b) = create(json!(5)).await;
+        let (s, b) = create(json!(9)).await;
+        assert_eq!(
+            (s, &b["match_days"]),
+            (StatusCode::CREATED, &json!(9)),
+            "{b}"
+        );
+        let (s, b) = api(
+            &st,
+            "owner@x.io",
+            Method::POST,
+            "/api/rules",
+            json!({"account_id": fx.acc, "kind": "expense", "amount": "10", "freq": "monthly",
+                   "anchor": "2026-10-28"}),
+        )
+        .await;
         assert_eq!(
             (s, &b["match_days"]),
             (StatusCode::CREATED, &json!(5)),

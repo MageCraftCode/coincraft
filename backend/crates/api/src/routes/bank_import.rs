@@ -909,8 +909,10 @@ pub async fn put_map(
 #[derive(Serialize, ToSchema)]
 pub struct BankRuleOut {
     pub id: Uuid,
-    /// Normalised: lower case, single spaces.
+    /// Normalised (lower case, single spaces), or the pattern text when `pattern`.
     pub merchant: String,
+    /// `merchant` is a regex matched against the whole normalised merchant, not an exact merchant.
+    pub pattern: bool,
     pub category_id: Option<Uuid>,
     pub tag_ids: Vec<Uuid>,
     /// `learned` | `manual`.
@@ -988,6 +990,10 @@ async fn charges(
 #[serde(deny_unknown_fields)]
 pub struct BankRuleIn {
     pub merchant: String,
+    /// `merchant` is a regex (whole normalised merchant, case-insensitive, at most 200 characters, never matching
+    /// the empty text; at most 100 per user) instead of an exact merchant.
+    #[serde(default)]
+    pub pattern: bool,
     pub category_id: Option<Uuid>,
     #[serde(default)]
     pub tag_ids: Vec<Uuid>,
@@ -1013,8 +1019,8 @@ pub async fn list_rules(
 ) -> Result<Json<Vec<BankRuleOut>>, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
     let rows = sqlx::query!(
-        "SELECT id, merchant_norm, category_id, tag_ids, origin, hits FROM bank_rule
-         WHERE owner_id = pw_uid() ORDER BY merchant_norm"
+        r#"SELECT id, coalesce(merchant_norm, merchant_pattern) AS "merchant!", merchant_pattern IS NOT NULL AS "pattern!", category_id, tag_ids, origin, hits
+           FROM bank_rule WHERE owner_id = pw_uid() ORDER BY 2"#
     )
     .fetch_all(&mut *tx)
     .await?;
@@ -1026,7 +1032,8 @@ pub async fn list_rules(
             .map(|r| BankRuleOut {
                 charges: linked.remove(&r.id).unwrap_or_default(),
                 id: r.id,
-                merchant: r.merchant_norm,
+                merchant: r.merchant,
+                pattern: r.pattern,
                 category_id: r.category_id,
                 tag_ids: r.tag_ids,
                 origin: r.origin,
@@ -1043,10 +1050,15 @@ pub async fn put_rule(
     SessionUser(u): SessionUser,
     ApiJson(b): ApiJson<BankRuleIn>,
 ) -> Result<Json<BankRuleOut>, AppError> {
-    let merchant = normalise_merchant(&b.merchant);
-    if merchant.is_empty() || merchant.chars().count() > 200 || merchant.contains('\0') {
-        return Err(AppError::Validation("invalid_merchant"));
-    }
+    let merchant = if b.pattern {
+        store::compile_pattern(&b.merchant)?.0
+    } else {
+        let m = normalise_merchant(&b.merchant);
+        if m.is_empty() || m.chars().count() > 200 || m.contains('\0') {
+            return Err(AppError::Validation("invalid_merchant"));
+        }
+        m
+    };
     if b.category_id.is_none() && b.tag_ids.is_empty() {
         return Err(AppError::Validation("rule_empty"));
     }
@@ -1086,22 +1098,39 @@ pub async fn put_rule(
     if own != tags.len() as i64 {
         return Err(AppError::Validation("invalid_tag"));
     }
-    let r = sqlx::query!(
-        "INSERT INTO bank_rule (owner_id, merchant_norm, category_id, tag_ids, origin)
-         VALUES (pw_uid(), $1, $2, $3, 'manual')
-         ON CONFLICT (owner_id, merchant_norm) DO UPDATE SET category_id = $2, tag_ids = $3, origin = 'manual'
-         RETURNING id, hits",
-        merchant,
-        b.category_id,
-        &tags
-    )
-    .fetch_one(&mut *tx)
-    .await?;
+    let (id, hits) = if b.pattern {
+        store::check_pattern_cap(&mut tx, &merchant).await?;
+        let r = sqlx::query!(
+            "INSERT INTO bank_rule (owner_id, merchant_pattern, category_id, tag_ids, origin)
+             VALUES (pw_uid(), $1, $2, $3, 'manual')
+             ON CONFLICT (owner_id, merchant_pattern) DO UPDATE SET category_id = $2, tag_ids = $3
+             RETURNING id, hits",
+            merchant,
+            b.category_id,
+            &tags
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        (r.id, r.hits)
+    } else {
+        let r = sqlx::query!(
+            "INSERT INTO bank_rule (owner_id, merchant_norm, category_id, tag_ids, origin)
+             VALUES (pw_uid(), $1, $2, $3, 'manual')
+             ON CONFLICT (owner_id, merchant_norm) DO UPDATE SET category_id = $2, tag_ids = $3, origin = 'manual'
+             RETURNING id, hits",
+            merchant,
+            b.category_id,
+            &tags
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        (r.id, r.hits)
+    };
     if b.links.is_some() {
         let ids: Vec<Uuid> = links.iter().map(|l| l.0).collect();
         sqlx::query!(
             "UPDATE recurrence_rule SET bank_rule_id = NULL WHERE bank_rule_id = $1 AND NOT (id = ANY($2))",
-            r.id,
+            id,
             &ids
         )
         .execute(&mut *tx)
@@ -1111,7 +1140,7 @@ pub async fn put_rule(
             sqlx::query!(
                 "UPDATE recurrence_rule SET bank_rule_id = $2, amount_tolerance = $3, match_days = $4 WHERE id = $1",
                 rule,
-                r.id,
+                id,
                 tolerance,
                 days
             )
@@ -1119,17 +1148,124 @@ pub async fn put_rule(
             .await?;
         }
     }
-    let linked = charges(&mut tx, &[r.id]).await?.remove(&r.id);
+    let linked = charges(&mut tx, &[id]).await?.remove(&id);
     tx.commit().await?;
     Ok(Json(BankRuleOut {
         charges: linked.unwrap_or_default(),
-        id: r.id,
+        id,
         merchant,
+        pattern: b.pattern,
         category_id: b.category_id,
         tag_ids: tags,
         origin: "manual".into(),
-        hits: r.hits,
+        hits,
     }))
+}
+
+// ---- pattern preview ---------------------------------------------------------------------------
+
+#[derive(Serialize, ToSchema)]
+pub struct PatternMatchOut {
+    /// Normalised merchant as the parsed mails carry it.
+    pub merchant: String,
+    /// Parsed mails of this merchant.
+    pub mails: i64,
+    /// `dd/MM/yy HH:mm` in the user's timezone: the newest of them.
+    pub last_at: String,
+    /// An exact rule for this merchant exists and wins over any pattern.
+    pub exact_wins: bool,
+    /// Another stored pattern rule matches this merchant too (two patterns on one merchant are ambiguous).
+    pub overlaps: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PatternPreviewOut {
+    /// The newest 100 matching merchants by last mail.
+    pub matches: Vec<PatternMatchOut>,
+    /// More than 100 merchants match.
+    pub more: bool,
+}
+
+const PREVIEW_MAX: usize = 100;
+
+/// The caller's parsed-mail merchants a pattern would match, matched in Rust. Shared by the route and the MCP tool.
+pub async fn preview_pattern(
+    st: &AppState,
+    user: Uuid,
+    timezone: &str,
+    pattern: &str,
+) -> Result<PatternPreviewOut, AppError> {
+    let (text, re) = store::compile_pattern(pattern)?;
+    let mut tx = as_user(&st.pool, user).await?;
+    let mails = sqlx::query!(
+        r#"SELECT parsed->>'merchant' AS "merchant!", occurred_at AS "at!" FROM inbound_message
+           WHERE owner_id = pw_uid() AND outcome = 'txn' AND occurred_at IS NOT NULL AND parsed ? 'merchant'"#
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let exact: std::collections::HashSet<String> = sqlx::query_scalar!(
+        r#"SELECT merchant_norm AS "m!" FROM bank_rule WHERE owner_id = pw_uid() AND merchant_norm IS NOT NULL"#
+    )
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .collect();
+    let others = store::merchant_patterns(&mut tx).await?;
+    // a stored copy of this very pattern is not an overlap with itself
+    let own = sqlx::query_scalar!(
+        "SELECT id FROM bank_rule WHERE owner_id = pw_uid() AND merchant_pattern = $1",
+        text
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let mut groups: std::collections::HashMap<String, (i64, OffsetDateTime)> = Default::default();
+    for m in mails {
+        let norm = normalise_merchant(&m.merchant);
+        if !re.is_match(&norm) {
+            continue;
+        }
+        let g = groups.entry(norm).or_insert((0, m.at));
+        g.0 += 1;
+        g.1 = g.1.max(m.at);
+    }
+    let mut found: Vec<_> = groups.into_iter().collect();
+    found.sort_by(|a, b| b.1.1.cmp(&a.1.1).then_with(|| a.0.cmp(&b.0)));
+    let more = found.len() > PREVIEW_MAX;
+    found.truncate(PREVIEW_MAX);
+    Ok(PatternPreviewOut {
+        more,
+        matches: found
+            .into_iter()
+            .map(|(merchant, (mails, last))| PatternMatchOut {
+                exact_wins: exact.contains(&merchant),
+                overlaps: others
+                    .iter()
+                    .any(|p| Some(p.id) != own && p.re.is_match(&merchant)),
+                last_at: fmt_local(last, timezone),
+                merchant,
+                mails,
+            })
+            .collect(),
+    })
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PreviewQuery {
+    pattern: String,
+}
+
+/// The parsed-mail merchants a pattern would match, before saving it.
+#[utoipa::path(get, path = "/bank-import/rules/preview", params(PreviewQuery), responses((status = 200, body = PatternPreviewOut)))]
+pub async fn preview_rule(
+    State(st): State<AppState>,
+    SessionUser(u): SessionUser,
+    ApiQuery(q): ApiQuery<PreviewQuery>,
+) -> Result<Json<PatternPreviewOut>, AppError> {
+    Ok(Json(
+        preview_pattern(&st, u.id, &u.timezone, &q.pattern).await?,
+    ))
 }
 
 #[utoipa::path(delete, path = "/bank-import/rules/{id}", params(("id" = Uuid, Path)), responses((status = 200, body = OkOut)))]
@@ -2369,6 +2505,10 @@ mod tests {
             (Method::POST, "/api/bank-import/resume".into()),
             (Method::GET, "/api/bank-import/rules".into()),
             (Method::PUT, "/api/bank-import/rules".into()),
+            (
+                Method::GET,
+                "/api/bank-import/rules/preview?pattern=x".into(),
+            ),
             (Method::DELETE, format!("/api/bank-import/rules/{id}")),
             (Method::GET, "/api/bank-import/template-rules".into()),
             (
@@ -3496,14 +3636,19 @@ mod tests {
             )
         );
         let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
-        let found = crate::bank_import::store::recurring_rules(
-            &mut tx,
-            fx.acc,
-            "expense",
-            "Fibranet  telecom",
-        )
-        .await
-        .unwrap();
+        let crate::bank_import::store::Linked::Rules(found) =
+            crate::bank_import::store::recurring_rules(
+                &mut tx,
+                &[],
+                fx.acc,
+                "expense",
+                "Fibranet  telecom",
+            )
+            .await
+            .unwrap()
+        else {
+            panic!("ambiguous")
+        };
         assert_eq!(
             found.iter().map(|r| r.id.to_string()).collect::<Vec<_>>(),
             std::slice::from_ref(&rule)
@@ -4883,5 +5028,337 @@ mod tests {
         assert_eq!(cap("abc", 5), ("abc".into(), false));
         // 'é' is two bytes: a cut at 3 must not split the second one
         assert_eq!(cap("ééé", 3), ("é".into(), true));
+    }
+
+    // ---- regex merchant rules ---------------------------------------------------------------
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn pattern_rules_are_validated_idempotent_and_capped(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let sx = testutil::login(app.clone(), "stranger@x.io", testutil::PW).await;
+        let req = |c: &String, m: Method, uri: &str, b: Option<Value>| {
+            let (app, c, uri) = (app.clone(), c.clone(), uri.to_owned());
+            async move {
+                let (s, _, v) = call(app, m, &uri, Some(&c), b).await;
+                (s, v)
+            }
+        };
+        let put = |merchant: String, pattern: bool| {
+            req(
+                &o,
+                Method::PUT,
+                "/api/bank-import/rules",
+                Some(json!({"merchant": merchant, "pattern": pattern, "category_id": fx.own_cat})),
+            )
+        };
+        let code = |r: (StatusCode, Value)| (r.0, r.1["code"].as_str().map(str::to_owned));
+        for (bad, want) in [
+            ("a)|(b".to_owned(), "invalid_pattern"),
+            ("   ".into(), "invalid_pattern"),
+            (".*".into(), "pattern_too_broad"),
+            (r"(\w{50}){50}".into(), "pattern_too_complex"),
+            ("a".repeat(201), "pattern_too_long"),
+        ] {
+            assert_eq!(
+                code(put(bad.clone(), true).await),
+                (StatusCode::BAD_REQUEST, Some(want.into())),
+                "{bad}"
+            );
+        }
+        // saving twice is one rule; an exact rule with the same text is another
+        let (s, first) = put("  Seguro .* plan a ".into(), true).await;
+        assert_eq!(
+            (s, first["pattern"].as_bool(), first["merchant"].as_str()),
+            (StatusCode::OK, Some(true), Some("Seguro .* plan a")),
+            "{first}"
+        );
+        let (_, again) = put("Seguro .* plan a".into(), true).await;
+        assert_eq!(first["id"], again["id"]);
+        assert_eq!(
+            put("Seguro .* plan a".into(), false).await.0,
+            StatusCode::OK
+        );
+        let (_, list) = req(&o, Method::GET, "/api/bank-import/rules", None).await;
+        let mut flags: Vec<_> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["pattern"].as_bool().unwrap())
+            .collect();
+        flags.sort();
+        assert_eq!(flags, [false, true], "{list}");
+        // the cap: 100 patterns; the 101st is refused, a re-save of an existing one still passes
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        sqlx::query!(
+            "INSERT INTO bank_rule (owner_id, merchant_pattern, origin)
+             SELECT pw_uid(), 'lote ' || n, 'manual' FROM generate_series(1, 99) n"
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(
+            code(put("uno mas".into(), true).await),
+            (StatusCode::BAD_REQUEST, Some("too_many_patterns".into()))
+        );
+        assert_eq!(put("lote 7".into(), true).await.0, StatusCode::OK);
+        // another user's rules neither count nor show
+        assert_eq!(
+            req(&sx, Method::GET, "/api/bank-import/rules", None)
+                .await
+                .1,
+            json!([])
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn patching_a_pattern_links_a_recurring_rule_for_the_owner_only(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let req = |c: &String, m: Method, uri: String, b: Option<Value>| {
+            let (app, c) = (app.clone(), c.clone());
+            async move {
+                let (s, _, v) = call(app, m, &uri, Some(&c), b).await;
+                (s, v)
+            }
+        };
+        let o = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let ed = testutil::login(app.clone(), "editor@x.io", testutil::PW).await;
+        let vw = testutil::login(app.clone(), "viewer@x.io", testutil::PW).await;
+        let sx = testutil::login(app.clone(), "stranger@x.io", testutil::PW).await;
+        let mk = |body: Value| {
+            let (o, req) = (o.clone(), &req);
+            async move {
+                let (s, r) = req(&o, Method::POST, "/api/rules".into(), Some(body)).await;
+                assert_eq!(s, StatusCode::CREATED, "{r}");
+                r["id"].as_str().unwrap().to_owned()
+            }
+        };
+        let rule = mk(json!({
+            "account_id": fx.acc, "kind": "expense", "amount": "27415", "description": "Seguro",
+            "freq": "monthly", "anchor": "2026-11-01"
+        }))
+        .await;
+        let patch =
+            |c: &String, b: Value| req(c, Method::PATCH, format!("/api/rules/{rule}"), Some(b));
+        let (s, r) = patch(
+            &o,
+            json!({"bank_merchant": "  Seguro .* PLAN a ", "bank_merchant_pattern": true}),
+        )
+        .await;
+        assert_eq!(
+            (
+                s,
+                r["bank_merchant"].as_str(),
+                r["bank_merchant_pattern"].as_bool()
+            ),
+            (StatusCode::OK, Some("Seguro .* PLAN a"), Some(true)),
+            "{r}"
+        );
+        // the same pattern again reuses the rule; the listing shows the flag
+        let (_, r2) = patch(
+            &o,
+            json!({"bank_merchant": "Seguro .* PLAN a", "bank_merchant_pattern": true}),
+        )
+        .await;
+        assert_eq!(r["bank_rule_id"], r2["bank_rule_id"]);
+        let (_, l) = req(&o, Method::GET, "/api/rules".into(), None).await;
+        assert_eq!(l[0]["bank_merchant_pattern"], true);
+        // exact again: another merchant rule, flag off
+        let (_, r3) = patch(&o, json!({"bank_merchant": "seguro vida"})).await;
+        assert_eq!(
+            (
+                r3["bank_merchant_pattern"].as_bool(),
+                r3["bank_merchant"].as_str()
+            ),
+            (Some(false), Some("seguro vida"))
+        );
+        // invalid patterns refuse the patch; the flag needs a text
+        for (b, want) in [
+            (
+                json!({"bank_merchant": "a)|(b", "bank_merchant_pattern": true}),
+                "invalid_pattern",
+            ),
+            (
+                json!({"bank_merchant": ".*", "bank_merchant_pattern": true}),
+                "pattern_too_broad",
+            ),
+            (
+                json!({"bank_merchant": null, "bank_merchant_pattern": true}),
+                "invalid_merchant",
+            ),
+            (json!({"bank_merchant_pattern": true}), "invalid_merchant"),
+        ] {
+            let (s, v) = patch(&o, b.clone()).await;
+            assert_eq!(
+                (s, v["code"].as_str()),
+                (StatusCode::BAD_REQUEST, Some(want)),
+                "{b}"
+            );
+        }
+        // owner only: editor 403, viewer 403, stranger 404
+        for (c, want) in [
+            (&ed, StatusCode::FORBIDDEN),
+            (&vw, StatusCode::FORBIDDEN),
+            (&sx, StatusCode::NOT_FOUND),
+        ] {
+            let (s, _) = patch(
+                c,
+                json!({"bank_merchant": "x .*", "bank_merchant_pattern": true}),
+            )
+            .await;
+            assert_eq!(s, want);
+        }
+        // a transfer rule cannot be linked
+        let acc2 = {
+            let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+            let id = sqlx::query_scalar!("INSERT INTO account (owner_id, name, currency) VALUES (pw_uid(), 'Ahorro', 'CRC') RETURNING id")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+            id
+        };
+        let transfer = mk(json!({
+            "account_id": fx.acc, "to_account_id": acc2, "kind": "transfer", "amount": "100",
+            "freq": "monthly", "anchor": "2026-11-01"
+        }))
+        .await;
+        let (s, v) = req(
+            &o,
+            Method::PATCH,
+            format!("/api/rules/{transfer}"),
+            Some(json!({"bank_merchant": "x .*", "bank_merchant_pattern": true})),
+        )
+        .await;
+        assert_eq!(
+            (s, v["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_transfer_rule"))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn the_pattern_preview_groups_the_owners_mails_and_flags_exact_and_overlaps(
+        pool: PgPool,
+    ) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = testutil::login(app.clone(), "owner@x.io", testutil::PW).await;
+        let sx = testutil::login(app.clone(), "stranger@x.io", testutil::PW).await;
+        for (id, m, when) in [
+            (1, "SEGURO  VIDA PLAN A", "2026-10-01T15:00:00Z"),
+            (2, "Seguro Vida Plan A", "2026-11-01T15:00:00Z"),
+            (
+                3,
+                "VIDA DEBITO EJEMPLO /2026-10-01 (REF 13268141)",
+                "2026-10-15T15:00:00Z",
+            ),
+            (4, "COMERCIO PRUEBA 1", "2026-10-20T15:00:00Z"),
+        ] {
+            testutil::parsed_mail(&pool, fx.owner, id, m, when).await;
+        }
+        // the stranger's mail is invisible to the owner, and the owner's to the stranger
+        testutil::parsed_mail(
+            &pool,
+            fx.stranger,
+            1,
+            "SEGURO VIDA PLAN B",
+            "2026-11-02T15:00:00Z",
+        )
+        .await;
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        sqlx::query!(
+            "INSERT INTO bank_rule (owner_id, merchant_norm, origin) VALUES (pw_uid(), 'seguro vida plan a', 'manual')"
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "INSERT INTO bank_rule (owner_id, merchant_pattern, origin) VALUES (pw_uid(), 'vida .*', 'manual')"
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let preview = |c: &String, p: &str| {
+            let (app, c) = (app.clone(), c.clone());
+            let uri = format!(
+                "/api/bank-import/rules/preview?pattern={}",
+                p.replace(' ', "%20").replace('*', "%2A")
+            );
+            async move {
+                let (s, _, v) = call(app, Method::GET, &uri, Some(&c), None).await;
+                (s, v)
+            }
+        };
+        let (s, v) = preview(&o, "seguro .*").await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert_eq!(
+            v,
+            json!({"more": false, "matches": [{
+                "merchant": "seguro vida plan a", "mails": 2, "last_at": "01/11/26 09:00",
+                "exact_wins": true, "overlaps": false
+            }]})
+        );
+        // `vida .*` is stored: previewing it again is not an overlap with itself
+        let (_, v) = preview(&o, "vida .*").await;
+        let rows: Vec<_> = v["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    m["merchant"].as_str().unwrap(),
+                    m["exact_wins"].as_bool().unwrap(),
+                    m["overlaps"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [(
+                "vida debito ejemplo /2026-10-01 (ref 13268141)",
+                false,
+                false
+            )]
+        );
+        // a different pattern over the same merchant overlaps it
+        let (_, v) = preview(&o, "vida debito .*").await;
+        assert_eq!(v["matches"][0]["overlaps"], true);
+        // no match, bad patterns, and isolation
+        assert_eq!(preview(&o, "nada").await.1["matches"], json!([]));
+        let (s, v) = preview(&o, ".*").await;
+        assert_eq!(
+            (s, v["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("pattern_too_broad"))
+        );
+        let (_, v) = preview(&sx, "seguro .*").await;
+        assert_eq!(v["matches"].as_array().unwrap().len(), 1);
+        assert_eq!(v["matches"][0]["merchant"], "seguro vida plan b");
+        // the cap: 101 distinct merchants, 100 shown, more
+        let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+        let source = sqlx::query_scalar!("SELECT id FROM mail_source")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query!(
+            "INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, outcome, parsed, occurred_at)
+             SELECT pw_uid(), $1, 100 + n, now(), 'txn', jsonb_build_object('merchant', 'lote ' || n), now() FROM generate_series(1, 101) n",
+            source
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let (_, v) = preview(&o, "lote .*").await;
+        assert_eq!(
+            (v["matches"].as_array().unwrap().len(), &v["more"]),
+            (100, &json!(true))
+        );
     }
 }

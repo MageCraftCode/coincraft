@@ -7,10 +7,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
-New migrations 0036 to 0052 (two-factor-disabled notice, instance settings, activity log, admin users, required two-step verification, bank-template overrides, rule matching, review undo, account idempotency, recurring transfers, hidden accounts, remembered sign-in, OAuth, side of the + button, account order): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade.
+New migrations 0036 to 0055 (two-factor-disabled notice, instance settings, activity log, admin users, required two-step verification, bank-template overrides, rule matching, review undo, account idempotency, recurring transfers, hidden accounts, remembered sign-in, OAuth, side of the + button, account order, account last4, rule match-days default, regex merchant patterns): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade. Migration 0055 makes `bank_rule.merchant_norm` nullable (a rule has an exact merchant or a pattern); its down migration deletes the pattern rules.
 
 ### Added
 
+- Merchant pattern rules: a bank-import merchant rule can match by regular expression (whole merchant, case-insensitive, repeated spaces as one) instead of one exact text; exact rules win, two matching patterns apply nothing and the movement goes to Review; 200 characters and 100 patterns per user. *Pattern (advanced)* and *Test* in the rule dialog, `GET /api/bank-import/rules/preview`, MCP `bank_rule_preview`, `update_recurring` `bank_merchant_pattern`, and `recurring_rules` shows the flag (migration 0055). See [Bank-mail import](docs/book/src/user-guide/bank-mail.md).
 - MCP: `recurring_rules` lists the recurring rules with the bank merchant each is linked to, and `update_recurring` takes `bank_merchant` (`PATCH /api/rules/{id}`) to link a rule to a merchant, or `null` to unlink; account owner only. `create_recurring` lists `transfer` among its kinds.
 - Account order: each user orders their accounts by dragging or with the arrows, in the accounts panel and in Settings, Accounts; the entry form, the panel and the MCP `accounts` tool follow it (`PUT /accounts/order`; `sort_order` stays as a tiebreak; migration 0052).
 - Settings: choose the side of the + button on small screens (migration 0051); the tag picker searches as you type and offers to create the tag, and Enter picks an exact match or creates it.
@@ -34,6 +35,7 @@ New migrations 0036 to 0052 (two-factor-disabled notice, instance settings, acti
 
 ### Changed
 
+- Recurring rules created without `match_days` now get a 5-day margin instead of 3 (migration 0054); recurring rules imported from the previous app get 5 days too; existing rules keep theirs.
 - Telegram notices are now HTML messages (`parse_mode=HTML`): a bold "CoinCraft" title with one round icon per kind (🔴 expense, 🟢 income, 🔵 transfer, ⚠️ budget at 80 %, ‼️ budget at 100 %, 🟣 security, ✅ test, and so on), a detail line, and a text link ("Abrir movimiento") instead of the raw URL. Names and descriptions are HTML-escaped once; the body is capped at 4096 characters (an oversized link is dropped, the alert is not); an entry text that cannot be parsed falls back to the raw text with its link. No migration, no new setting. Push, email and in-app text are unchanged. See [Notifications](docs/book/src/user-guide/notifications.md).
 - Changing a cuota's category also changes the later cuotas of its plan (paid ones and other fields are left alone).
 - Category colors are consistent between the Expenses/Incomes donut and the graphs.

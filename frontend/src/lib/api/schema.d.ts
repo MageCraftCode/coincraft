@@ -814,6 +814,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank-import/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The parsed-mail merchants a pattern would match, before saving it. */
+        get: operations["get_bank_import_rules_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bank-import/rules/{id}": {
         parameters: {
             query?: never;
@@ -2518,6 +2535,11 @@ export interface components {
              */
             links?: components["schemas"]["LinkIn"][] | null;
             merchant: string;
+            /**
+             * @description `merchant` is a regex (whole normalised merchant, case-insensitive, at most 200 characters, never matching
+             *     the empty text; at most 100 per user) instead of an exact merchant.
+             */
+            pattern?: boolean;
             tag_ids?: string[];
         };
         BankRuleOut: {
@@ -2529,10 +2551,12 @@ export interface components {
             hits: number;
             /** Format: uuid */
             id: string;
-            /** @description Normalised: lower case, single spaces. */
+            /** @description Normalised (lower case, single spaces), or the pattern text when `pattern`. */
             merchant: string;
             /** @description `learned` | `manual`. */
             origin: string;
+            /** @description `merchant` is a regex matched against the whole normalised merchant, not an exact merchant. */
+            pattern: boolean;
             tag_ids: string[];
         };
         BankTestOut: {
@@ -3473,6 +3497,21 @@ export interface components {
             /** @description The words marked in the review step: the privacy check refuses a pattern containing one. */
             words?: string[];
         };
+        PatternMatchOut: {
+            /** @description An exact rule for this merchant exists and wins over any pattern. */
+            exact_wins: boolean;
+            /** @description `dd/MM/yy HH:mm` in the user's timezone: the newest of them. */
+            last_at: string;
+            /**
+             * Format: int64
+             * @description Parsed mails of this merchant.
+             */
+            mails: number;
+            /** @description Normalised merchant as the parsed mails carry it. */
+            merchant: string;
+            /** @description Another stored pattern rule matches this merchant too (two patterns on one merchant are ambiguous). */
+            overlaps: boolean;
+        };
         PatternMute: {
             muted: boolean;
         };
@@ -3506,6 +3545,12 @@ export interface components {
             disabled?: boolean | null;
             /** @description Admin only: apply to every user (or back to the creator only). */
             shared?: boolean | null;
+        };
+        PatternPreviewOut: {
+            /** @description The newest 100 matching merchants by last mail. */
+            matches: components["schemas"]["PatternMatchOut"][];
+            /** @description More than 100 merchants match. */
+            more: boolean;
         };
         PayoffIn: {
             /** @description `YYYY-MM-DD`: cuotas after it are replaced by one entry for what is left. */
@@ -3799,7 +3844,7 @@ export interface components {
             kind: components["schemas"]["RuleKind"];
             /**
              * Format: int32
-             * @description Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 3).
+             * @description Days around an occurrence's date a bank-imported movement may fall and still fulfil it (0-15, default 5).
              */
             match_days?: number | null;
             tag_ids?: string[];
@@ -3825,8 +3870,10 @@ export interface components {
             amount_tolerance?: string | null;
             /** @description `YYYY-MM-DD`. */
             anchor: string;
-            /** @description That merchant rule's text (normalised). */
+            /** @description That merchant rule's text (normalised), or its pattern when `bank_merchant_pattern`. */
             bank_merchant?: string | null;
+            /** @description `bank_merchant` is a regex pattern, not an exact merchant. */
+            bank_merchant_pattern: boolean;
             /**
              * Format: uuid
              * @description The caller's merchant rule (bank import) whose movements fulfil this rule's occurrences; `null` when none
@@ -3873,6 +3920,11 @@ export interface components {
              *     categorises the merchant's future mails. `null` unlinks and keeps the merchant rule; absent leaves it.
              */
             bank_merchant?: string | null;
+            /**
+             * @description `bank_merchant` is a regex matched against the whole normalised merchant (case-insensitive, at most 200
+             *     characters, never empty-matching), not an exact merchant. Needs a `bank_merchant` text.
+             */
+            bank_merchant_pattern?: boolean;
             /** Format: uuid */
             category_id?: string | null;
             description?: string | null;
@@ -6086,6 +6138,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BankRuleOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_bank_import_rules_preview: {
+        parameters: {
+            query: {
+                pattern: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatternPreviewOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */

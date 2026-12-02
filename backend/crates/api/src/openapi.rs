@@ -99,6 +99,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(bank_import::pause))
         .routes(r!(bank_import::resume))
         .routes(r!(bank_import::list_rules, bank_import::put_rule))
+        .routes(r!(bank_import::preview_rule))
         .routes(r!(bank_import::delete_rule))
         .routes(r!(bank_import::list_template_rules))
         .routes(r!(
@@ -364,6 +365,7 @@ mod tests {
             ("post", "/bank-import/resume"),
             ("get", "/bank-import/rules"),
             ("put", "/bank-import/rules"),
+            ("get", "/bank-import/rules/preview"),
             ("delete", "/bank-import/rules/{id}"),
             ("get", "/bank-import/template-rules"),
             ("put", "/bank-import/template-rules/{id}"),

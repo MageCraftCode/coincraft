@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT merchant_norm AS \"m!\" FROM bank_rule WHERE owner_id = pw_uid() AND merchant_norm IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "m!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bank_rule",
+            "name": "merchant_norm"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "47a2fd151607dabb5a89672b4a5991d678a767d984f691c949b62c9eb233fe4c"
+}
