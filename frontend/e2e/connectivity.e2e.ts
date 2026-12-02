@@ -466,29 +466,79 @@ test('rapid connectivity and foreground hints coalesce and the dialog supports k
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('the status control remains visible while the app content scrolls without horizontal overflow', async ({ page }, info) => {
+test('the status icon sits left of the bell and stays visible while the content scrolls', async ({ page }) => {
 	await signIn(page);
 	const button = statusButton(page);
-	await expect(button).toBeVisible();
+	await expectStatus(page, 'Online');
+	await expect(button).toHaveCount(1);
+	await expect(button).toHaveText('');
 	const header = page.locator('header');
-	const headerBox = await header.boundingBox();
-	const statusBox = await button.boundingBox();
-	expect(headerBox).not.toBeNull();
-	expect(statusBox).not.toBeNull();
-
-	if (info.project.name === 'mobile') {
-		expect(statusBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height - 1);
-		expect(statusBox!.width).toBeGreaterThanOrEqual(380);
-	} else {
-		const bellBox = await page.getByRole('button', { name: /^Notices/ }).boundingBox();
-		expect(bellBox).not.toBeNull();
-		expect(statusBox!.x + statusBox!.width).toBeLessThanOrEqual(bellBox!.x + 1);
-	}
+	await expect(header.getByRole('button', { name: /Connection status:/ })).toBeVisible();
+	const statusBox = (await button.boundingBox())!;
+	const bellBox = (await page.getByRole('button', { name: /^Notices/ }).boundingBox())!;
+	expect(statusBox.width).toBe(44);
+	expect(statusBox.height).toBe(44);
+	expect(statusBox.x + statusBox.width).toBeLessThanOrEqual(bellBox.x + 1);
+	expect(Math.abs(statusBox.y - bellBox.y)).toBeLessThanOrEqual(1);
 
 	await page.locator('#main').evaluate((main) => main.scrollTo(0, main.scrollHeight));
 	await expect(button).toBeVisible();
-	expect((await button.boundingBox())!.y).toBe(statusBox!.y);
+	expect((await button.boundingBox())!.y).toBe(statusBox.y);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('the tooltip shows on hover and keyboard focus, stays while hovered and Esc dismisses it', async ({ page }) => {
+	await signIn(page);
+	await expectStatus(page, 'Online');
+	const button = statusButton(page);
+	const tooltip = page.getByTestId('connection-tooltip');
+	await expect(tooltip).toHaveCount(0);
+
+	await button.hover();
+	await expect(tooltip).toHaveText('Online');
+	await tooltip.hover();
+	await expect(tooltip).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(tooltip).toHaveCount(0);
+
+	await page.mouse.move(0, 400);
+	await page.getByRole('button', { name: /^Notices/ }).focus();
+	await page.keyboard.press('Shift+Tab');
+	await expect(button).toBeFocused();
+	await expect(tooltip).toHaveText('Online');
+	await page.keyboard.press('Escape');
+	await expect(tooltip).toHaveCount(0);
+
+	await button.click();
+	await expect(statusDialog(page)).toBeVisible();
+	await expect(tooltip).toHaveCount(0);
+});
+
+test('three drops flag the connection as unstable until ten minutes without drops', async ({ page }) => {
+	await page.clock.install();
+	await signIn(page);
+	await expectStatus(page, 'Online');
+	let down = false;
+	await page.route('**/api/health', (route) => (down ? route.abort('failed') : route.continue()));
+	for (let drop = 1; drop <= 3; drop++) {
+		down = true;
+		await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+		await expectStatus(page, 'Offline');
+		down = false;
+		await page.evaluate(() => window.dispatchEvent(new Event('online')));
+		await expectStatus(page, drop < 3 ? 'Online' : 'Unstable connection: 3 drops in 10 min');
+	}
+
+	await statusButton(page).hover();
+	await expect(page.getByTestId('connection-tooltip')).toHaveText('Unstable connection: 3 drops in 10 min');
+	await statusButton(page).click();
+	await expect(statusDialog(page)).toContainText('Unstable connection: 3 drops in 10 min');
+	await expect(statusDialog(page)).toContainText('It turns green again after 10 minutes without drops.');
+
+	await page.keyboard.press('Escape');
+	await expect(statusDialog(page)).toHaveCount(0);
+	await page.clock.fastForward('10:01');
+	await expectStatus(page, 'Online');
 });
 
 test('the connection dialog and offline-data disclaimer are translated to Spanish', async ({ page }) => {

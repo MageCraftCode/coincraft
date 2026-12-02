@@ -10,6 +10,8 @@ CoinCraft puede guardar en este dispositivo una copia de los movimientos que des
 
 La aplicación y los datos deben haberse cargado al menos una vez con conexión. El primer inicio de sesión, un dispositivo nuevo o un período que no se haya descargado requieren conexión. Después de una descarga correcta, puedes consultar los movimientos guardados cuando el servidor no esté disponible. La aplicación muestra el rango descargado y la hora de la última actualización.
 
+El icono junto a la campana de avisos muestra el estado de la conexión; selecciónalo para ver el detalle. Se pone ámbar cuando la conexión se ha cortado tres o más veces en 10 minutos y vuelve a verde tras 10 minutos sin cortes.
+
 La descarga consulta varios endpoints del servidor durante un intervalo; no es una única transacción en el servidor. CoinCraft publica la copia local solo cuando todas las consultas solicitadas terminan correctamente. Si falla una actualización, conserva la última copia completa y muestra su hora de actualización anterior.
 
 ## Funciones disponibles
