@@ -85,8 +85,8 @@ function updateStatus() {
 }
 
 // Module state on purpose: it survives page navigation (which restarts the probes) and is lost on reload.
-// One drop per outage. A browser `offline` event is definitive and counts at once (a quick reconnect would
-// otherwise hide the drop from the probe); a failed request only arms a drop, counted once a failing health
+// One drop per outage. An `offline` event while navigator.onLine is false is a real loss and counts at once (a quick
+// reconnect would otherwise hide the drop from the probe); a failed request or a spurious event only arms a drop, counted once a failing health
 // probe confirms it, so a stray failed request that heals by itself is not a drop. `outageCounted` keeps one
 // outage from counting twice; it clears when the outage ends.
 function trackDrops() {
@@ -347,7 +347,12 @@ export function startConnectivity(authCheck: AuthCheck) {
 		queueProbe();
 	};
 	const onOffline = () => {
-		if (settledStatus === 'online' && !manualCheck) recordDrop();
+		if (!manualCheck && (settledStatus === 'online' || dropArmed)) {
+			if (navigator.onLine === false) {
+				dropArmed = false;
+				recordDrop();
+			} else dropArmed = true;
+		}
 		queueProbe();
 	};
 	const onVisible = () => {

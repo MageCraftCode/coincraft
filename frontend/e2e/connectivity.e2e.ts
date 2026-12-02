@@ -461,8 +461,7 @@ test('rapid connectivity and foreground hints coalesce and the dialog supports k
 	});
 	await expect.poll(() => healthRequests).toBe(beforeFlapping + 1);
 	await page.waitForTimeout(250);
-	// The five offline events are five real drops, so the connection ends up online but flagged unstable.
-	await expect(button).toHaveAccessibleName(/^Connection status: (Online|Unstable connection: 5 drops)/);
+	await expectStatus(page, 'Online');
 	expect(profileRequests).toBe(2);
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

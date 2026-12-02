@@ -76,7 +76,9 @@ function makeConnectivity({ health = async () => ({ status: 'ok', db: 'ok' }) } 
 	let observationListener = () => {};
 	let apiEpoch = 0;
 	const signals = [];
+	const navigator = { onLine: true };
 	const context = {
+		navigator,
 		$state: (value) => value,
 		ApiError: class ApiError extends Error {
 			constructor(status, code) {
@@ -128,6 +130,7 @@ function makeConnectivity({ health = async () => ({ status: 'ok', db: 'ok' }) } 
 		clock,
 		window,
 		document,
+		navigator,
 		get healthRequests() { return healthRequests; },
 		get apiEpoch() { return apiEpoch; },
 		emitObservation: (observation) => observationListener(observation),
@@ -603,16 +606,46 @@ test('ten quick offline -> online flaps before any probe confirms count ten drop
 	const stop = probe.startConnectivity(async () => 'loaded');
 	await flush();
 	for (let i = 1; i <= 10; i++) {
+		probe.navigator.onLine = false;
 		probe.window.dispatch('offline');
+		probe.navigator.onLine = true;
 		probe.window.dispatch('online');
 		await probe.clock.tick(150);
 		assert.equal(probe.connectivity.unstableDrops, i >= 3 ? i : 0);
 	}
 	// An outage the offline event already counted does not count again when the probe fails.
 	down = true;
+	probe.navigator.onLine = false;
 	probe.window.dispatch('offline');
 	await probe.clock.tick(150);
 	assert.equal(probe.connectivity.status, 'serverUnavailable');
 	assert.equal(probe.connectivity.unstableDrops, 11);
+	stop();
+});
+
+test('a transport-error arm followed by a real offline event is exactly one drop', async () => {
+	const { probe, stop, drop, goDown } = await dropHarness();
+	await drop();
+	await drop();
+	probe.emitObservation({ epoch: 0, path: '/api/entries', method: 'GET', outcome: 'transportError' });
+	goDown();
+	probe.navigator.onLine = false;
+	probe.window.dispatch('offline');
+	await probe.clock.tick(150);
+	assert.equal(probe.connectivity.unstableDrops, 3);
+	stop();
+});
+
+test('a spurious offline event while the network is up and the probe is healthy is not a drop', async () => {
+	const { probe, stop, drop } = await dropHarness();
+	await drop();
+	await drop();
+	for (let i = 0; i < 3; i++) {
+		probe.window.dispatch('offline');
+		probe.window.dispatch('online');
+		await probe.clock.tick(150);
+	}
+	assert.equal(probe.connectivity.unstableDrops, 0);
+	assert.equal(probe.connectivity.status, 'online');
 	stop();
 });
