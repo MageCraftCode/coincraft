@@ -159,7 +159,7 @@
 
 <span class="sr-only" aria-live="polite" aria-atomic="true">{stateLabel}</span>
 {#if connectivity.dialogOpen}
-	<dialog bind:this={dialog} aria-label={t('connectivity.title')} tabindex="-1" class="fixed inset-x-0 bottom-0 m-0 w-full max-w-none rounded-t-2xl border border-line bg-surface p-5 text-ink shadow-2xl outline-none backdrop:bg-scrim sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[min(100%-2rem,28rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl" oncancel={cancel} onclick={backdropClick} onkeydown={containFocus}>
+	<dialog bind:this={dialog} aria-label={t('connectivity.title')} tabindex="-1" class="fixed inset-x-0 bottom-0 top-auto m-0 w-full max-w-none rounded-t-2xl border border-line bg-surface p-5 text-ink shadow-2xl outline-none backdrop:bg-scrim sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[min(100%-2rem,28rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl" oncancel={cancel} onclick={backdropClick} onkeydown={containFocus}>
 		<div class="flex items-center gap-3">
 			<h2 class="flex-1 text-lg font-semibold">{t('connectivity.title')}</h2>
 			<button type="button" class="grid size-10 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label={t('connectivity.close')} onclick={close}><X class="size-5" aria-hidden="true" /></button>

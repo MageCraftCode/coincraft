@@ -593,7 +593,6 @@ test('a real drop is still counted when a manual probe is the one that confirms 
 	probe.emitObservation({ epoch: 0, path: '/api/entries', method: 'GET', outcome: 'transportError' });
 	goDown();
 	await probe.retryConnectivity(async () => 'loaded');
-	await probe.retryConnectivity(async () => 'loaded');
 	assert.equal(probe.connectivity.unstableDrops, 3);
 	stop();
 });
