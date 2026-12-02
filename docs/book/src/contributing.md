@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and pull requests are welcome at https://github.com/MageCraftCode/coincraft. Open an issue before a large change, work on a branch, and send a pull request against `main`. By contributing you agree that your work is licensed under the project's AGPL-3.0 (no CLA, no sign-off required). Be respectful: the [Contributor Covenant](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) 2.1 applies to all project spaces.
+Issues and pull requests are welcome at https://github.com/MageCraftCode/coincraft. Open an issue before a large change, work on a branch started from the open `release/*` branch (or from `main` if none is open and it is not a hotfix), and send the pull request against that branch. See [Releases](releases.md). By contributing you agree that your work is licensed under the project's AGPL-3.0 (no CLA, no sign-off required). Be respectful: the [Contributor Covenant](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) 2.1 applies to all project spaces.
 
 Minimum to submit a PR: `just fmt`, `just lint` and `just test` for backend changes (`just test` needs the dev database from `just db-up`), `pnpm check` inside `frontend/` for frontend changes. The full `just check` runs in review.
 
@@ -45,7 +45,7 @@ A new bank parser has its own guide: [Adding a bank parser](contributing-banks.m
 - Small, focused commits; explain the why. A test for non-trivial logic.
 
 ## Issues
-Use GitHub Issues for bugs and ideas; include the image tag or commit you run (the app does not display a version yet), steps and logs without personal data.
+Use GitHub Issues for bugs and ideas; include the image tag or commit you run (the app shows its version in `/api/health` and in Settings), steps and logs without personal data.
 
 ## Reporting a vulnerability
 See [Security](security.md#reporting-a-vulnerability). Do not file public issues for vulnerabilities.
