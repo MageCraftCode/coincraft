@@ -218,6 +218,110 @@ Optional next steps, in this order:
 3. **Notifications** (each user): email, Telegram, push, and the optional per-transaction alert: [Notifications](user-guide/notifications.md).
 4. **Bank-mail import** and, if you want it, the **AI assistant**: [Bank-mail import](user-guide/bank-mail.md), [AI assistant](user-guide/assistant.md).
 5. **Agents**: [Agents (MCP)](user-guide/agents-mcp.md).
+6. **Identity provider sign-in** (optional). [Enable OpenID Connect](#optional-openid-connect-sign-in).
+
+## Optional OpenID Connect sign-in
+
+OpenID Connect (OIDC) is off by default. The person managing the deployment enables it in
+the stack's `.env` and controls who may join through application assignment at the
+identity provider. Keep a local CoinCraft administrator password for provider outages.
+
+### Register CoinCraft with your identity provider
+
+1. Create a **confidential** web client. Enable the authorization code flow with S256 PKCE
+   and allow the `openid` and `email` scopes.
+2. Register the exact callback URL. For `https://coincraft.example.com`, it is
+   `https://coincraft.example.com/api/auth/oidc/callback`.
+3. Set access to the users or groups you want to admit. If everyone at the provider can
+   access the application, everyone with a provider-verified email can create a CoinCraft
+   account on first sign-in.
+4. Save the issuer, client ID and client secret. Include the `email` and `email_verified`
+   claims in the ID token. New accounts require `email_verified: true`. For users who
+   sign in only through OIDC, the provider must support fresh authentication
+   (`prompt=login`, `max_age=0`) and return `auth_time`.
+
+### Enable OIDC in CoinCraft
+
+If you're updating an existing stack, apply migration 0056 as part of the
+[normal upgrade](#upgrades). Set the following variables in the stack's `.env` file.
+Use the issuer exactly as published by the provider, including any trailing slash.
+
+```dotenv
+COINCRAFT_OIDC_ENABLED=1
+COINCRAFT_OIDC_ISSUER=https://id.example.com/application/o/coincraft/
+COINCRAFT_OIDC_ORIGIN=https://coincraft.example.com
+COINCRAFT_OIDC_CLIENT_ID=coincraft
+```
+
+Store the client secret in `./secrets/coincraft_oidc_client_secret` with the same
+permissions as the [other app secrets](#3-secrets). Add the following entries to
+`compose.override.yml` next to `compose.yml`.
+
+```yaml
+services:
+  app:
+    secrets:
+      - coincraft_oidc_client_secret
+secrets:
+  coincraft_oidc_client_secret:
+    file: ./secrets/coincraft_oidc_client_secret
+```
+
+If your provider uses a private CA, add a read-only mount under `services.app.volumes`
+for the public CA bundle, such as `./oidc-ca.pem:/etc/coincraft/oidc-ca.pem:ro`.
+Set `COINCRAFT_OIDC_CA_FILE=/etc/coincraft/oidc-ca.pem` in `.env`.
+
+Run `docker compose up -d --wait app` from the stack directory. Open the configured HTTPS
+origin and check that **Sign in with your identity provider** appears. Keep the callback's
+query string out of reverse-proxy access logs because it carries an authorization code.
+See [Sign in with an identity provider](user-guide/README.md#sign-in-with-an-identity-provider)
+for the account flows users see.
+
+### Authentik setup
+
+Create an application with an **OAuth2/OpenID Provider**. Choose **Confidential**,
+enable authorization code, add the callback with **Strict** matching, and turn on
+**Include claims in ID token**. Keep the per-provider issuer and copy its value
+from the discovery document. For an application slug of `coincraft`, discovery is
+at `https://id.example.com/application/o/coincraft/.well-known/openid-configuration`.
+In the application, use bindings to control which users or groups can sign in.
+[Authentik OAuth2 provider setup](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/).
+
+Authentik's default email scope reports email addresses as unverified. In Authentik
+Admin, open **Customization → Property Mappings** and create a **Scope Mapping**
+with scope name `email`. Enter this expression.
+
+```python
+email = request.user.email
+verified_address = request.user.attributes.get("email_verified_address")
+return {
+    "email": email,
+    "email_verified": bool(email and email == verified_address),
+}
+```
+
+In the CoinCraft provider's scopes, select the custom email mapping in place of
+Authentik's default email mapping. Keep the `openid` scope. Use Authentik's email
+verification flow to populate the attribute automatically if you have a mail relay.
+For manual verification, first confirm that the user controls the address. In
+**Directory → Users**, edit that user and add the following to **Attributes**.
+Keep existing attributes and use the exact address in the user's **Email** field.
+
+```yaml
+email_verified_address: "you@example.com"
+```
+
+Clear the verification attribute when the Authentik email changes. After saving the
+attribute, start a fresh CoinCraft sign-in so Authentik issues a new ID token.
+[Authentik email verification](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/).
+
+### Disable access
+
+Removing a provider assignment stops future provider sign-ins. To revoke both login
+methods and existing CoinCraft access, disable the user in CoinCraft. Before turning
+OIDC off, help provider-only users set a local password. Set `COINCRAFT_OIDC_ENABLED=0`
+and recreate the app to turn off provider sign-in. A CoinCraft admin can issue a
+password reset link to restore local access.
 
 ## Upgrades
 Take a [backup](operations.md#backups) first. Tag every build so you can roll back:

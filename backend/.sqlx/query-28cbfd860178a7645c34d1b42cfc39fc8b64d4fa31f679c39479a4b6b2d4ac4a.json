@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE app_user SET password_hash = $2 WHERE id = $1 AND password_hash = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28cbfd860178a7645c34d1b42cfc39fc8b64d4fa31f679c39479a4b6b2d4ac4a"
+}

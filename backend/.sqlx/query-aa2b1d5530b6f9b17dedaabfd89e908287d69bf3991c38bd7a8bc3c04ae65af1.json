@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE app_user SET password_hash = $2 WHERE id = $1 AND NOT disabled\n         AND (password_hash IS NULL) = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa2b1d5530b6f9b17dedaabfd89e908287d69bf3991c38bd7a8bc3c04ae65af1"
+}

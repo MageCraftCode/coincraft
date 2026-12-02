@@ -46,6 +46,8 @@ bank_mail = { version = "0.1.0", path = "../bank_mail" }
 toml = "1"
 rpassword = "7.5.5"
 secrecy = "0.10.3"
+# The upstream release still pins the RSA version affected by RUSTSEC-2023-0071.
+openidconnect = { package = "kunobi-openidconnect", version = "=5.0.0-kunobi.1", default-features = false, features = ["reqwest"] }
 
 [features]
 # e2e only: `Imap` answers from committed fixtures when COINCRAFT_FAKE_MAIL_DIR is set. Never in a release build

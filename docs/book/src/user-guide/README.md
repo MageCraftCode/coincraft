@@ -1,6 +1,6 @@
 # User guide
 
-Sign in with the email and password your admin set up (or an invitation link). The UI language
+Sign in with your email and password, an invitation link, or an [identity provider](#sign-in-with-an-identity-provider) if your administrator has enabled one. The UI language
 (Spanish or English), timezone and main currency are per user, in Settings. Dates are shown as
 `dd/MM/yy HH:mm` in your timezone, and reports group by your local day.
 
@@ -14,6 +14,31 @@ Import data, Settings. On a phone they are in the menu drawer:
 ![The Overview on a phone](../images/mobile-overview.png)
 
 The **Overview** shows the money left in the period (incomes minus expenses; this is different from the end-of-month *balance* of your accounts shown in Planning), a **daily chart** (red bars are expenses, green bars incomes; hover or tap a day for its expenses, income and net; an arrow marks a bar that goes off the scale; the line marks today) and the latest entries by date or by category. The period is your [financial month](financial-month.md) unless you pick another.
+
+## Sign in with an identity provider
+
+When your administrator enables [OpenID Connect](../install.md#optional-openid-connect-sign-in),
+**Sign in with your identity provider** appears on the login page.
+
+- **Joining CoinCraft.** Choose **Sign in with your identity provider** and sign in with
+  an assigned provider account. CoinCraft creates your account on the first successful sign-in
+  with a verified email. If CoinCraft reports that your email needs verification, confirm
+  the address with your provider or contact your administrator. Start again from CoinCraft's
+  login page after verification so the provider sends the updated status.
+- **Linking an existing account.** Sign in with your CoinCraft password, open
+  **Settings → Security → Identity provider**, and choose **Link identity provider**.
+  Confirm your local password and enter a two-factor or recovery code if applicable,
+  then sign in at the provider. You can use either method on your next sign-in.
+  If provider sign-in reports that your email already belongs to a CoinCraft account,
+  use this linking flow.
+- **Adding a local password.** In **Settings → Security → Identity provider**, choose
+  **Create local password**. In **Profile**, choose **Confirm with your identity provider**.
+  After you return, enter a new password within five minutes and supply a CoinCraft
+  two-factor or recovery code if enabled. You can then sign in with your email and
+  password on the same account.
+- **Unlinking.** With a local password set, choose **Unlink identity provider** under
+  **Settings → Security → Identity provider**. Confirm your local password and enter
+  a two-factor or recovery code if applicable.
 
 ## Settings, Profile
 

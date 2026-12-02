@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { client, codeOf } from '#lib/api.ts';
+	import { client, codeOf, ok } from '#lib/api.ts';
 	import { t, errorText } from '#lib/i18n.svelte.ts';
 	import { requireServerProfile } from '#lib/connectivity.svelte.ts';
 	import Busy from '#lib/ui/Busy.svelte';
@@ -28,6 +29,48 @@
 		totp = $state(''),
 		needTotp = $state(false),
 		error = $state('');
+	let providerEnabled = $state(false);
+	let finishingProvider = $state(false);
+	let providerCodeRequired = $state(false);
+
+	onMount(() => {
+		const oidc = page.url.searchParams.get('oidc');
+		if (oidc === 'finish') {
+			finishingProvider = true;
+			void bz.run('go', finishProvider);
+		} else if (oidc === 'failed') {
+			error = t('err.oidc_unavailable');
+		}
+		void ok(client.GET('/auth/oidc')).then((status) => (providerEnabled = status.enabled)).catch(() => {});
+	});
+
+	async function startProvider() {
+		error = '';
+		try {
+			const next = page.url.searchParams.get('next') ?? undefined;
+			const { url } = await ok(client.POST('/auth/oidc/start', { body: { remember: keep, next } }));
+			location.assign(url);
+		} catch (err) {
+			error = errorText(codeOf(err));
+		}
+	}
+
+	async function finishProvider() {
+		error = '';
+		try {
+			const { url } = await ok(client.POST('/auth/oidc/finish', { body: { totp_code: providerCodeRequired ? totp : undefined } }));
+			requireServerProfile();
+			await goto(url, { replaceState: true });
+		} catch (err) {
+			const code = codeOf(err);
+			if (code === 'totp_required') providerCodeRequired = true;
+			else {
+				error = errorText(code);
+				if (code !== 'totp_invalid' && code !== 'too_many_attempts') finishingProvider = false;
+			}
+		}
+	}
+
 	function saveEmail(on: boolean) {
 		try {
 			if (on) localStorage.setItem(KEY, email);
@@ -78,6 +121,18 @@
 			<h1>{BRAND}</h1>
 		</section>
 		<section class="w-full rounded-2xl border border-line bg-surface p-5 shadow-2xl shadow-black/30 sm:p-8">
+			{#if finishingProvider}
+				{#if providerCodeRequired}
+					<form class="flex flex-col gap-4" onsubmit={(e) => { e.preventDefault(); void bz.run('go', finishProvider); }}>
+						<label class="flex flex-col gap-[7px] font-semibold">{t('login.totp')}<input class="min-h-11 rounded-lg border border-line bg-surface2 px-3" autocomplete="one-time-code" required bind:value={totp} /></label>
+						{#if error}<p role="alert" class="text-exp">{error}</p>{/if}
+						<button class="min-h-11 rounded-lg bg-acc px-3 font-bold text-white" disabled={bz.is('go')}>{t('login.submit')}</button>
+						<a href="/login" class="self-start text-sm text-acct underline">{t('common.cancel')}</a>
+					</form>
+				{:else}
+					<p role="status">{t('common.working')}</p>
+				{/if}
+			{:else}
 			<form onsubmit={(e) => bz.run('go', () => submit(e))} class="flex flex-col gap-4">
 				<label class="flex flex-col gap-[7px] font-semibold">{t('common.email')}<input class="min-h-11 rounded-lg border border-line bg-surface2 px-3" type="email" autocomplete="username" required bind:value={email} /></label>
 				{#if remembered}
@@ -102,6 +157,10 @@
 				{#if error}<p role="alert" class="text-exp">{error}</p>{/if}
 				<button class="min-h-11 w-full rounded-lg bg-acc px-3 text-base font-bold text-white" aria-busy={bz.is('go')} disabled={bz.is('go')}><Busy busy={bz.is('go')} label={t('common.working')}>{t('login.submit')}</Busy></button>
 			</form>
+			{#if providerEnabled && !needTotp}
+				<button type="button" class="mt-3 min-h-11 w-full rounded-lg border border-line px-3 font-semibold" disabled={bz.is('go')} onclick={() => bz.run('go', startProvider)}>{t('oidc.sign_in')}</button>
+			{/if}
+			{/if}
 		</section>
 	</div>
 </main>

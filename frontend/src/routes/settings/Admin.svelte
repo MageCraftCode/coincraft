@@ -161,7 +161,7 @@
 	{#if sub === 'log'}
 		<div role="tabpanel" id="subpanel-log" aria-labelledby="subtab-log"><AdminLog {users} /></div>
 	{:else if sub === 'policy'}
-		<div role="tabpanel" id="subpanel-policy" aria-labelledby="subtab-policy"><AdminPolicy totp={me.totp_enabled} /></div>
+		<div role="tabpanel" id="subpanel-policy" aria-labelledby="subtab-policy"><AdminPolicy hasPassword={me.has_password} totp={me.totp_enabled} /></div>
 	{:else if !settings && !error}<Loader size="lg" label={t('common.loading')} />{:else}
 	<div role="tabpanel" id="subpanel-users" aria-labelledby="subtab-users" class="flex flex-col gap-4">
 	<AdminUsers {users} {me} totp={me.totp_enabled} onchange={() => run(async () => {})} />

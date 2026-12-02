@@ -1,6 +1,6 @@
 //! The OpenAPI spec, collected from the router itself (utoipa-axum): the committed
 //! `frontend/src/lib/api/openapi.json` is generated from it, and the TS client from that.
-use crate::{AppState, error, files, oauth, routes, secrets, tokens};
+use crate::{AppState, error, files, oauth, oidc, routes, secrets, tokens};
 use axum::extract::DefaultBodyLimit;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -20,6 +20,12 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(r!(crate::health))
         .routes(r!(auth::login))
+        .routes(r!(oidc::status))
+        .routes(r!(oidc::start))
+        .routes(r!(oidc::callback))
+        .routes(r!(oidc::finish))
+        .routes(r!(oidc::reauth))
+        .routes(r!(oidc::link, oidc::unlink))
         .routes(r!(auth::logout))
         .routes(r!(auth::me, auth::update_me))
         .routes(r!(auth::sessions))
@@ -235,6 +241,13 @@ mod tests {
         let want: BTreeSet<(&str, &str)> = [
             ("get", "/health"),
             ("post", "/auth/login"),
+            ("get", "/auth/oidc"),
+            ("post", "/auth/oidc/start"),
+            ("get", "/auth/oidc/callback"),
+            ("post", "/auth/oidc/finish"),
+            ("post", "/auth/oidc/reauth"),
+            ("post", "/me/oidc"),
+            ("delete", "/me/oidc"),
             ("post", "/auth/logout"),
             ("post", "/auth/accept-invite"),
             ("post", "/auth/reset-password"),

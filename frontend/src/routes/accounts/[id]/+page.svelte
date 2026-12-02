@@ -139,13 +139,13 @@
 	}
 
 	// Danger zone (owner only): this account's counts and the 2FA flag, loaded with the page.
-	let purge = $state<{ counts: Schemas['PurgeCounts']; account: Schemas['OwnedAccount']; totp: boolean } | null>(null),
+	let purge = $state<{ counts: Schemas['PurgeCounts']; account: Schemas['OwnedAccount']; totp: boolean; hasPassword: boolean } | null>(null),
 		purging = $state(false),
 		purged = $state<Schemas['PurgeOut'] | null>(null);
 	async function loadPurge(id: string) {
 		const [counts, me] = await Promise.all([ok(client.GET('/me/purge')), ok(client.GET('/me'))]);
 		const row = counts.owned.find((a) => a.id === id);
-		purge = row ? { counts, account: row, totp: me.totp_enabled } : null;
+		purge = row ? { counts, account: row, totp: me.totp_enabled, hasPassword: me.has_password } : null;
 	}
 	async function purgedDone(out: Schemas['PurgeOut']) {
 		purged = out;
@@ -284,7 +284,7 @@
 </div>
 
 {#if purging && purge}
-	<PurgeDialog mode="account" counts={purge.counts} account={purge.account} totp={purge.totp} onclose={() => (purging = false)} ondone={purgedDone} />
+	<PurgeDialog mode="account" counts={purge.counts} account={purge.account} totp={purge.totp} hasPassword={purge.hasPassword} onclose={() => (purging = false)} ondone={purgedDone} />
 {/if}
 
 {#if purged}

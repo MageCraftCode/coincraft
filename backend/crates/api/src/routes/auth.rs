@@ -113,9 +113,12 @@ pub async fn login(
         (ekey.as_str(), throttle::EMAIL),
         (ikey.as_str(), throttle::IP),
     ];
-    let (ok, recorded) = match &user {
-        Some(u) => {
-            let (ok, rec) = st.verify_pw(&r.password, &u.password_hash, &keys).await?;
+    let (ok, recorded) = match user
+        .as_ref()
+        .and_then(|u| u.password_hash.as_deref().map(|hash| (u, hash)))
+    {
+        Some((u, hash)) => {
+            let (ok, rec) = st.verify_pw(&r.password, hash, &keys).await?;
             (ok && !u.disabled, rec)
         }
         None => {
@@ -165,12 +168,15 @@ pub async fn login(
         throttle::undo(&st.pool, rec).await?;
     }
     throttle::clear(&st.pool, &ekey).await?;
-    if st.hasher.needs_rehash(&u.password_hash) {
+    if let Some(hash) = &u.password_hash
+        && st.hasher.needs_rehash(hash)
+    {
         let h = st.hash_pw(&r.password).await?;
         sqlx::query!(
-            "UPDATE app_user SET password_hash = $2 WHERE id = $1",
+            "UPDATE app_user SET password_hash = $2 WHERE id = $1 AND password_hash = $3",
             u.id,
-            h
+            h,
+            hash
         )
         .execute(&st.pool)
         .await?;
@@ -225,6 +231,9 @@ pub struct MeOut {
     timezone: String,
     main_currency: String,
     totp_enabled: bool,
+    has_password: bool,
+    oidc_linked: bool,
+    oidc_available: bool,
     /// Unused recovery codes (0 without two-factor).
     recovery_codes_left: i64,
     /// The instance requires two-factor and this user has none: the app only offers the setup screen.
@@ -243,7 +252,7 @@ pub struct MeOut {
 #[utoipa::path(get, path = "/me", responses((status = 200, body = MeOut)))]
 pub async fn me(State(st): State<AppState>, u: AuthUser) -> Result<Json<MeOut>, AppError> {
     let r = sqlx::query!(
-        "SELECT display_name, language, theme, fab_side, timezone, main_currency, monthly_report, notify_entries, month_start_day, hidden_accounts FROM app_user WHERE id = $1",
+        r#"SELECT display_name, language, theme, fab_side, timezone, main_currency, monthly_report, notify_entries, month_start_day, hidden_accounts, (password_hash IS NOT NULL) AS "has_password!", oidc_issuer FROM app_user WHERE id = $1"#,
         u.id
     )
     .fetch_one(&st.pool)
@@ -276,6 +285,13 @@ pub async fn me(State(st): State<AppState>, u: AuthUser) -> Result<Json<MeOut>, 
         timezone: r.timezone,
         main_currency: r.main_currency,
         totp_enabled: totp,
+        has_password: r.has_password,
+        oidc_linked: r.oidc_issuer.is_some(),
+        oidc_available: st.oidc.as_ref().is_some_and(|c| {
+            r.oidc_issuer
+                .as_deref()
+                .is_none_or(|issuer| issuer == c.issuer.as_str())
+        }),
         recovery_codes_left: left,
         two_factor_required: required,
         monthly_report: r.monthly_report,
@@ -541,6 +557,9 @@ pub async fn verify_current(st: &AppState, u: &AuthUser, password: &str) -> Resu
     let phc = sqlx::query_scalar!("SELECT password_hash FROM app_user WHERE id = $1", u.id)
         .fetch_one(&st.pool)
         .await?;
+    let Some(phc) = phc else {
+        return crate::oidc::verify_recent(st, u, password).await;
+    };
     if !st
         .verify_pw(password, &phc, &[(&ekey, throttle::EMAIL)])
         .await?
@@ -555,6 +574,8 @@ pub async fn verify_current(st: &AppState, u: &AuthUser, password: &str) -> Resu
 pub struct PasswordReq {
     current: String,
     new: String,
+    /// Required for an OIDC-only user with local two-factor enabled.
+    totp_code: Option<String>,
 }
 
 /// New password ⇒ every session (this one too) and API token is revoked; a fresh cookie is returned.
@@ -570,13 +591,24 @@ pub async fn change_password(
     auth::check_policy(&r.new, &[&u.email])?;
     let h = st.hash_pw(&r.new).await?;
     let mut tx = st.pool.begin().await?;
-    sqlx::query!(
-        "UPDATE app_user SET password_hash = $2 WHERE id = $1",
+    let adding_password = r.current.is_empty();
+    if adding_password {
+        crate::routes::totp::require_second_factor(&st, &mut tx, &u, r.totp_code.as_deref())
+            .await?;
+    }
+    let changed = sqlx::query!(
+        "UPDATE app_user SET password_hash = $2 WHERE id = $1 AND NOT disabled
+         AND (password_hash IS NULL) = $3",
         u.id,
-        h
+        h,
+        adding_password,
     )
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .rows_affected();
+    if changed != 1 {
+        return Err(AppError::InvalidCredentials);
+    }
     sqlx::query!("DELETE FROM session WHERE user_id = $1", u.id)
         .execute(&mut *tx)
         .await?;
@@ -931,9 +963,10 @@ mod tests {
         .await
         .unwrap();
         login(app(&st), "a@x.io", PW).await;
-        let now: String = sqlx::query_scalar!("SELECT password_hash FROM app_user")
+        let now = sqlx::query_scalar!("SELECT password_hash FROM app_user")
             .fetch_one(&st.pool)
             .await
+            .unwrap()
             .unwrap();
         assert!(now.contains("m=1024,t=1,p=1"), "{now}");
     }

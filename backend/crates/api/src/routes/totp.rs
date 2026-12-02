@@ -127,7 +127,17 @@ pub async fn require_second_factor(
     u: &crate::session::AuthUser,
     code: Option<&str>,
 ) -> Result<(), AppError> {
-    second_factor(st, db, u, code, false).await
+    require_login_factor(st, db, u.id, &u.email, code).await
+}
+
+pub(crate) async fn require_login_factor(
+    st: &AppState,
+    db: &mut sqlx::PgConnection,
+    user: uuid::Uuid,
+    email: &str,
+    code: Option<&str>,
+) -> Result<(), AppError> {
+    second_factor(st, db, user, email, code, false).await
 }
 
 /// `strict`: 2FA must be on and only an authenticator code counts (a recovery code is refused),
@@ -135,28 +145,29 @@ pub async fn require_second_factor(
 async fn second_factor(
     st: &AppState,
     db: &mut sqlx::PgConnection,
-    u: &crate::session::AuthUser,
+    user: uuid::Uuid,
+    email: &str,
     code: Option<&str>,
     strict: bool,
 ) -> Result<(), AppError> {
-    let Some(seed) = secrets::get(st, Some(u.id), "totp_seed").await? else {
+    let Some(seed) = secrets::get(st, Some(user), "totp_seed").await? else {
         return if strict {
             Err(AppError::Validation("totp_not_enabled"))
         } else {
             Ok(())
         };
     };
-    let key = format!("2fa:{}", u.id);
+    let key = format!("2fa:{}", user);
     crate::throttle::check(&st.pool, &key).await?;
     let Some(code) = code else {
         return Err(AppError::TotpRequired);
     };
-    if !consume_totp(&mut *db, u.id, &seed, &u.email, code).await? {
-        if strict || !consume_recovery(&mut *db, u.id, code).await? {
+    if !consume_totp(&mut *db, user, &seed, email, code).await? {
+        if strict || !consume_recovery(&mut *db, user, code).await? {
             crate::throttle::fail(&st.pool, &key, crate::throttle::EMAIL).await?;
             return Err(AppError::Validation("totp_invalid"));
         }
-        crate::session::forget_trusted(db, u.id).await?;
+        crate::session::forget_trusted(db, user).await?;
     }
     Ok(())
 }
@@ -179,7 +190,7 @@ pub async fn regenerate_recovery(
     verify_current(&st, &u, &r.password).await?;
     let codes = auth::new_recovery_codes()?;
     let mut tx = st.pool.begin().await?;
-    second_factor(&st, &mut tx, &u, r.totp_code.as_deref(), true).await?;
+    second_factor(&st, &mut tx, u.id, &u.email, r.totp_code.as_deref(), true).await?;
     sqlx::query!("DELETE FROM recovery_code WHERE user_id = $1", u.id)
         .execute(&mut *tx)
         .await?;

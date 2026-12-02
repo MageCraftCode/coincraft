@@ -7,9 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
+Migration 0056 adds OIDC identity links and allows a provider-created account to use OIDC before it sets a local password. Set a local password for each provider-only user before reversing this migration.
+
 New migrations 0036 to 0055 (two-factor-disabled notice, instance settings, activity log, admin users, required two-step verification, bank-template overrides, rule matching, review undo, account idempotency, recurring transfers, hidden accounts, remembered sign-in, OAuth, side of the + button, account order, account last4, rule match-days default, regex merchant patterns): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade. Migration 0055 makes `bank_rule.merchant_norm` nullable (a rule has an exact merchant or a pattern); its down migration deletes the pattern rules.
 
 ### Added
+
+- Optional OpenID Connect sign-in with provider-managed application assignment, account creation on first sign-in, explicit linking for existing accounts, and optional local passwords.
 
 - Merchant pattern rules: a bank-import merchant rule can match by regular expression (whole merchant, case-insensitive, repeated spaces as one) instead of one exact text; exact rules win, two matching patterns apply nothing and the movement goes to Review; 200 characters and 100 patterns per user. *Pattern (advanced)* and *Test* in the rule dialog, `GET /api/bank-import/rules/preview`, MCP `bank_rule_preview`, `update_recurring` `bank_merchant_pattern`, and `recurring_rules` shows the flag (migration 0055). See [Bank-mail import](docs/book/src/user-guide/bank-mail.md).
 - MCP: `recurring_rules` lists the recurring rules with the bank merchant each is linked to, and `update_recurring` takes `bank_merchant` (`PATCH /api/rules/{id}`) to link a rule to a merchant, or `null` to unlink; account owner only. `create_recurring` lists `transfer` among its kinds.
