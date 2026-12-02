@@ -162,7 +162,7 @@ test('split_part_opens_read_only_parent_not_listed', async ({ page }, info) => {
 	await expect(page.getByRole('button', { name: /E2E split parent/ })).toHaveCount(0);
 	for (const name of [/E2E split part/]) {
 		await page.getByRole('button', { name }).first().click();
-		await expect(page.getByText('Transfers and split entries are read-only here.')).toBeVisible();
+		await expect(page.getByText('Transfers, adjustments and split entries are read-only here.')).toBeVisible();
 		await expect(page.getByLabel('Amount')).not.toBeEditable();
 		await expect(page.getByRole('button', { name: /^Save/ })).toBeDisabled();
 		await page.keyboard.press('Escape');

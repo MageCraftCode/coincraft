@@ -245,7 +245,7 @@
 </Shell>
 
 {#if rule}<RuleDialog {rule} {categories} onsaved={ruleSaved} onclose={() => (rule = null)} />{/if}
-{#if transferEdit}<TransferForm accounts={writable} timezone={me.timezone} edit={transferEdit} onclose={() => (transferEdit = null)} onsaved={async () => { transferEdit = null; await Promise.all([loadRules(), load()]); }} />{/if}
+{#if transferEdit}<TransferForm {accounts} timezone={me.timezone} edit={transferEdit} onclose={() => (transferEdit = null)} onsaved={async () => { transferEdit = null; await Promise.all([loadRules(), load()]); }} />{/if}
 {#if confirming}
 	<PlanDialog title={t('planning.confirm_title')} error={confirmError} onclose={() => (confirming = null)}>
 		<p class="text-sm text-muted">{confirming.from_account ?? '?'} › {confirming.to_account ?? '?'} · {formatMoney(confirming.amount, confirming.currency, i18n.lang)}</p>

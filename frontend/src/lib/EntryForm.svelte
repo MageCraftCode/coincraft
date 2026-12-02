@@ -1,18 +1,22 @@
 <script lang="ts">
 	import Busy from '#lib/ui/Busy.svelte';
 	import { tick, untrack } from 'svelte';
-	import { BellRing, Calendar, CalendarClock, Check, ChevronDown, ChevronRight, Clock, Landmark, LocateFixed, Plus, Split, X } from '@lucide/svelte';
+	import { BellRing, CalendarClock, Check, ChevronDown, ChevronRight, LocateFixed, Plus, Split, X } from '@lucide/svelte';
 	import Attachments from '#lib/Attachments.svelte';
 	import { ApiError, client, codeOf, ok, type Schemas } from '#lib/api.ts';
-	import { dateLabel, localInputNow } from '#lib/date.ts';
+	import { localInputNow } from '#lib/date.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
-		import { currencySymbol, difference, formatMoney, keypadParts, parseKeypad } from '#lib/money.ts';
+	import { difference, formatMoney, parseKeypad } from '#lib/money.ts';
 	import { splitCuotas } from '#lib/installments.ts';
 	import { connectivity } from '#lib/connectivity.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { rangeQuery } from '#lib/period.svelte.ts';
 	import { cachedSnapshot } from '#lib/offline/repository.ts';
 	import { offlineState } from '#lib/offline/state.svelte.ts';
+	import AccountSelect from '#lib/ui/AccountSelect.svelte';
+	import AmountField from '#lib/ui/AmountField.svelte';
+	import DateTimeFields from '#lib/ui/DateTimeFields.svelte';
+	import { deleteButton, label, row, sheet } from '#lib/ui/formStyles.ts';
 	import CategoryGrid from '#lib/ui/CategoryGrid.svelte';
 	import ConvertDialog from '#lib/ui/ConvertDialog.svelte';
 	import DeletePlanDialog from '#lib/ui/DeletePlanDialog.svelte';
@@ -79,7 +83,8 @@
 			{ amount: '', category_id: '', description: '' }
 		]),
 		error = $state(''),
-		saving = $state(false);
+		saving = $state(false),
+		deleting = $state(false);
 
 	// Transfer legs and split entries have their own endpoints; the plain PATCH refuses them.
 	const plain = $derived(!entry || ((entry.kind === 'expense' || entry.kind === 'income') && !entry.is_split_parent && !entry.split_parent_id));
@@ -107,15 +112,17 @@
 	const canConvert = $derived(!!entry && writable && entry.kind === 'expense' && !entry.installment && !entry.is_split_parent && !entry.split_parent_id);
 	// The keypad gives way to the Save button whenever the form has more to scroll through.
 	const compact = $derived(more || (showPago && plazos) || !!entry?.installment);
-	const canSave = $derived(writable && !saving && !!accountId && !!date && !!time && validAmount && repeatOk && (!splitting || splitOk) && (!(showPago && plazos) || !!splitCuotas(amount ?? '', instN)));
+	// A split part carries no plan: only its parent tells that it is a cuota, whose deletion the server always refuses.
+	let parentFree = $state(false);
+	// Wider than `writable`: adjustments and split parts are read-only here but can be deleted. Installments go from their plan.
+	const deletable = $derived(loaded && !offlineMode && !!entry && entry.kind !== 'transfer' && !entry.installment && (!entry.split_parent_id || parentFree) && accounts.some((a) => a.id === entry.account_id && a.access !== 'view'));
+	const canSave = $derived(writable && !saving && !deleting && !!accountId && !!date && !!time && validAmount && repeatOk && (!splitting || splitOk) && (!(showPago && plazos) || !!splitCuotas(amount ?? '', instN)));
 	const occurredLocal = $derived(`${date}T${time}`);
 	const reminderCategory = $derived(categories.find((category) => category.id === categoryId)?.name ?? entry?.category?.name ?? t('entries.no_category'));
 	const reminderLabel = $derived(reminderChanged ? reminderLocal.slice(8, 10) + '/' + reminderLocal.slice(5, 7) + '/' + reminderLocal.slice(2, 4) + ' ' + reminderLocal.slice(11, 16) : entry?.remind_at ?? '');
 	const canEditReminder = $derived(!entry || entry.created_by_me);
 	const title = $derived(entry ? t('entries.edit') : kind === 'expense' ? t('entries.new_expense') : t('entries.new_income'));
 	const tone = $derived(kind === 'income' ? { bg: 'bg-incf', border: 'border-incf' } : { bg: 'bg-expf', border: 'border-expf' });
-	const display = $derived(keypadParts(amountText, i18n.lang));
-	const pick = (e: Event) => (e.currentTarget as HTMLInputElement).showPicker?.();
 
 	$effect(() => {
 		dialog.showModal();
@@ -157,6 +164,15 @@
 	$effect(() => {
 		const id = entry?.installment?.plan_id;
 		if (id) ok(client.GET('/installment-plans/{id}', { params: { path: { id } } })).then((p) => (plan = p)).catch((err) => (error = errorText(codeOf(err))));
+	});
+	$effect(() => {
+		const parent = entry?.split_parent_id;
+		if (!parent) return;
+		// There is no single-entry endpoint: parts share their parent's account and day.
+		const from = entry.occurred_local.slice(0, 10);
+		const to = new Date(Date.parse(`${from}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+		// On failure Delete just stays hidden.
+		ok(client.GET('/entries', { params: { query: { from, to, account: entry.account_id } } })).then((day) => (parentFree = day.some((e) => e.id === parent && !e.installment))).catch(() => {});
 	});
 	const press = (k: string) => (amountText += k);
 	const createTag = async (name: string) => {
@@ -205,14 +221,20 @@
 	}
 
 	async function remove() {
-		if (offlineMode || !entry || !confirm(t('entries.delete_confirm'))) return;
+		if (!deletable || !entry || saving || deleting) return;
+		// A part cannot go alone: deleting its parent takes every part.
+		const split = !!entry.split_parent_id || entry.is_split_parent;
+		if (!confirm(t(split ? 'entries.delete_split_confirm' : 'entries.delete_confirm'))) return;
 		error = '';
+		deleting = true;
 		try {
-			await ok(client.DELETE('/entries/{id}', { params: { path: { id: entry.id } } }));
+			await ok(client.DELETE('/entries/{id}', { params: { path: { id: entry.split_parent_id ?? entry.id } } }));
 			await onsaved(entry);
 			dialog.close();
 		} catch (err) {
 			error = errorText(codeOf(err));
+		} finally {
+			deleting = false;
 		}
 	}
 
@@ -249,12 +271,9 @@
 		reminderOpen = false;
 		void tick().then(() => reminderTrigger?.focus());
 	}
-
-	const row = 'flex min-h-11 w-full items-center gap-3 rounded-lg bg-surface2 px-3 text-left text-sm';
-	const label = 'mb-2 text-xs font-semibold uppercase tracking-wide text-muted';
 </script>
 
-<dialog bind:this={dialog} aria-label={title} {onclose} oncancel={(event) => { if (reminderOpen) { event.preventDefault(); closeReminder(); } }} class="m-auto h-full max-h-none w-full max-w-none overflow-hidden bg-bg p-0 text-ink backdrop:bg-scrim open:flex open:flex-col lg:h-auto lg:max-h-[92vh] lg:max-w-[860px] lg:rounded-2xl lg:border lg:border-line lg:shadow-2xl">
+<dialog bind:this={dialog} aria-label={title} {onclose} oncancel={(event) => { if (reminderOpen) { event.preventDefault(); closeReminder(); } }} class={sheet}>
 	<form onsubmit={save} class="flex min-h-0 flex-1 flex-col">
 		<header class="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-2">
 			<button type="button" class="grid size-11 place-items-center rounded-lg" aria-label={t('entry.close')} onclick={() => dialog.close()}><X class="size-5" aria-hidden="true" /></button>
@@ -276,15 +295,7 @@
 		<div class="flex min-h-0 flex-1 flex-col lg:grid lg:grid-cols-[330px_1fr] lg:grid-rows-[auto_1fr]">
 			<div class="lg:border-r lg:border-line lg:bg-surface">
 				<div class="px-4 pb-2 pt-3 lg:px-5 lg:pt-6">
-					<div class="flex items-end justify-between gap-3 border-b-2 pb-2 {tone.border}">
-						<div class="relative flex min-w-0 items-baseline gap-2 text-4xl font-semibold focus-within:rounded focus-within:outline focus-within:outline-2 focus-within:outline-acct {kind === 'income' ? 'text-inc' : 'text-exp'}">
-							<span class="num" aria-hidden="true">{currencySymbol(currency)}</span>
-							<!-- The input holds the raw keypad buffer; this label is its formatted face. -->
-							<span class="num truncate" aria-hidden="true">{display.int}{#if display.sep}<span class="text-2xl {amountText.includes(',') || amountText.includes('.') ? '' : 'opacity-50'}">{display.sep}{display.dec}</span>{/if}</span>
-							<input aria-label={t('entries.amount')} aria-invalid={!!amountText && !amount} inputmode={compact ? 'decimal' : 'none'} autocomplete="off" maxlength="15" readonly={!writable || splitting} class="num absolute inset-0 w-full min-w-0 bg-transparent text-transparent caret-transparent outline-none" bind:value={amountText} />
-						</div>
-						<span class="inline-flex min-h-10 items-center rounded-lg bg-surface2 px-3 text-sm font-semibold">{currency}</span>
-					</div>
+					<AmountField label={t('entries.amount')} bind:value={amountText} {currency} line="border-b-2 pb-2 {tone.border}" tone={kind === 'income' ? 'text-inc' : 'text-exp'} invalid={!!amountText && !amount} readonly={!writable || splitting} inputmode={compact ? 'decimal' : 'none'} maxlength={15} />
 					<p class="mt-1.5 h-4 text-xs text-muted">{amountText && !amount ? errorText('invalid_amount') : entry?.installment && entry.installment.no > 0 ? t('inst.sub', { currency, no: String(entry.installment.no), n: String(entry.installment.n) }) : showPago && plazos ? t('inst.total_in', { currency }) : t(kind === 'income' ? 'entry.income_in' : 'entry.expense_in', { currency })}</p>
 					<input aria-label={t('entries.description')} placeholder={t('entries.description')} maxlength="500" readonly={!writable} class="mt-5 min-h-11 w-full rounded-lg bg-surface2 px-3 text-sm" bind:value={description} />
 					{#if description.length >= 450}<p class="num mt-1 text-right text-xs text-muted">{description.length}/500</p>{/if}
@@ -292,7 +303,8 @@
 			</div>
 
 			<div class="min-h-0 flex-1 overflow-y-auto lg:col-start-2 lg:row-span-2 lg:row-start-1">
-				<fieldset disabled={!writable} class="min-w-0 space-y-4 px-4 py-3 lg:px-6 lg:py-5">
+				<div class="min-w-0 space-y-4 px-4 py-3 lg:px-6 lg:py-5">
+					<fieldset disabled={!writable} class="min-w-0 space-y-4">
 					{#if loaded && !plain}<p>{t('entries.read_only')}</p>{:else if loaded && entry && !writable}<p>{t('entries.view_only')}</p>{/if}
 					{#if loaded && !entry && !choices.length}<p role="alert" class="text-exp">{t('entry.no_account')}</p>{/if}
 					{#if entry?.installment}<div><p class={label}>{t('inst.plan_section')}</p><PlanCard {entry} {plan} {writable} onpayoff={() => (planDialog = 'payoff')} onedit={() => (planDialog = 'edit')} ondelete={() => (planDialog = 'delete')} onundo={undoPayoff} /></div>{/if}
@@ -301,15 +313,9 @@
 					<div class="space-y-2">
 						<p class={label}>{t('entry.account_date')}</p>
 						{#if entry?.original_amount && entry.original_currency}<p class={row}><span class="flex-1 text-muted">{t('entry.original')}</span><span class="num" data-testid="entry-original">{formatMoney(entry.original_amount, entry.original_currency, i18n.lang)}</span></p>{/if}
-						<label class="{row} relative focus-within:outline focus-within:outline-2 focus-within:outline-acct"><Landmark class="size-5 text-muted" aria-hidden="true" />
-							<select aria-label={t('entries.account')} required disabled={(!!entry && !movable) || !writable} class="-mr-3 min-h-11 min-w-0 flex-1 appearance-none bg-transparent pr-9 !outline-none" bind:value={accountId}>{#each choices as a (a.id)}<option value={a.id}>{a.name} · {a.currency}</option>{/each}</select>
-							<ChevronDown class="pointer-events-none absolute right-3 size-4 text-muted" aria-hidden="true" />
-						</label>
+						<AccountSelect label={t('entries.account')} bind:value={accountId} accounts={choices} disabled={(!!entry && !movable) || !writable} />
 						{#if ruleOwed}<p class="text-xs text-muted">{t('entry.account_on_rule')}</p>{/if}
-						<div class="grid grid-cols-2 gap-2">
-							<label class="{row} relative focus-within:outline focus-within:outline-2 focus-within:outline-acct"><Calendar class="size-5 text-muted" aria-hidden="true" /><span class="num flex-1" aria-hidden="true">{dateLabel(date, i18n.lang)}</span><input type="date" required aria-label={t('entry.date')} class="absolute inset-0 size-full cursor-pointer opacity-0" onclick={pick} bind:value={date} /></label>
-							<label class="{row} relative focus-within:outline focus-within:outline-2 focus-within:outline-acct"><Clock class="size-5 text-muted" aria-hidden="true" /><span class="num flex-1" aria-hidden="true">{time}</span><input type="time" required aria-label={t('entry.time')} class="absolute inset-0 size-full cursor-pointer opacity-0" onclick={pick} bind:value={time} /></label>
-						</div>
+						<DateTimeFields bind:date bind:time />
 					</div>
 
 					{#if showPago}
@@ -327,10 +333,13 @@
 						<div class="space-y-2"><p class={label}>{t('inst.convert_section')}</p><button type="button" aria-haspopup="dialog" class={row} onclick={() => (planDialog = 'convert')}><CalendarClock class="size-5 text-muted" aria-hidden="true" /><span class="flex-1">{t('inst.convert_row')}</span><ChevronRight class="size-4 text-muted" aria-hidden="true" /></button></div>
 					{/if}
 
+					</fieldset>
+
 					{#if !more}
 						<button type="button" class="flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-muted" onclick={() => (more = true)}><ChevronDown class="size-4" aria-hidden="true" />{t('entry.show_more')}</button>
 					{:else}
 							<div class="space-y-5 pt-1">
+							<fieldset disabled={!writable} class="min-w-0 space-y-5">
 							{#if entry?.source?.startsWith('mcp:')}<p class="min-w-0 truncate text-sm text-muted" title={entry.source.slice(4)}>{t('entry.created_by_agent', { name: entry.source.slice(4) })}</p>{/if}{#if canEditReminder || reminderLocal || !entry}<div class="space-y-2"><p class={label}>{t('entry.repeat_remember')}</p>{#if canEditReminder}{#if reminderLocal}<div class="flex items-center rounded-lg bg-surface2 ring-1 ring-acc/50"><button bind:this={reminderTrigger} type="button" class="flex min-h-11 min-w-0 flex-1 items-center gap-3 pl-3 text-left text-sm font-semibold" onclick={() => (reminderOpen = true)}><BellRing class="size-5 text-acct" aria-hidden="true" /><span class="flex-1 truncate">{t('entry.remind_me', { when: reminderLabel })}</span></button><button type="button" class="grid size-11 place-items-center text-muted" aria-label={t('entry.remove_reminder')} onclick={clearReminder}><X class="size-4" aria-hidden="true" /></button></div>{:else}<button bind:this={reminderTrigger} type="button" aria-haspopup="dialog" aria-expanded={reminderOpen} class={row} onclick={() => (reminderOpen = true)}><BellRing class="size-5 text-muted" aria-hidden="true" /><span class="flex-1">{t('entry.no_reminder')}</span><ChevronDown class="size-4 text-muted" aria-hidden="true" /></button>{/if}{:else}<div class="flex min-h-11 items-center gap-3 rounded-lg bg-surface2 px-3 text-sm font-semibold"><BellRing class="size-5 text-acct" aria-hidden="true" /><span>{t('entry.remind_me', { when: reminderLabel })}</span></div>{/if}
 							{#if !entry}
 								<div class="space-y-2">
@@ -366,15 +375,16 @@
 									{/if}
 								</div>
 							{/if}
-							{#if entry && writable && !entry.installment}<button type="button" class="min-h-11 w-full rounded-lg border border-exp text-exp" onclick={remove}>{t('common.delete')}</button>{/if}
+							</fieldset>
+							{#if deletable}<button type="button" class={deleteButton} disabled={saving || deleting} onclick={remove}>{t('common.delete')}</button>{/if}
 						</div>
 					{/if}
 					{#if error}<p role="alert" class="text-exp">{error}</p>{/if}
-				</fieldset>
+				</div>
 			</div>
 
 			<div class="shrink-0 border-t border-line pt-3 lg:flex lg:flex-col lg:justify-end lg:border-r lg:border-t-0 lg:border-line lg:bg-surface">
-				<div class="pb-4 {compact ? 'hidden lg:block' : ''}"><Keypad kind={kind} disabled={!writable || splitting} saveDisabled={!canSave} saving={saving} onkey={press} ondelete={() => (amountText = amountText.slice(0, -1))} /></div>
+				<div class="pb-4 {compact ? 'hidden lg:block' : ''}"><Keypad kind={kind} disabled={!writable || splitting || deleting} saveDisabled={!canSave} saving={saving} onkey={press} ondelete={() => (amountText = amountText.slice(0, -1))} /></div>
 				{#if compact}
 					<div class="p-4 lg:hidden"><button disabled={!canSave} class="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl font-semibold text-white disabled:opacity-50 {tone.bg}" aria-busy={saving}><Busy busy={saving} label={t('common.saving')}><Check class="size-5" aria-hidden="true" />{showPago && plazos ? t('inst.save') : t(kind === 'income' ? 'entry.save_income' : 'entry.save_expense')}</Busy></button></div>
 				{/if}
