@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2026.12.0] - 2026-12-02
+
 ### Upgrading
 
 New migrations 0036 to 0055 (two-factor-disabled notice, instance settings, activity log, admin users, required two-step verification, bank-template overrides, rule matching, review undo, account idempotency, recurring transfers, hidden accounts, remembered sign-in, OAuth, side of the + button, account order, account last4, rule match-days default, regex merchant patterns): back up, then run `docker compose run --rm migrate` before `docker compose up -d`, as for any upgrade. Migration 0055 makes `bank_rule.merchant_norm` nullable (a rule has an exact merchant or a pattern); its down migration deletes the pattern rules.
