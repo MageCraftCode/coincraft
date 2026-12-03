@@ -335,7 +335,7 @@ pub async fn replace_password(
     let h = st.hash_pw(password).await?;
     let mut tx = st.pool.begin().await?;
     sqlx::query!(
-        "UPDATE app_user SET password_hash = $2 WHERE id = $1",
+        "UPDATE app_user SET password_hash = $2, oidc_issuer = NULL, oidc_subject = NULL WHERE id = $1",
         id,
         h
     )

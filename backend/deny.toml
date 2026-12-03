@@ -1,3 +1,8 @@
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2023-0071", reason = "OIDC uses RSA public-key verification only. See ADR 0004." },
+]
+
 [licenses]
 allow = [
     "MIT",

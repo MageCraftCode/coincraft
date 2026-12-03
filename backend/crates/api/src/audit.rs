@@ -29,6 +29,8 @@ kinds! {
     SignIn => "sign_in",
     SignInFailed => "sign_in_failed",
     SignOut => "sign_out",
+    OidcLinked => "oidc_linked",
+    OidcUnlinked => "oidc_unlinked",
     PasswordChanged => "password_changed",
     EmailChanged => "email_changed",
     TotpEnabled => "totp_enabled",

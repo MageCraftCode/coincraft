@@ -95,5 +95,5 @@
 </section>
 
 {#if open}
-	<AdminUserDialog mode={open.mode} user={open.user} counts={open.counts} others={users.filter((o) => !o.disabled && o.id !== open!.user.id)} {totp} ondone={(m) => ((notice = m), void onchange())} onclose={() => (open = null)} />
+	<AdminUserDialog hasPassword={me.has_password} mode={open.mode} user={open.user} counts={open.counts} others={users.filter((o) => !o.disabled && o.id !== open!.user.id)} {totp} ondone={(m) => ((notice = m), void onchange())} onclose={() => (open = null)} />
 {/if}

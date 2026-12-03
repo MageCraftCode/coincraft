@@ -298,7 +298,10 @@ mod tests {
             .fetch_one(&st.pool)
             .await
             .unwrap();
-        assert!(st.hasher.verify("orange piano river ninety", &phc));
+        assert!(
+            st.hasher
+                .verify("orange piano river ninety", phc.as_deref().unwrap())
+        );
         let trusted = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM trusted_device"#)
             .fetch_one(&pool)
             .await

@@ -281,12 +281,21 @@ pub async fn get(
     owner: Option<Uuid>,
     kind: &str,
 ) -> Result<Option<Zeroizing<Vec<u8>>>, AppError> {
+    get_in(&st.pool, &st.keys, owner, kind).await
+}
+
+pub(crate) async fn get_in(
+    conn: impl sqlx::PgExecutor<'_>,
+    keys: &vault::KeyRing,
+    owner: Option<Uuid>,
+    kind: &str,
+) -> Result<Option<Zeroizing<Vec<u8>>>, AppError> {
     let Some(r) = sqlx::query!(
         "SELECT id, owner_id, ciphertext, nonce, wrapped_dek, dek_nonce, key_version FROM secret WHERE owner_id IS NOT DISTINCT FROM $1 AND kind = $2",
         owner,
         kind
     )
-    .fetch_optional(&st.pool)
+    .fetch_optional(conn)
     .await?
     else {
         return Ok(None);
@@ -299,7 +308,7 @@ pub async fn get(
         key_version: r.key_version,
     };
     // AAD uses the row's owner column, so a row moved to another user fails to open.
-    Ok(Some(st.keys.open(
+    Ok(Some(keys.open(
         &s,
         &owner_label(r.owner_id),
         kind,

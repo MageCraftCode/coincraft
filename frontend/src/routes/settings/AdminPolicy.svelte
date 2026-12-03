@@ -1,10 +1,11 @@
 <script lang="ts">
+	import ProviderReauth from '#lib/ui/ProviderReauth.svelte';
 	import { Info, ShieldCheck } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import Loader from '#lib/ui/Loader.svelte';
 
-	let { totp }: { totp: boolean } = $props();
+	let { totp, hasPassword }: { totp: boolean; hasPassword: boolean } = $props();
 	let policy = $state<Schemas['PolicyOut'] | null>(null),
 		error = $state(''),
 		busy = $state(false),
@@ -67,8 +68,8 @@
 				<form onsubmit={confirm} class="mt-4 space-y-3 rounded-xl border border-line p-3" aria-label={t('pol.confirm')}>
 					<p class="text-sm font-semibold">{t(pending ? 'pol.confirm.on' : 'pol.confirm.off')}</p>
 					<div>
-						<label for="pol-pw" class="mb-1.5 block text-sm font-semibold">{t('au.field.password')}</label>
-						<input id="pol-pw" class="min-h-11 w-full rounded-lg border border-line bg-surface2 px-3 text-[15px]" type="password" autocomplete="current-password" required disabled={busy} bind:value={password} />
+						{#if hasPassword}<label for="pol-pw" class="mb-1.5 block text-sm font-semibold">{t('au.field.password')}</label>
+						<input id="pol-pw" class="min-h-11 w-full rounded-lg border border-line bg-surface2 px-3 text-[15px]" type="password" autocomplete="current-password" required disabled={busy} bind:value={password} />{:else}<ProviderReauth />{/if}
 					</div>
 					{#if totp}
 						<div>
@@ -79,7 +80,7 @@
 					{/if}
 					<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
 						<button type="button" class="inline-flex min-h-11 items-center justify-center rounded-lg border border-line px-4 text-sm font-semibold" disabled={busy} onclick={cancel}>{t('common.cancel')}</button>
-						<button class="inline-flex min-h-11 items-center justify-center rounded-lg bg-acc px-4 text-sm font-semibold text-white disabled:opacity-40" disabled={busy || !password || (totp && !code.trim())}>{t('pol.confirm')}</button>
+						<button class="inline-flex min-h-11 items-center justify-center rounded-lg bg-acc px-4 text-sm font-semibold text-white disabled:opacity-40" disabled={busy || (hasPassword && !password) || (totp && !code.trim())}>{t('pol.confirm')}</button>
 					</div>
 				</form>
 			{/if}

@@ -20,6 +20,8 @@ pub mod mcp;
 pub mod money;
 pub mod notify;
 pub mod oauth;
+mod oidc;
+pub use oidc::Config as OidcConfig;
 pub mod openapi;
 pub mod period;
 pub mod planning;

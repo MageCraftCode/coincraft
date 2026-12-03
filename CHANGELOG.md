@@ -5,6 +5,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-03
+
+### Upgrading
+
+Migrations 0056 and 0057 add OIDC identity links and retain a hash of each deleted linked
+identity to prevent automatic re-creation. Set a local password for each provider-only
+user before reversing migration 0056.
+
+### Added
+
+- Optional OpenID Connect sign-in with provider-managed application assignment, account creation on first sign-in, explicit linking for existing accounts, and optional local passwords.
+- Settings `COINCRAFT_OIDC_ENABLED` (default `0`), `COINCRAFT_OIDC_ISSUER`, `COINCRAFT_OIDC_ORIGIN`, `COINCRAFT_OIDC_CLIENT_ID` and `COINCRAFT_OIDC_CA_FILE`, passed through by `deploy/compose.yml`.
+
+### Changed
+
+- A password change or reset (reset link or `coincraft-cli reset-password`) removes the linked provider identity; adding a first password to a provider-only account keeps it.
+
+### Security
+
+- Upgrade `calamine` to 0.39, a test-only dependency (RUSTSEC-2026-0628).
+- `cargo deny` ignores RUSTSEC-2023-0071 (`rsa`): OIDC only verifies with RSA public keys ([ADR 0004](docs/adr/0004-oidc-token-verification.md)).
+
 ## [2026.12.0] - 2026-12-02
 
 ### Upgrading

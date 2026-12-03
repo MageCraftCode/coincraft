@@ -50,6 +50,7 @@ pub fn state(pool: PgPool) -> AppState {
         fx_hacienda_url: None,
         import_help_url: None,
         public_url: None,
+        oidc: None,
         telegram_api: "https://api.telegram.org".into(),
         notify_allow_private: false,
         probes: Default::default(),

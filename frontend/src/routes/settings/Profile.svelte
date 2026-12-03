@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProviderReauth from '#lib/ui/ProviderReauth.svelte';
 	import { tick } from 'svelte';
 	import { Check, CircleAlert, CircleCheck, KeyRound, Lock, Mail, Pencil, Trash2, TriangleAlert, User, UserX, X } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
@@ -15,7 +16,7 @@
 	let name = $state(me.display_name),
 		nameMsg = $state(''),
 		nameError = $state(''),
-		pw = $state({ current: '', next: '' }),
+		pw = $state({ current: '', next: '', code: '' }),
 		pwMsg = $state(''),
 		pwError = $state(''),
 		mail = $state({ next: '', again: '', password: '', code: '' }),
@@ -69,9 +70,10 @@
 		e.preventDefault();
 		pwMsg = pwError = '';
 		try {
-			await client.PUT('/me/password', { body: { current: pw.current, new: pw.next } });
+			await client.PUT('/me/password', { body: { current: pw.current, new: pw.next, totp_code: !me.has_password && me.totp_enabled ? pw.code.trim() : undefined } });
 			pwMsg = t('settings.password.changed');
-			pw = { current: '', next: '' };
+			pw = { current: '', next: '', code: '' };
+			await reload();
 		} catch (err) {
 			pwError = errorText(codeOf(err));
 		}
@@ -134,10 +136,13 @@
 	</section>
 
 	<form onsubmit={(e) => bz.run('pw', () => changePassword(e))} class={card}>
-		{@render head(Lock, t('settings.password'))}
-		<label class="flex flex-col gap-1 text-sm font-semibold">{t('settings.password.current')}<input class="{input} text-[15px] font-normal" type="password" autocomplete="current-password" required bind:value={pw.current} /></label>
+		{@render head(Lock, t(me.has_password ? 'settings.password' : 'oidc.create_password'))}
+		{#if me.has_password}<label class="flex flex-col gap-1 text-sm font-semibold">{t('settings.password.current')}<input class="{input} text-[15px] font-normal" type="password" autocomplete="current-password" required bind:value={pw.current} /></label>{:else}<ProviderReauth />{/if}
+		{#if !me.has_password && me.totp_enabled}
+			<label class="flex flex-col gap-1 text-sm font-semibold">{t('login.totp')}<input class={input} autocomplete="one-time-code" required bind:value={pw.code} /></label>
+		{/if}
 		<label class="flex flex-col gap-1 text-sm font-semibold">{t('settings.password.new')}<input class="{input} text-[15px] font-normal" type="password" autocomplete="new-password" minlength="12" placeholder={t('profile.password.hint')} required bind:value={pw.next} /></label>
-		<button class={btn} aria-busy={bz.is('pw')} disabled={bz.is('pw')}><Busy busy={bz.is('pw')} label={t('common.working')}><KeyRound class="size-4" />{t('settings.password.change')}</Busy></button>
+		<button class={btn} aria-busy={bz.is('pw')} disabled={bz.is('pw')}><Busy busy={bz.is('pw')} label={t('common.working')}><KeyRound class="size-4" />{t(me.has_password ? 'settings.password.change' : 'oidc.create_password')}</Busy></button>
 		{#if pwMsg}<p role="status">{pwMsg}</p>{/if}
 		{#if pwError}<p role="alert" class="text-exp">{pwError}</p>{/if}
 	</form>
@@ -164,7 +169,7 @@
 </div>
 
 {#if purge}
-	<PurgeDialog mode={purge.mode} counts={purge.counts} totp={me.totp_enabled} onclose={() => (purge = null)} ondone={(out) => (purged = out)} />
+	<PurgeDialog hasPassword={me.has_password} mode={purge.mode} counts={purge.counts} totp={me.totp_enabled} onclose={() => (purge = null)} ondone={(out) => (purged = out)} />
 {/if}
 
 {#if purged}
@@ -184,7 +189,7 @@
 		</div>
 		<label class="flex flex-col gap-1 text-sm font-semibold">{t('profile.email.new')}<input class="{input} text-[15px] font-normal" type="email" autocomplete="off" required bind:value={mail.next} /></label>
 		<label class="flex flex-col gap-1 text-sm font-semibold">{t('profile.email.again')}<input class="{input} text-[15px] font-normal" type="email" autocomplete="off" required bind:value={mail.again} /></label>
-		<label class="flex flex-col gap-1 text-sm font-semibold">{t('settings.password.current')}<input class="{input} text-[15px] font-normal" type="password" autocomplete="current-password" required bind:value={mail.password} /></label>
+		{#if me.has_password}<label class="flex flex-col gap-1 text-sm font-semibold">{t('settings.password.current')}<input class="{input} text-[15px] font-normal" type="password" autocomplete="current-password" required bind:value={mail.password} /></label>{:else}<ProviderReauth />{/if}
 		{#if me.totp_enabled}
 			<div>
 				<label for="profile-totp" class="mb-1 block text-sm font-semibold">{t('profile.email.code')}</label>

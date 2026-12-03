@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n        SELECT 1 FROM session s JOIN app_user u ON u.id = s.user_id\n        WHERE s.id = $1 AND u.id = $2 AND NOT u.disabled AND u.oidc_issuer = $3\n            AND u.password_hash IS NULL AND s.oidc_verified_at > now() - interval '5 minutes'\n    ) AS \"fresh!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "fresh!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d8a21527db77c036ffd8be63f4eb92b5e9742a9f0a37f81be0f8138551b196e4"
+}

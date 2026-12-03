@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProviderReauth from '#lib/ui/ProviderReauth.svelte';
 	import { goto } from '$app/navigation';
 	import { Lock, RotateCcw, ShieldCheck, Smartphone, Trash2 } from '@lucide/svelte';
 	import RecoveryDialog from './RecoveryDialog.svelte';
@@ -25,6 +26,27 @@
 		disableCode = $state(''),
 		recovery = $state<string[]>([]),
 		regen = $state(false);
+
+	let providerPassword = $state('');
+	let providerCode = $state('');
+
+	async function providerLink(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		const body = { password: providerPassword, totp_code: me.totp_enabled ? providerCode.trim() : undefined };
+		providerPassword = providerCode = '';
+		try {
+			if (me.oidc_linked) {
+				await client.DELETE('/me/oidc', { body });
+				await Promise.all([load(), reload()]);
+			} else {
+				const { url } = await ok(client.POST('/me/oidc', { body }));
+				location.assign(url);
+			}
+		} catch (err) {
+			error = errorText(codeOf(err));
+		}
+	}
 
 	async function load() {
 		[sessions, trusted] = await Promise.all([ok(client.GET('/me/sessions')), ok(client.GET('/me/trusted-devices'))]);
@@ -99,8 +121,25 @@
 </script>
 
 <div class="flex flex-col gap-4">
-	{#if regen}<RecoveryDialog email={me.email} left={me.recovery_codes_left} ondone={() => ((regen = false), void run(async () => {}))} />{/if}
+	{#if regen}<RecoveryDialog hasPassword={me.has_password} email={me.email} left={me.recovery_codes_left} ondone={() => ((regen = false), void run(async () => {}))} />{/if}
 	{#if error}<p role="alert" class="text-exp">{error}</p>{/if}
+	{#if me.oidc_linked || me.oidc_available}
+		<div class={card}>
+			<h2 class="text-xl font-semibold">{t('oidc.settings')}</h2>
+			{#if me.oidc_linked}<p class="text-sm text-muted">{t('oidc.linked')}</p>{/if}
+			{#if me.has_password}
+				<form class="flex flex-col gap-3" onsubmit={(e) => bz.run('provider', () => providerLink(e))}>
+					<label class="flex flex-col gap-1">{t('settings.password.current')}<input class={input} type="password" autocomplete="current-password" required bind:value={providerPassword} /></label>
+					{#if me.totp_enabled}
+						<label class="flex flex-col gap-1">{t('login.totp')}<input class={input} autocomplete="one-time-code" required bind:value={providerCode} /></label>
+					{/if}
+					<button class={btn} disabled={bz.is('provider')}>{t(me.oidc_linked ? 'oidc.unlink' : 'oidc.link')}</button>
+				</form>
+			{:else}
+				<a class={btn} href="/settings?tab=profile">{t('oidc.create_password')}</a>
+			{/if}
+		</div>
+	{/if}
 	<div class={card}>
 		<div class="flex items-start gap-3">
 			<span class="grid size-10 shrink-0 place-items-center rounded-lg bg-surface2 text-acct"><Lock class="size-5" aria-hidden="true" /></span>
@@ -113,7 +152,7 @@
 			<p class="flex flex-wrap items-center gap-2"><span class="inline-flex items-center rounded-full bg-inc/15 px-2 py-0.5 text-xs font-semibold text-inc">{t('settings.totp.enabled')}</span><span class="text-sm text-muted">{t('rc.left', { left: String(me.recovery_codes_left) })}</span></p>
 			<button type="button" class={btn} onclick={() => (regen = true)}><RotateCcw class="size-4" aria-hidden="true" />{t('rc.regen')}</button>
 			<form onsubmit={(e) => bz.run('totp', () => disableTotp(e))} class="flex flex-col gap-3">
-				<label class="flex flex-col gap-1">{t('settings.totp.password')}<input class={input} type="password" autocomplete="current-password" required bind:value={totpPw} /></label>
+				{#if me.has_password}<label class="flex flex-col gap-1">{t('settings.totp.password')}<input class={input} type="password" autocomplete="current-password" required bind:value={totpPw} /></label>{:else}<ProviderReauth />{/if}
 				<label class="flex flex-col gap-1">{t('settings.totp.disable_code')}<input class={input} autocomplete="one-time-code" required bind:value={disableCode} /></label>
 				<button class="{btn} text-exp" aria-busy={bz.is('totp')} disabled={bz.is('totp')}><Busy busy={bz.is('totp')} label={t('common.working')}>{t('settings.totp.disable')}</Busy></button>
 			</form>
@@ -127,7 +166,7 @@
 					<button type="button" class={btn} onclick={() => navigator.clipboard?.writeText(totpSetup?.secret ?? '')}>{t('settings.totp.copy')}</button>
 				</div>
 				<label class="flex flex-col gap-1">{t('settings.totp.code')}<input class={input} inputmode="numeric" autocomplete="one-time-code" required bind:value={totpCode} /></label>
-				<label class="flex flex-col gap-1">{t('settings.totp.password')}<input class={input} type="password" autocomplete="current-password" required bind:value={totpPw} /></label>
+				{#if me.has_password}<label class="flex flex-col gap-1">{t('settings.totp.password')}<input class={input} type="password" autocomplete="current-password" required bind:value={totpPw} /></label>{:else}<ProviderReauth />{/if}
 				<button class={btn} aria-busy={bz.is('totp')} disabled={bz.is('totp')}><Busy busy={bz.is('totp')} label={t('common.working')}>{t('settings.totp.enable')}</Busy></button>
 			</form>
 		{:else}<button class={btn} aria-busy={bz.is('setup')} disabled={bz.is('setup')} onclick={() => bz.run('setup', startTotp)}><Busy busy={bz.is('setup')} label={t('common.working')}>{t('settings.totp.setup')}</Busy></button>{/if}

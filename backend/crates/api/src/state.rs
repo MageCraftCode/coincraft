@@ -83,6 +83,7 @@ pub struct AppState {
     pub import_help_url: Option<String>,
     /// `PUBLIC_URL` (no trailing `/`): base of the links in notifications; None = no links.
     pub public_url: Option<String>,
+    pub oidc: Option<Arc<crate::OidcConfig>>,
     /// Telegram Bot API base; only tests point it elsewhere.
     pub telegram_api: String,
     /// Tests only: lets notification transports reach loopback/private hosts.
@@ -156,6 +157,13 @@ impl AppState {
             }
             _ => None,
         };
+        let oidc = match crate::oidc::Config::from_env() {
+            Ok(config) => config,
+            Err(error) => {
+                tracing::error!(%error, "OIDC sign-in disabled due to a configuration error");
+                None
+            }
+        };
         Ok(Self {
             attachment_dir: dir,
             fx_allow_private,
@@ -163,6 +171,7 @@ impl AppState {
             fx_hacienda_url,
             import_help_url,
             public_url,
+            oidc,
             ..Self::from_files(
                 pool,
                 with_kek.then(|| Path::new(&kek)),
@@ -222,6 +231,7 @@ impl AppState {
             fx_hacienda_url: None,
             import_help_url: None,
             public_url: None,
+            oidc: None,
             telegram_api: "https://api.telegram.org".into(),
             notify_allow_private: false,
             probes: Arc::default(),

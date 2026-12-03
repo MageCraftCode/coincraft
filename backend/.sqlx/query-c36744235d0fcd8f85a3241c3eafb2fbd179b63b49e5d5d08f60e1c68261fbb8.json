@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE app_user SET oidc_issuer = NULL, oidc_subject = NULL WHERE id = $1 AND NOT disabled AND password_hash IS NOT NULL AND oidc_issuer IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c36744235d0fcd8f85a3241c3eafb2fbd179b63b49e5d5d08f60e1c68261fbb8"
+}
