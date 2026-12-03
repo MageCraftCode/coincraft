@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { crAt, makeUser, signIn } from './helpers';
+import { blockOfflineApi, crAt, installOfflineApiGateForPage, makeUser, signIn } from './helpers';
 
 test.use({ serviceWorkers: 'allow' });
 
@@ -341,6 +341,7 @@ test('offline_shell', async ({ page, context, browserName }) => {
 });
 
 test('prepared_shell_navigation_offline_reports_unavailable_live_data', async ({ page, context }) => {
+	await installOfflineApiGateForPage(page);
 	await makeUser(page, unique());
 	await page.goto('/expenses');
 	await expect(page.getByRole('heading', { name: 'Expenses' })).toBeVisible();
@@ -349,6 +350,8 @@ test('prepared_shell_navigation_offline_reports_unavailable_live_data', async ({
 
 	await context.setOffline(true);
 	await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+	// Firefox can still reach the loopback API after reporting offline.
+	await blockOfflineApi(page);
 	await page.goto('/incomes');
 	await expect(page.getByRole('heading', { name: 'Incomes' })).toBeVisible();
 	await expect(page.getByText('Offline — live data is unavailable')).toBeVisible();

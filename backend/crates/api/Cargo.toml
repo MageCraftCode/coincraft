@@ -46,6 +46,8 @@ bank_mail = { version = "2026.12.0", path = "../bank_mail" }
 toml = "1"
 rpassword = "7.5.5"
 secrecy = "0.10.3"
+# RSA public-key verification only, see ADR 0004.
+openidconnect = { version = "4.1", default-features = false, features = ["reqwest"] }
 
 [features]
 # e2e only: `Imap` answers from committed fixtures when COINCRAFT_FAKE_MAIL_DIR is set. Never in a release build
@@ -54,6 +56,6 @@ e2e-fake-mail = []
 
 [dev-dependencies]
 http-body-util = "0.1.5"
-calamine = "0.38"
+calamine = "0.39"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tracing-log = "0.2"

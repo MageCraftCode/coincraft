@@ -1,6 +1,6 @@
 # Configuration
 
-Settings live in `.env` (next to `compose.yml`) plus four secret files. `.env.example` lists every variable.
+Settings live in `.env` (next to `compose.yml`) plus the Docker secret files. `.env.example` lists every variable.
 
 ## Settings in `.env`
 `compose.yml` reads these from `.env` (next to it) and passes them into the containers. Every optional one defaults to empty or the value shown.
@@ -8,6 +8,11 @@ Settings live in `.env` (next to `compose.yml`) plus four secret files. `.env.ex
 | Variable | Required | Default | Example / meaning |
 |---|---|---|---|
 | `COINCRAFT_PUBLIC_URL` | yes, in practice | empty | `https://coincraft.example.com`. Passed as `PUBLIC_URL`: used for links in notifications, and the Web Push `sub` claim. Set it to what users type. Invalid value stops startup. |
+| `COINCRAFT_OIDC_ENABLED` | no | `0` | Set to `1` to offer [OpenID Connect sign-in](install.md#optional-openid-connect-sign-in). |
+| `COINCRAFT_OIDC_ISSUER` | with OIDC | empty | HTTPS issuer from the provider's discovery document. |
+| `COINCRAFT_OIDC_ORIGIN` | with OIDC | empty | HTTPS origin users open for provider sign-in, such as `https://coincraft.example.com`. CoinCraft appends `/api/auth/oidc/callback`. |
+| `COINCRAFT_OIDC_CLIENT_ID` | with OIDC | empty | Client ID assigned by the identity provider. |
+| `COINCRAFT_OIDC_CA_FILE` | no | empty | Path inside the app container to a PEM bundle for a private identity-provider CA. |
 | `COINCRAFT_PUBLISH` | no | `127.0.0.1:8095` | `host:port` published for the app (container port 8088). Keep loopback behind a proxy. |
 | `COINCRAFT_IMAGE` | no | `coincraft:latest` | `coincraft:1a2b3c4` to pin a build. |
 | `COINCRAFT_PROJECT` | no | `coincraft` | Compose project name; prefixes the volume names (`<project>_attachments`, `<project>_pgdata`). Network names are separate (`COINCRAFT_EDGE_NET`, `COINCRAFT_TUNNEL_NET`). |
@@ -54,6 +59,9 @@ Files in `./secrets`, declared in `compose.yml`, mounted at `/run/secrets/<name>
 | `coincraft_pepper` | app | at least 32 bytes of text/random; surrounding whitespace trimmed | `openssl rand -base64 48` |
 | `coincraft_db_owner_password` | db, migrate | any string | `openssl rand -hex 24` |
 | `coincraft_db_app_password` | app, migrate | **hex only** (it is placed in SQL by `migrate`) | `openssl rand -hex 24` |
+
+The optional `coincraft_oidc_client_secret` is supplied by the identity provider and
+mounted only into the app. [OIDC setup](install.md#enable-oidc-in-coincraft).
 
 Never change the pepper after users exist (every login password stops working) and never lose the
 KEK (stored third-party credentials become unrecoverable). See [Security](security.md) and

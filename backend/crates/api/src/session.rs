@@ -65,7 +65,7 @@ pub fn clear_cookie() -> String {
     format!("{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")
 }
 
-fn cookie_value(h: &HeaderMap, name: &str) -> Option<String> {
+pub(crate) fn cookie_value(h: &HeaderMap, name: &str) -> Option<String> {
     h.get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
@@ -112,13 +112,25 @@ pub async fn start(
     user_agent: &str,
     remember: bool,
 ) -> Result<String, AppError> {
+    let mut tx = st.pool.begin().await?;
+    let cookie = start_in(&mut tx, user_id, user_agent, remember).await?;
+    tx.commit().await?;
+    Ok(cookie)
+}
+
+pub(crate) async fn start_in(
+    db: &mut sqlx::PgConnection,
+    user_id: Uuid,
+    user_agent: &str,
+    remember: bool,
+) -> Result<String, AppError> {
     sqlx::query!(
         "DELETE FROM session WHERE user_id = $1
            AND (last_seen_at <= now() - CASE WHEN remember THEN interval '30 days' ELSE interval '7 days' END
                 OR created_at <= now() - CASE WHEN remember THEN interval '90 days' ELSE interval '30 days' END)",
         user_id
     )
-    .execute(&st.pool)
+    .execute(&mut *db)
     .await?;
     let (token, hash) = auth::new_token("")?;
     let ua: String = user_agent.chars().take(200).collect();
@@ -129,7 +141,7 @@ pub async fn start(
         ua,
         remember
     )
-    .execute(&st.pool)
+    .execute(&mut *db)
     .await?;
     Ok(set_cookie(&token, remember))
 }
@@ -333,7 +345,7 @@ fn allowed_before_2fa(method: &Method, path: &str) -> bool {
         ("GET", "/me")
             | (
                 "POST",
-                "/me/totp/setup" | "/me/totp/enable" | "/auth/logout"
+                "/me/totp/setup" | "/me/totp/enable" | "/auth/logout" | "/auth/oidc/reauth"
             )
     )
 }

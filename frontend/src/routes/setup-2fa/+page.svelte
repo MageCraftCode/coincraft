@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProviderReauth from '#lib/ui/ProviderReauth.svelte';
 	import { onMount } from 'svelte';
 	import { CircleAlert, CircleCheck, Download, FileText, LogOut, Shield, ShieldAlert, ShieldCheck, TriangleAlert } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
@@ -115,8 +116,8 @@
 							<input id="f2-code" class="{input} num tracking-widest" inputmode="numeric" autocomplete="one-time-code" required disabled={bz.is('go')} bind:value={code} />
 						</div>
 						<div>
-							<label for="f2-pw" class="mb-1.5 block text-sm font-semibold">{t('f2.password')}</label>
-							<input id="f2-pw" class={input} type="password" autocomplete="current-password" required disabled={bz.is('go')} bind:value={password} />
+							{#if profile?.has_password}<label for="f2-pw" class="mb-1.5 block text-sm font-semibold">{t('f2.password')}</label>
+							<input id="f2-pw" class={input} type="password" autocomplete="current-password" required disabled={bz.is('go')} bind:value={password} />{:else}<ProviderReauth />{/if}
 						</div>
 						{#if error}<p role="alert" class="flex items-center gap-1.5 text-sm text-exp"><CircleAlert class="size-4 shrink-0" aria-hidden="true" />{error}</p>{/if}
 						<button class="{btn} w-full border-transparent bg-acc text-white disabled:opacity-40" disabled={bz.is('go')} aria-busy={bz.is('go')}><Busy busy={bz.is('go')} label={t('common.working')}><ShieldCheck class="size-4" aria-hidden="true" />{t('f2.go')}</Busy></button>

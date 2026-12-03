@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProviderReauth from '#lib/ui/ProviderReauth.svelte';
 	import { onMount, tick } from 'svelte';
 	import { CircleAlert, Download, Info, Check, TriangleAlert, Trash2, UserX, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
@@ -10,6 +11,7 @@
 
 	// One dialog for the three purges: all my movements, my user, one account's movements.
 	let {
+		hasPassword,
 		mode,
 		counts,
 		totp,
@@ -17,6 +19,7 @@
 		ondone,
 		onclose
 	}: {
+		hasPassword: boolean;
 		mode: 'movements' | 'user' | 'account';
 		counts: Schemas['PurgeCounts'];
 		totp: boolean;
@@ -32,7 +35,7 @@
 		error = $state('');
 	const word = $derived(mode === 'account' ? (account?.name ?? '') : t('purge.word'));
 	const blocked = $derived(mode === 'user' && counts.last_admin);
-	const armed = $derived(!blocked && typed.trim() === word && password !== '' && (!totp || code.trim() !== ''));
+	const armed = $derived(!blocked && typed.trim() === word && (!hasPassword || password !== '') && (!totp || code.trim() !== ''));
 	const n = (v: number) => v.toLocaleString(i18n.lang);
 	// Accounts shared with other people: they vanish for them when my user goes.
 	const sharedAccounts = $derived(counts.owned.filter((a) => a.shared_with.length));
@@ -165,8 +168,8 @@
 
 		<div class="space-y-4">
 			<div>
-				<label for="purge-pw" class="mb-1.5 block text-sm font-semibold">{t('purge.field.password')}</label>
-				<input id="purge-pw" class={input} type="password" autocomplete="current-password" disabled={bz.is('go')} bind:value={password} />
+				{#if hasPassword}<label for="purge-pw" class="mb-1.5 block text-sm font-semibold">{t('purge.field.password')}</label>
+				<input id="purge-pw" class={input} type="password" autocomplete="current-password" disabled={bz.is('go')} bind:value={password} />{:else}<ProviderReauth />{/if}
 			</div>
 			{#if totp}
 				<div>

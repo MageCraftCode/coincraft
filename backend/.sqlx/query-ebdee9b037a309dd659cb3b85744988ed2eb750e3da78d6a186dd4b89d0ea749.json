@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM session WHERE id = $1 AND user_id = $2 AND token_hash = $3\n        AND last_seen_at > now() - CASE WHEN remember THEN interval '30 days' ELSE interval '7 days' END\n        AND created_at > now() - CASE WHEN remember THEN interval '90 days' ELSE interval '30 days' END\n        FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "session",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ebdee9b037a309dd659cb3b85744988ed2eb750e3da78d6a186dd4b89d0ea749"
+}

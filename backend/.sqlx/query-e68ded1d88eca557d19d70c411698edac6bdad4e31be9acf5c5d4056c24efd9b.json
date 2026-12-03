@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO oidc_flow (browser_hash, payload, expires_at) VALUES ($1, $2, now() + interval '5 minutes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e68ded1d88eca557d19d70c411698edac6bdad4e31be9acf5c5d4056c24efd9b"
+}

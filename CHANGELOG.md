@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Upgrading
+
+Migrations 0056 and 0057 add OIDC identity links and retain a hash of each deleted linked
+identity to prevent automatic re-creation. Set a local password for each provider-only
+user before reversing migration 0056.
+
+### Added
+
+- Optional OpenID Connect sign-in with provider-managed application assignment, account creation on first sign-in, explicit linking for existing accounts, and optional local passwords.
+
 ## [2026.12.0] - 2026-12-02
 
 ### Upgrading

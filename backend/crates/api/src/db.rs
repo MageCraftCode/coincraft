@@ -62,6 +62,8 @@ mod tests {
                 "job",
                 "login_throttle",
                 "oauth_client",
+                "oidc_deleted_identity",
+                "oidc_flow",
                 "password_reset",
                 "recovery_code",
                 "secret",

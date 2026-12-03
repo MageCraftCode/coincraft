@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProviderReauth from '#lib/ui/ProviderReauth.svelte';
 	import { onMount, tick } from 'svelte';
 	import { ArrowLeftRight, ChevronDown, CircleAlert, Info, Bell, ListChecks, TriangleAlert, UserX, X } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
@@ -8,6 +9,7 @@
 
 	// One dialog for both admin actions on a user: delete (optionally handing accounts over first) and transfer.
 	let {
+		hasPassword,
 		mode,
 		user,
 		counts,
@@ -16,6 +18,7 @@
 		ondone,
 		onclose
 	}: {
+		hasPassword: boolean;
 		mode: 'delete' | 'transfer';
 		user: Schemas['UserOut'];
 		counts: Schemas['PurgeCounts'];
@@ -44,7 +47,7 @@
 	const chosen = $derived(counts.owned.filter((a) => picked.has(a.id)));
 	const target = $derived(others.find((o) => o.id === to));
 	const typedOk = $derived(typed.trim() === 'ELIMINAR' || typed.trim() === 'DELETE');
-	const armed = $derived(!blocked && password !== '' && (!totp || code.trim() !== '') && (!del || typedOk) && (!handing || (to !== '' && chosen.length > 0)));
+	const armed = $derived(!blocked && (!hasPassword || password !== '') && (!totp || code.trim() !== '') && (!del || typedOk) && (!handing || (to !== '' && chosen.length > 0)));
 	const n = (v: number) => v.toLocaleString(i18n.lang);
 	const people = (a: Schemas['OwnedAccount']) => a.shared_with.map((s) => s.name).join(', ');
 	const perms = (a: Schemas['OwnedAccount']) => [...new Set(a.shared_with.map((s) => t(s.permission === 'edit' ? 'purge.perm.edit' : 'purge.perm.view')))].join(', ');
@@ -172,8 +175,8 @@
 
 		<div class="space-y-4">
 			<div>
-				<label for="au-pw" class="mb-1.5 block text-sm font-semibold">{t('au.field.password')}</label>
-				<input id="au-pw" class={input} type="password" autocomplete="current-password" disabled={bz.is('go')} bind:value={password} />
+				{#if hasPassword}<label for="au-pw" class="mb-1.5 block text-sm font-semibold">{t('au.field.password')}</label>
+				<input id="au-pw" class={input} type="password" autocomplete="current-password" disabled={bz.is('go')} bind:value={password} />{:else}<ProviderReauth />{/if}
 			</div>
 			{#if totp}
 				<div>

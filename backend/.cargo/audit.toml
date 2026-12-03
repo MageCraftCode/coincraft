@@ -2,4 +2,6 @@
 # RUSTSEC-2026-0459 (libsqlite3-sys < 0.39, C SQLite CVE): only in Cargo.lock as an optional dep of
 # sqlx 0.9.0 (no newer release pins >= 0.39). The sqlite feature is off, so it is never compiled:
 # `cargo tree --target all -e all -i libsqlite3-sys` prints nothing. Drop this when sqlx bumps it.
-ignore = ["RUSTSEC-2026-0459"]
+# RUSTSEC-2023-0071 affects RSA private operations. OIDC verifies signatures with public keys.
+# Remove when upstream adopts patched RSA. See docs/adr/0004-oidc-token-verification.md.
+ignore = ["RUSTSEC-2026-0459", "RUSTSEC-2023-0071"]

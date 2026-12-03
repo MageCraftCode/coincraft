@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ProviderReauth from '#lib/ui/ProviderReauth.svelte';
 	import { onMount, tick } from 'svelte';
 	import { CircleAlert, CircleCheck, Download, FileText, LockKeyhole, RotateCcw, TriangleAlert, X } from '@lucide/svelte';
 	import { client, codeOf, ok } from '#lib/api.ts';
@@ -7,7 +8,7 @@
 	import { busyKey } from '#lib/busy.svelte.ts';
 
 	// Two steps in one dialog: confirm with password + authenticator code, then show the new codes once.
-	let { email, left, ondone }: { email: string; left: number; ondone: () => void } = $props();
+	let { hasPassword, email, left, ondone }: { hasPassword: boolean; email: string; left: number; ondone: () => void } = $props();
 	const bz = busyKey();
 	let dialog: HTMLDialogElement;
 	let password = $state(''),
@@ -66,8 +67,8 @@
 			</div>
 			<p class="text-sm">{#each parts(t('rc.regen.warn', { left: String(left) })) as part, i (i)}{#if i % 2}<span class="font-semibold">{part}</span>{:else}{part}{/if}{/each}</p>
 			<div>
-				<label for="rc-pw" class="mb-1.5 block text-sm font-semibold">{t('rc.password')}</label>
-				<input id="rc-pw" class={input} type="password" autocomplete="current-password" required disabled={bz.is('go')} bind:value={password} />
+				{#if hasPassword}<label for="rc-pw" class="mb-1.5 block text-sm font-semibold">{t('rc.password')}</label>
+				<input id="rc-pw" class={input} type="password" autocomplete="current-password" required disabled={bz.is('go')} bind:value={password} />{:else}<ProviderReauth />{/if}
 			</div>
 			<div>
 				<label for="rc-code" class="mb-1.5 block text-sm font-semibold">{t('rc.code')}</label>
@@ -77,7 +78,7 @@
 			{#if error}<p role="alert" class="flex items-center gap-1.5 text-sm text-exp"><CircleAlert class="size-4 shrink-0" />{error}</p>{/if}
 			<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
 				<button type="button" class={btn} disabled={bz.is('go')} onclick={() => dialog.close()}>{t('common.cancel')}</button>
-				<button class="{btn} border-transparent bg-acc text-white disabled:cursor-not-allowed disabled:opacity-40" disabled={!password || !code.trim() || bz.is('go')} aria-busy={bz.is('go')}><Busy busy={bz.is('go')} label={t('common.working')}><RotateCcw class="size-4" />{t('rc.go')}</Busy></button>
+				<button class="{btn} border-transparent bg-acc text-white disabled:cursor-not-allowed disabled:opacity-40" disabled={(hasPassword && !password) || !code.trim() || bz.is('go')} aria-busy={bz.is('go')}><Busy busy={bz.is('go')} label={t('common.working')}><RotateCcw class="size-4" />{t('rc.go')}</Busy></button>
 			</div>
 		</form>
 	{:else}
