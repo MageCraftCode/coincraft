@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-03
+
 ### Upgrading
 
 Migrations 0056 and 0057 add OIDC identity links and retain a hash of each deleted linked
