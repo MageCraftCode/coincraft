@@ -20,7 +20,7 @@ user before reversing migration 0056.
 
 ### Changed
 
-- A password reset (reset link or `coincraft-cli reset-password`) now also removes the user's linked provider identity.
+- A password change or reset (reset link or `coincraft-cli reset-password`) removes the linked provider identity; adding a first password to a provider-only account keeps it.
 
 ### Security
 
