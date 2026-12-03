@@ -54,6 +54,6 @@ e2e-fake-mail = []
 
 [dev-dependencies]
 http-body-util = "0.1.5"
-calamine = "0.38"
+calamine = "0.39"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tracing-log = "0.2"
