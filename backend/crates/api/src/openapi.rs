@@ -24,6 +24,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(oidc::start))
         .routes(r!(oidc::callback))
         .routes(r!(oidc::finish))
+        .routes(r!(oidc::cancel))
         .routes(r!(oidc::reauth))
         .routes(r!(oidc::link, oidc::unlink))
         .routes(r!(auth::logout))
@@ -245,6 +246,7 @@ mod tests {
             ("post", "/auth/oidc/start"),
             ("get", "/auth/oidc/callback"),
             ("post", "/auth/oidc/finish"),
+            ("post", "/auth/oidc/cancel"),
             ("post", "/auth/oidc/reauth"),
             ("post", "/me/oidc"),
             ("delete", "/me/oidc"),

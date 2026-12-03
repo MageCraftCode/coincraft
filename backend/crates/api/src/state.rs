@@ -157,6 +157,13 @@ impl AppState {
             }
             _ => None,
         };
+        let oidc = match crate::oidc::Config::from_env() {
+            Ok(config) => config,
+            Err(error) => {
+                tracing::error!(%error, "OIDC sign-in disabled due to a configuration error");
+                None
+            }
+        };
         Ok(Self {
             attachment_dir: dir,
             fx_allow_private,
@@ -164,7 +171,7 @@ impl AppState {
             fx_hacienda_url,
             import_help_url,
             public_url,
-            oidc: crate::oidc::Config::from_env()?,
+            oidc,
             ..Self::from_files(
                 pool,
                 with_kek.then(|| Path::new(&kek)),

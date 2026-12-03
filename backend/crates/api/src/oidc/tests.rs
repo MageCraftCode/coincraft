@@ -258,6 +258,80 @@ async fn email_collision_requires_linking_and_linked_signin_requires_local_facto
     assert_eq!(body["code"], "invalid_credentials");
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn password_recovery_revokes_provider_link_and_delete_blocks_reprovisioning(pool: PgPool) {
+    let st = enabled(pool);
+    let app = crate::app(st.clone(), "/unused");
+    let browser = pending(&st, login_intent(), "casey", Some(EMAIL)).await;
+    assert_eq!(
+        call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(&browser),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let user: Uuid = sqlx::query_scalar("SELECT id FROM app_user WHERE email = $1")
+        .bind(EMAIL)
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+
+    crate::routes::admin::replace_password(&st, user, EMAIL, PW)
+        .await
+        .unwrap();
+    let browser = pending(&st, login_intent(), "casey", Some(EMAIL)).await;
+    assert_eq!(
+        call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(&browser),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+
+    let cookie = login(app.clone(), EMAIL, PW).await;
+    let sid: Uuid = sqlx::query_scalar("SELECT id FROM session WHERE user_id = $1")
+        .bind(user)
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+    let link = pending(&st, Intent::Link { sid, user }, "casey", None).await;
+    let both = format!("{cookie}; {link}");
+    assert_eq!(
+        call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(&both),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    sqlx::query("DELETE FROM app_user WHERE id = $1")
+        .bind(user)
+        .execute(&st.pool)
+        .await
+        .unwrap();
+    let browser = pending(&st, login_intent(), "casey", Some("casey-new@example.org")).await;
+    assert_eq!(
+        call(app, Method::POST, FINISH, Some(&browser), Some(json!({})))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+}
+
 struct TlsListener(tokio::net::TcpListener, tokio_rustls::TlsAcceptor);
 
 impl axum::serve::Listener for TlsListener {
@@ -279,7 +353,7 @@ impl axum::serve::Listener for TlsListener {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn completes_signed_provider_flow_and_rejects_wrong_nonce(pool: PgPool) {
+async fn validates_the_signed_provider_identity(pool: PgPool) {
     use axum::{
         Form, Router,
         routing::{get, post},
@@ -336,11 +410,18 @@ async fn completes_signed_provider_flow_and_rejects_wrong_nonce(pool: PgPool) {
                 let code = body["code"].as_str();
                 let now = time::OffsetDateTime::now_utc().unix_timestamp();
                 let claims: CoreIdTokenClaims = serde_json::from_value(json!({
-                    "iss": iss, "sub": "casey", "aud": "coincraft", "iat": now, "exp": now + 300,
+                    "iss": if code == "wrong-issuer" { ISSUER } else { &iss },
+                    "sub": "casey",
+                    "aud": if code == "wrong-audience" { "other-client" } else { "coincraft" },
+                    "iat": now - 600,
+                    "auth_time": if code == "stale-auth" { now - 300 } else { now },
+                    "exp": if code == "expired" { now - 300 } else { now + 300 },
                     "nonce": if code == "wrong-nonce" { "wrong" } else { nonce.as_str() },
                     "email": EMAIL, "email_verified": true,
                 })).unwrap();
-                let token = CoreIdToken::new(claims, &*signing,
+                let wrong_signing = CoreHmacKey::new("different mock signing key");
+                let key = if code == "wrong-signature" { &wrong_signing } else { &*signing };
+                let token = CoreIdToken::new(claims, key,
                     CoreJwsSigningAlgorithm::HmacSha256, None, None).unwrap();
                 Json(json!({"access_token": "mock-access", "token_type": "Bearer", "id_token": token.to_string()}))
             }
@@ -362,16 +443,32 @@ async fn completes_signed_provider_flow_and_rejects_wrong_nonce(pool: PgPool) {
         .danger_accept_invalid_certs(true)
         .build()
         .unwrap();
-    let app = crate::app(st, "/unused");
-    for (code, outcome) in [("wrong-nonce", "failed"), ("signed-code", "finish")] {
-        let (status, headers, body) = call(
-            app.clone(),
-            Method::POST,
-            "/api/auth/oidc/start",
-            None,
-            Some(json!({"remember": true})),
-        )
-        .await;
+    let user = make_user(&st, "link-user@example.org", PW, false).await;
+    let app = crate::app(st.clone(), "/unused");
+    let local_cookie = login(app.clone(), "link-user@example.org", PW).await;
+    for (code, outcome) in [
+        ("wrong-nonce", "failed"),
+        ("wrong-signature", "failed"),
+        ("wrong-issuer", "failed"),
+        ("wrong-audience", "failed"),
+        ("expired", "failed"),
+        ("stale-auth", "failed"),
+        ("fresh-link", "finish"),
+        ("cancelled", "finish"),
+        ("signed-code", "finish"),
+    ] {
+        let linking = matches!(code, "stale-auth" | "fresh-link");
+        let (path, cookie, body) = if linking {
+            (
+                "/api/me/oidc",
+                Some(local_cookie.as_str()),
+                json!({"password": PW}),
+            )
+        } else {
+            ("/api/auth/oidc/start", None, json!({"remember": true}))
+        };
+        let (status, headers, body) =
+            call(app.clone(), Method::POST, path, cookie, Some(body)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let cookie = headers[header::SET_COOKIE]
             .to_str()
@@ -382,6 +479,10 @@ async fn completes_signed_provider_flow_and_rejects_wrong_nonce(pool: PgPool) {
         let url = reqwest::Url::parse(body["url"].as_str().unwrap()).unwrap();
         let params: HashMap<_, _> = url.query_pairs().into_owned().collect();
         assert_eq!(params["code_challenge_method"], "S256");
+        if linking {
+            assert_eq!(params["prompt"], "login");
+            assert_eq!(params["max_age"], "0");
+        }
         *expected.lock().unwrap() = (params["nonce"].clone(), params["code_challenge"].clone());
         let callback = format!(
             "/api/auth/oidc/callback?code={code}&state={}",
@@ -395,7 +496,65 @@ async fn completes_signed_provider_flow_and_rejects_wrong_nonce(pool: PgPool) {
         assert_eq!(headers[header::LOCATION], format!("/login?oidc={outcome}"));
         let (_, headers, _) = call(app.clone(), Method::GET, &callback, Some(cookie), None).await;
         assert_eq!(headers[header::LOCATION], "/login?oidc=failed");
-        if outcome == "finish" {
+        if code == "fresh-link" {
+            let both = format!("{local_cookie}; {cookie}");
+            assert_eq!(
+                call(
+                    app.clone(),
+                    Method::POST,
+                    FINISH,
+                    Some(&both),
+                    Some(json!({}))
+                )
+                .await
+                .0,
+                StatusCode::OK
+            );
+            assert_eq!(
+                call(
+                    app.clone(),
+                    Method::DELETE,
+                    "/api/me/oidc",
+                    Some(&local_cookie),
+                    Some(json!({"password": PW}))
+                )
+                .await
+                .0,
+                StatusCode::OK
+            );
+            let linked: Option<String> =
+                sqlx::query_scalar("SELECT oidc_subject FROM app_user WHERE id = $1")
+                    .bind(user)
+                    .fetch_one(&st.pool)
+                    .await
+                    .unwrap();
+            assert_eq!(linked, None);
+        } else if code == "cancelled" {
+            let (status, headers, _) = call(
+                app.clone(),
+                Method::POST,
+                "/api/auth/oidc/cancel",
+                Some(cookie),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            assert!(
+                headers[header::SET_COOKIE]
+                    .to_str()
+                    .unwrap()
+                    .contains("Max-Age=0")
+            );
+            let (status, _, _) = call(
+                app.clone(),
+                Method::POST,
+                FINISH,
+                Some(cookie),
+                Some(json!({})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED);
+        } else if outcome == "finish" {
             let (status, _, body) = call(
                 app.clone(),
                 Method::POST,

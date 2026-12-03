@@ -38,7 +38,8 @@ When your administrator enables [OpenID Connect](../install.md#optional-openid-c
   password on the same account.
 - **Unlinking.** With a local password set, choose **Unlink identity provider** under
   **Settings → Security → Identity provider**. Confirm your local password and enter
-  a two-factor or recovery code if applicable.
+  a two-factor or recovery code if applicable. Changing or resetting an existing
+  CoinCraft password also removes the provider link. You can link it again from Security.
 
 ## Settings, Profile
 

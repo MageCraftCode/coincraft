@@ -597,8 +597,10 @@ pub async fn change_password(
             .await?;
     }
     let changed = sqlx::query!(
-        "UPDATE app_user SET password_hash = $2 WHERE id = $1 AND NOT disabled
-         AND (password_hash IS NULL) = $3",
+        "UPDATE app_user SET password_hash = $2,
+         oidc_issuer = CASE WHEN $3 THEN oidc_issuer ELSE NULL END,
+         oidc_subject = CASE WHEN $3 THEN oidc_subject ELSE NULL END
+         WHERE id = $1 AND NOT disabled AND (password_hash IS NULL) = $3",
         u.id,
         h,
         adding_password,

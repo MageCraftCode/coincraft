@@ -27,8 +27,28 @@ pub async fn setup(
     State(st): State<AppState>,
     SessionUser(u): SessionUser,
 ) -> Result<Json<TotpSetup>, AppError> {
-    let secret = Zeroizing::new(auth::new_totp_secret()?);
-    secrets::put(&st, Some(u.id), "totp_pending", &secret).await?;
+    let mut tx = st.pool.begin().await?;
+    let has_password = sqlx::query_scalar!(
+        r#"SELECT (password_hash IS NOT NULL) AS "local!" FROM app_user WHERE id = $1 FOR UPDATE"#,
+        u.id,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    // Provider confirmation reloads forced setup in a new document.
+    let pending = if has_password {
+        None
+    } else {
+        secrets::get_in(&mut *tx, &st.keys, Some(u.id), "totp_pending").await?
+    };
+    let secret = match pending {
+        Some(secret) => secret,
+        None => {
+            let secret = Zeroizing::new(auth::new_totp_secret()?.to_vec());
+            secrets::put_in(&mut tx, &st.keys, Some(u.id), "totp_pending", &secret).await?;
+            secret
+        }
+    };
+    tx.commit().await?;
     let url = Zeroizing::new(auth::totp_url(&secret, &u.email)?);
     let b32 = Zeroizing::new(
         totp_rs::Secret::Raw(secret.to_vec())

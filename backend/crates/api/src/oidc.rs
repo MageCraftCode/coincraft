@@ -355,9 +355,9 @@ async fn begin(
         return Err(AppError::Forbidden);
     }
     let cfg = config(st)?;
-    let key = format!("oidc:{:?}", ip.0);
-    crate::throttle::check(&st.pool, &key).await?;
-    crate::throttle::fail(&st.pool, &key, crate::throttle::IP).await?;
+    if let Some(ip) = ip.0 {
+        crate::throttle::check(&st.pool, &format!("oidc:{ip}")).await?;
+    }
     let client = cfg.client().await?;
     let (pkce, verifier) = PkceCodeChallenge::new_random_sha256();
     let mut request = client
@@ -368,7 +368,7 @@ async fn begin(
         )
         .add_scope(Scope::new("email".into()))
         .set_pkce_challenge(pkce);
-    if matches!(intent, Intent::Reauth { .. }) {
+    if matches!(intent, Intent::Link { .. } | Intent::Reauth { .. }) {
         request = request
             .set_max_age(Duration::ZERO)
             .add_prompt(CoreAuthPrompt::Login);
@@ -382,6 +382,11 @@ async fn begin(
         verifier: verifier.secret().to_owned(),
         started: time::OffsetDateTime::now_utc().unix_timestamp(),
     }))?;
+    if let Ok(previous) = browser_hash(headers) {
+        sqlx::query!("DELETE FROM oidc_flow WHERE browser_hash = $1", previous)
+            .execute(&st.pool)
+            .await?;
+    }
     sqlx::query!("DELETE FROM oidc_flow WHERE expires_at <= now()")
         .execute(&st.pool)
         .await?;
@@ -420,19 +425,25 @@ pub struct OidcCallback {
 pub async fn callback(
     State(st): State<AppState>,
     headers: HeaderMap,
+    ip: ClientIp,
     ApiQuery(req): ApiQuery<OidcCallback>,
 ) -> Response {
     if st.oidc.is_none() {
         return AppError::NotFound.into_response();
     }
-    let target = match receive(&st, &headers, req).await {
+    let target = match receive(&st, &headers, ip, req).await {
         Ok(()) => "/login?oidc=finish",
         Err(_) => "/login?oidc=failed",
     };
     no_cache(Redirect::to(target))
 }
 
-async fn receive(st: &AppState, headers: &HeaderMap, req: OidcCallback) -> Result<(), AppError> {
+async fn receive(
+    st: &AppState,
+    headers: &HeaderMap,
+    ip: ClientIp,
+    req: OidcCallback,
+) -> Result<(), AppError> {
     let cfg = config(st)?;
     let hash = browser_hash(headers)?;
     let mut tx = st.pool.begin().await?;
@@ -454,6 +465,22 @@ async fn receive(st: &AppState, headers: &HeaderMap, req: OidcCallback) -> Resul
         .await?;
     tx.commit().await?;
     let code = req.code.ok_or(AppError::InvalidCredentials)?;
+    let pending = match exchange(cfg, flow, code).await {
+        Err(AppError::InvalidCredentials) => {
+            if let Some(ip) = ip.0 {
+                crate::throttle::fail(&st.pool, &format!("oidc:{ip}"), crate::throttle::IP).await?;
+            }
+            return Err(AppError::InvalidCredentials);
+        }
+        result => result?,
+    };
+    let payload = pack(Flow::Pending(pending))?;
+    sqlx::query!("INSERT INTO oidc_flow (browser_hash, payload, expires_at) VALUES ($1, $2, now() + interval '5 minutes')", hash, payload)
+        .execute(&st.pool).await?;
+    Ok(())
+}
+
+async fn exchange(cfg: &Config, flow: Challenge, code: String) -> Result<Pending, AppError> {
     let client = cfg.client().await?;
     let tokens = client
         .exchange_code(AuthorizationCode::new(code))
@@ -461,13 +488,21 @@ async fn receive(st: &AppState, headers: &HeaderMap, req: OidcCallback) -> Resul
         .set_pkce_verifier(PkceCodeVerifier::new(flow.verifier))
         .request_async(&cfg.http)
         .await
-        .map_err(|_| AppError::BadGateway("oidc_unavailable"))?;
+        .map_err(|error| match error {
+            openidconnect::RequestTokenError::ServerResponse(response)
+                if *response.error()
+                    == openidconnect::core::CoreErrorResponseType::InvalidGrant =>
+            {
+                AppError::InvalidCredentials
+            }
+            _ => AppError::BadGateway("oidc_unavailable"),
+        })?;
     let mut verifier = client.id_token_verifier();
-    if matches!(flow.intent, Intent::Reauth { .. }) {
+    if matches!(flow.intent, Intent::Link { .. } | Intent::Reauth { .. }) {
         verifier = verifier.set_auth_time_verifier_fn(move |at| match at {
             Some(at)
-                if at.as_second() >= flow.started - 30
-                    && at.as_second() <= time::OffsetDateTime::now_utc().unix_timestamp() + 30 =>
+                if at.timestamp() >= flow.started - 30
+                    && at.timestamp() <= time::OffsetDateTime::now_utc().unix_timestamp() + 30 =>
             {
                 Ok(())
             }
@@ -505,7 +540,7 @@ async fn receive(st: &AppState, headers: &HeaderMap, req: OidcCallback) -> Resul
     if subject.is_empty() || subject.len() > 255 || !subject.is_ascii() {
         return Err(AppError::InvalidCredentials);
     }
-    let payload = pack(Flow::Pending(Pending {
+    Ok(Pending {
         intent: flow.intent,
         issuer: cfg.issuer.as_str().to_owned(),
         client_id: cfg.client_id.clone(),
@@ -514,10 +549,7 @@ async fn receive(st: &AppState, headers: &HeaderMap, req: OidcCallback) -> Resul
             .email()
             .filter(|_| claims.email_verified() == Some(true))
             .and_then(|email| crate::valid_email(email.as_str()).ok()),
-    }))?;
-    sqlx::query!("INSERT INTO oidc_flow (browser_hash, payload, expires_at) VALUES ($1, $2, now() + interval '5 minutes')", hash, payload)
-        .execute(&st.pool).await?;
-    Ok(())
+    })
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -584,6 +616,7 @@ pub async fn finish(
         }
         Intent::Link { sid, user } => {
             check_session(&mut tx, &headers, *sid, *user).await?;
+            check_not_deleted(&mut tx, &flow).await?;
             let changed = sqlx::query!(
                 "UPDATE app_user SET oidc_issuer = $2, oidc_subject = $3
                  WHERE id = $1 AND oidc_issuer IS NULL AND password_hash IS NOT NULL",
@@ -689,6 +722,7 @@ async fn login_user(
             Ok((user.id, user.email))
         };
     }
+    check_not_deleted(tx, flow).await?;
     let email = flow
         .verified_email
         .as_ref()
@@ -704,6 +738,35 @@ async fn login_user(
     .await?
     .ok_or(AppError::Conflict("oidc_email_in_use"))?;
     Ok((id, email.clone()))
+}
+
+async fn check_not_deleted(tx: &mut sqlx::PgConnection, flow: &Pending) -> Result<(), AppError> {
+    let blocked = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM oidc_deleted_identity
+            WHERE identity_hash = pw_oidc_identity_hash($1, $2)) AS "blocked!""#,
+        flow.issuer,
+        flow.subject,
+    )
+    .fetch_one(tx)
+    .await?;
+    if blocked {
+        Err(AppError::Forbidden)
+    } else {
+        Ok(())
+    }
+}
+
+#[utoipa::path(post, path = "/auth/oidc/cancel", responses((status = 200, body = OkOut)))]
+pub async fn cancel(State(st): State<AppState>, headers: HeaderMap) -> Result<Response, AppError> {
+    if session::bearer(&headers).is_some() {
+        return Err(AppError::Forbidden);
+    }
+    if let Ok(hash) = browser_hash(&headers) {
+        sqlx::query!("DELETE FROM oidc_flow WHERE browser_hash = $1", hash)
+            .execute(&st.pool)
+            .await?;
+    }
+    Ok(no_cache(([(header::SET_COOKIE, flow_cookie("", 0))], ok())))
 }
 
 pub(crate) async fn verify_recent(

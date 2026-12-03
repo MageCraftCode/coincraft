@@ -73,7 +73,7 @@
 			await client.PUT('/me/password', { body: { current: pw.current, new: pw.next, totp_code: !me.has_password && me.totp_enabled ? pw.code.trim() : undefined } });
 			pwMsg = t('settings.password.changed');
 			pw = { current: '', next: '', code: '' };
-			if (!me.has_password) await reload();
+			await reload();
 		} catch (err) {
 			pwError = errorText(codeOf(err));
 		}

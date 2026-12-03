@@ -66,9 +66,21 @@
 			if (code === 'totp_required') providerCodeRequired = true;
 			else {
 				error = errorText(code);
-				if (code !== 'totp_invalid' && code !== 'too_many_attempts') finishingProvider = false;
+				if (code !== 'totp_invalid') finishingProvider = false;
 			}
 		}
+	}
+
+	async function cancelProvider() {
+		try {
+			await client.POST('/auth/oidc/cancel');
+		} catch (err) {
+			error = errorText(codeOf(err));
+			return;
+		}
+		finishingProvider = providerCodeRequired = false;
+		totp = error = '';
+		await goto('/login', { replaceState: true });
 	}
 
 	function saveEmail(on: boolean) {
@@ -127,7 +139,7 @@
 						<label class="flex flex-col gap-[7px] font-semibold">{t('login.totp')}<input class="min-h-11 rounded-lg border border-line bg-surface2 px-3" autocomplete="one-time-code" required bind:value={totp} /></label>
 						{#if error}<p role="alert" class="text-exp">{error}</p>{/if}
 						<button class="min-h-11 rounded-lg bg-acc px-3 font-bold text-white" disabled={bz.is('go')}>{t('login.submit')}</button>
-						<a href="/login" class="self-start text-sm text-acct underline">{t('common.cancel')}</a>
+						<button type="button" class="self-start text-sm text-acct underline" disabled={bz.is('go')} onclick={() => bz.run('go', cancelProvider)}>{t('common.cancel')}</button>
 					</form>
 				{:else}
 					<p role="status">{t('common.working')}</p>

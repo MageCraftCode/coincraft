@@ -242,7 +242,7 @@ identity provider. Keep a local CoinCraft administrator password for provider ou
 
 ### Enable OIDC in CoinCraft
 
-If you're updating an existing stack, apply migration 0056 as part of the
+If you're updating an existing stack, apply migrations 0056 and 0057 as part of the
 [normal upgrade](#upgrades). Set the following variables in the stack's `.env` file.
 Use the issuer exactly as published by the provider, including any trailing slash.
 
@@ -321,7 +321,10 @@ Removing a provider assignment stops future provider sign-ins. To revoke both lo
 methods and existing CoinCraft access, disable the user in CoinCraft. Before turning
 OIDC off, help provider-only users set a local password. Set `COINCRAFT_OIDC_ENABLED=0`
 and recreate the app to turn off provider sign-in. A CoinCraft admin can issue a
-password reset link to restore local access.
+password reset link to restore local access. A password change or reset removes the
+existing provider link. Adding a first password to an OIDC-only account preserves it.
+CoinCraft retains a hash of a linked identity when its account is deleted, so the still-assigned
+provider identity cannot create a new account automatically.
 
 ## Upgrades
 Take a [backup](operations.md#backups) first. Tag every build so you can roll back:

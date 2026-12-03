@@ -6,7 +6,7 @@
     "license": {
       "name": ""
     },
-    "version": "0.1.0"
+    "version": "2026.12.0"
   },
   "paths": {
     "/accounts": {
@@ -1591,6 +1591,32 @@
         ],
         "responses": {
           "303": {},
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/oidc/cancel": {
+      "post": {
+        "operationId": "post_auth_oidc_cancel",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error: `code` is stable, `message` is English text",
             "content": {
