@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT 1 FROM oidc_deleted_identity\n            WHERE identity_hash = pw_oidc_identity_hash($1, $2)) AS \"blocked!\"",
+  "query": "SELECT EXISTS (SELECT 1 FROM oidc_deleted_identity\n            WHERE identity_hash = oidc_identity_hash($1, $2)) AS \"blocked!\"",
   "describe": {
     "columns": [
       {
@@ -20,5 +20,5 @@
       null
     ]
   },
-  "hash": "23454968083c9863af3cf8a2549460749bbe48b0fb270606a6ceef8e5d33dff1"
+  "hash": "8e3c92466aa22f752fb0e4a1fb640c9d7ef156549862b70944f193323fcfda70"
 }

@@ -743,7 +743,7 @@ async fn login_user(
 async fn check_not_deleted(tx: &mut sqlx::PgConnection, flow: &Pending) -> Result<(), AppError> {
     let blocked = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM oidc_deleted_identity
-            WHERE identity_hash = pw_oidc_identity_hash($1, $2)) AS "blocked!""#,
+            WHERE identity_hash = oidc_identity_hash($1, $2)) AS "blocked!""#,
         flow.issuer,
         flow.subject,
     )
