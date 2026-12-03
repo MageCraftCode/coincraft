@@ -22,7 +22,7 @@
 
 CoinCraft tracks expenses, incomes, transfers, budgets and plans, with per-account sharing for a household. The backend is Rust (axum + sqlx) on PostgreSQL 17 with row-level security, the frontend is a SvelteKit SPA. It can also import bank notification emails, run an optional AI assistant and expose an MCP server for agents.
 
-**Status:** Pre-release (2026.12.0) · single maintainer · built from source ([CHANGELOG](CHANGELOG.md)).
+**Status:** Pre-release (2026.12.1) · single maintainer · built from source ([CHANGELOG](CHANGELOG.md)).
 
 > **Security and data.** CoinCraft stores financial data. Run it only on a server you trust and behind HTTPS. Secrets are Docker secret files, never environment variables or the repository. Back up PostgreSQL regularly: see [Backups](docs/book/src/operations.md#backups).
 
