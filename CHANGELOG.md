@@ -15,6 +15,10 @@ user before reversing migration 0056.
 
 - Optional OpenID Connect sign-in with provider-managed application assignment, account creation on first sign-in, explicit linking for existing accounts, and optional local passwords.
 
+### Security
+
+- Upgrade `calamine` to 0.39, a test-only dependency (RUSTSEC-2026-0628).
+
 ## [2026.12.0] - 2026-12-02
 
 ### Upgrading
