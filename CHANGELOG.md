@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+
+- Upgrade `calamine` to 0.39, a test-only dependency (RUSTSEC-2026-0628).
+
 ## [2026.12.0] - 2026-12-02
 
 ### Upgrading
