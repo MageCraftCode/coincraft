@@ -40,22 +40,31 @@ migration_version() { dc exec -T db psql -U coincraft_owner -d coincraft -Atc 's
 image_id() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
 short() { local s=${1#sha256:}; echo "${s:0:12}"; }
 
-backup_key="$STACK/secrets/coincraft_backup_identity"
+backup_recipient_file="$STACK/secrets/coincraft_backup_recipient"
+legacy_identity="$STACK/secrets/coincraft_backup_identity"
 backup_recipient=""
 dump_name=db.dump
 if [ -d "$STACK/secrets" ] && [ ! -x "$STACK/secrets" ]; then
-  echo "Cannot check for a backup identity in $STACK/secrets. Nothing was switched." >&2
+  echo "Cannot check for a backup recipient in $STACK/secrets. Nothing was switched." >&2
   exit 1
 fi
-if [ -e "$backup_key" ] || [ -L "$backup_key" ]; then
-  if ! command -v age >/dev/null || ! command -v age-keygen >/dev/null; then
-    echo "Install age and age-keygen on the deploy host to encrypt the database dump." >&2
+if [ -e "$legacy_identity" ] || [ -L "$legacy_identity" ]; then
+  echo "A private backup identity is present at $legacy_identity. Move it off the server and configure a post-quantum public recipient. Nothing was switched." >&2
+  exit 1
+fi
+if [ -e "$backup_recipient_file" ] || [ -L "$backup_recipient_file" ]; then
+  if [ ! -f "$backup_recipient_file" ] || ! mapfile -t recipients < "$backup_recipient_file" ||
+    [ "${#recipients[@]}" -ne 1 ] || [[ ! ${recipients[0]} =~ ^age1pq1[0-9a-z]+$ ]]; then
+    echo "Expected one post-quantum age recipient (age1pq1...) in $backup_recipient_file. Generate it with age-keygen -pq off the server. Nothing was switched." >&2
     exit 1
   fi
-  if [ ! -f "$backup_key" ] || ! backup_recipient=$(age-keygen -y "$backup_key" 2>/dev/null) || [ -z "$backup_recipient" ]; then
-    echo "Could not read the database backup identity at $backup_key. Nothing was switched." >&2
+  if ! age_version=$(age --version 2>/dev/null) ||
+    [[ ! $age_version =~ ^v?([0-9]{1,8})\.([0-9]{1,8})\.[0-9]+(\+[0-9A-Za-z.-]+)?$ ]] ||
+    (( 10#${BASH_REMATCH[1]} < 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} < 3) )); then
+    echo "age 1.3.0 or newer is required to encrypt database backups. Install the verified release from the CoinCraft install guide. Nothing was switched." >&2
     exit 1
   fi
+  backup_recipient=${recipients[0]}
   dump_name=db.dump.age
 fi
 
@@ -89,6 +98,7 @@ new_id=$(image_id "$new_tag")
 ts=$(date -u +%Y%m%d-%H%M%S)
 prev_id=$(image_id "$REPO:latest")
 if [ -z "$backup_recipient" ]; then
+  echo "No backup recipient configured; writing a plaintext database dump." >&2
   dc up -d --wait db
 fi
 

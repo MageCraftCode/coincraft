@@ -22,6 +22,10 @@ pg psql -U coincraft_owner -d coincraft -v ON_ERROR_STOP=1 -c 'CREATE TABLE back
 pg createdb -U coincraft_owner restored
 
 mkdir "$work/bin"
+identity="$work/off-host-backup-identity"
+age-keygen -pq -o "$identity" 2>/dev/null
+age-keygen -y "$identity" > "$work/public-recipient"
+
 cat > "$work/bin/git" <<'EOF'
 #!/usr/bin/env bash
 case $1 in
@@ -35,6 +39,7 @@ EOF
 cat > "$work/bin/docker" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+touch "$COINCRAFT_STACK/docker-called"
 if [[ $1 == compose ]]; then
   stack=$3
   shift 3
@@ -58,7 +63,7 @@ new_stack() {
   export COINCRAFT_STACK="$work/$1"
   mkdir -p "$COINCRAFT_STACK/secrets"
   touch "$COINCRAFT_STACK/compose.yml"
-  identity="$COINCRAFT_STACK/secrets/coincraft_backup_identity"
+  recipient="$COINCRAFT_STACK/secrets/coincraft_backup_recipient"
 }
 run_deploy() { PATH="$work/bin:$PATH" bash "$deploy" > "$COINCRAFT_STACK/output" 2>&1; }
 expect_failure() {
@@ -76,17 +81,19 @@ expect_failure() {
 
 new_stack legacy
 run_deploy
+grep -q 'writing a plaintext database dump' "$COINCRAFT_STACK/output"
 legacy=("$COINCRAFT_STACK"/backups/*/db.dump)
 pg pg_restore --list < "${legacy[0]}" >/dev/null
 
 new_stack encrypted
-age-keygen -o "$identity" 2>/dev/null
+cp "$work/public-recipient" "$recipient"
 run_deploy
 encrypted=("$COINCRAFT_STACK"/backups/*/db.dump.age)
 test -s "${encrypted[0]}"
 test -z "$(find "$COINCRAFT_STACK/backups" -name db.dump -print)"
+test ! -e "$COINCRAFT_STACK/secrets/coincraft_backup_identity"
 test "$(stat -c '%a' "$identity" "${encrypted[0]}")" = $'600\n600'
-age-keygen -o "$work/unrelated-identity" 2>/dev/null
+age-keygen -pq -o "$work/unrelated-identity" 2>/dev/null
 if age -d -i "$work/unrelated-identity" -- "${encrypted[0]}" > /dev/null 2>&1; then
   echo 'An unrelated identity unexpectedly decrypted the backup.' >&2
   exit 1
@@ -95,19 +102,44 @@ age -d -i "$identity" -- "${encrypted[0]}" > "$work/restore.dump"
 pg pg_restore -U coincraft_owner -d restored --clean --if-exists --exit-on-error < "$work/restore.dump"
 test "$(pg psql -U coincraft_owner -d restored -Atc 'SELECT value FROM backup_test;')" = 'Fictional test record'
 
-new_stack bad-key
-printf '%s\n' 'invalid identity' > "$identity"
+new_stack private-key-on-server
+cp "$identity" "$COINCRAFT_STACK/secrets/coincraft_backup_identity"
 expect_failure
+grep -q 'Move it off the server' "$COINCRAFT_STACK/output"
+test ! -e "$COINCRAFT_STACK/docker-called"
+
+new_stack classic-recipient
+age-keygen -pq=false -o "$work/classic-identity" 2>/dev/null
+age-keygen -y "$work/classic-identity" > "$recipient" 2>/dev/null
+expect_failure
+grep -q 'Expected one post-quantum age recipient' "$COINCRAFT_STACK/output"
+test ! -e "$COINCRAFT_STACK/docker-called"
+
+new_stack multiple-recipients
+cat "$work/public-recipient" "$work/public-recipient" > "$recipient"
+expect_failure
+grep -q 'Expected one post-quantum age recipient' "$COINCRAFT_STACK/output"
+test ! -e "$COINCRAFT_STACK/docker-called"
+
+new_stack old-age
+cp "$work/public-recipient" "$recipient"
+printf '#!/usr/bin/env bash\nif [ "$1" = --version ]; then echo v1.2.1; else exit 99; fi\n' > "$work/bin/age"
+chmod +x "$work/bin/age"
+expect_failure
+grep -q 'age 1.3.0 or newer is required' "$COINCRAFT_STACK/output"
+test ! -e "$COINCRAFT_STACK/docker-called"
+rm "$work/bin/age"
 
 new_stack pg-dump-failure
-age-keygen -o "$identity" 2>/dev/null
+cp "$work/public-recipient" "$recipient"
 touch "$COINCRAFT_STACK/fail-dump"
 expect_failure
 
 new_stack encryption-failure
-age-keygen -o "$identity" 2>/dev/null
-printf '#!/usr/bin/env bash\ncat >/dev/null\nprintf partial\nexit 1\n' > "$work/bin/age"
+cp "$work/public-recipient" "$recipient"
+printf '#!/usr/bin/env bash\nif [ "$1" = --version ]; then echo v1.3.0; exit 0; fi\ncat >/dev/null\nprintf partial\nexit 1\n' > "$work/bin/age"
 chmod +x "$work/bin/age"
 expect_failure
+grep -q 'Encrypted database dump failed' "$COINCRAFT_STACK/output"
 
 echo 'Deploy backup and PostgreSQL restore checks passed.'

@@ -22,8 +22,8 @@ committed `backend/.sqlx` (no database needed); `just sqlx-prepare` refreshes it
 Copy `coincraft_kek` and `coincraft_pepper` to the password manager now. Losing the KEK makes every
 stored third-party credential unrecoverable; never keep it next to DB dumps.
 
-For encrypted deploy backups, install `age` and generate `secrets/coincraft_backup_identity` as
-described in [Install](../docs/book/src/install.md#3-secrets). Keep a copy of the identity off the server.
+For encrypted deploy backups, follow [Encrypted database backups](../docs/book/src/install.md#encrypted-database-backups).
+Generate and store the private identity off the server. Put only the public recipient in `secrets/`.
 
 ## 3. Database and migrations
     docker compose up -d db --wait

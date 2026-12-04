@@ -42,15 +42,43 @@ uids differently: if the app logs that it cannot read a secret, adjust ownership
 **Copy `coincraft_kek` and `coincraft_pepper` to a password manager now**, and never keep them next
 to database dumps. See [Security](security.md).
 
-Install [age](https://github.com/FiloSottile/age#installation) on the deploy host and generate
-the database backup identity. If the file already exists, keep it.
+### Encrypted database backups
+
+Install the verified release below on the deploy host and on the separate machine you trust to
+generate and store the backup key. CoinCraft requires `age` 1.3.0 or newer for post-quantum backups.
+This example installs the pinned [age v1.4.0 release](https://github.com/FiloSottile/age/releases/tag/v1.4.0)
+for Linux on x86-64 or ARM64. It verifies the archive before extracting or installing it.
 ```sh
-age-keygen -o secrets/coincraft_backup_identity
+(
+set -eu
+case $(uname -m) in
+    x86_64) arch=amd64; checksum=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd ;;
+    aarch64) arch=arm64; checksum=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436 ;;
+    *) echo 'Use the matching asset from the age v1.4.0 release.' >&2; exit 1 ;;
+esac
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+cd "$scratch"
+archive=age-v1.4.0-linux-$arch.tar.gz
+curl --fail --location --output "$archive" "https://github.com/FiloSottile/age/releases/download/v1.4.0/$archive"
+printf '%s  %s\n' "$checksum" "$archive" | sha256sum -c -
+tar -xzf "$archive"
+sudo install -m 0755 age/age age/age-keygen /usr/local/bin/
+)
 ```
-**Keep a copy of `coincraft_backup_identity` off the server**, for example in a password manager.
-Keep it separate from the backups and retain it for as long as you keep any dump encrypted with it.
-The deploy script uses this key automatically. See [Backups](operations.md#backups) for recovery
-and disk encryption guidance.
+
+On the separate machine, generate the post-quantum identity and write its single-line public
+recipient. Run these commands only when provisioning a new key.
+```sh
+umask 077
+age-keygen -pq -o coincraft_backup_identity &&
+    age-keygen -y coincraft_backup_identity > coincraft_backup_recipient
+```
+Copy only `coincraft_backup_recipient` to `<stack>/secrets/coincraft_backup_recipient` on the deploy
+host. Its one line starts with `age1pq1`. Keep `coincraft_backup_identity` off the server and separate
+from the dumps, for example in a password manager. Use it only to restore, and retain it for as long
+as you keep any dump encrypted with it. See [Backups](operations.md#backups) for recovery and disk
+encryption guidance.
 
 ## 4. Database and migrations
 ```sh
@@ -356,10 +384,12 @@ docker compose up -d app
 
 **Or run `just deploy`.** From a clean `main` checkout, with `COINCRAFT_STACK` set to the stack directory (in the repo's gitignored `.env` or the shell), it does the steps above in one go: builds the image from the committed `HEAD`, takes a database dump into `<stack>/backups/<timestamp>/`, tags the image being replaced as `pre-<timestamp>`, stops the app, runs `migrate`, starts the app and waits for its healthcheck. If that fails before any migration ran, it puts the previous image back; if a migration ran, it leaves the app stopped and prints the dump path, because an older binary on a newer schema is unsafe and a [restore](operations.md#restore) is your decision. It refuses to run on another branch, with uncommitted changes, with a pinned `COINCRAFT_IMAGE` in the stack's `.env`, or while another deploy holds the lock. It does not back up attachments, sync your stack's `compose.yml` or `.env` with the repo, pull or tag anything, or touch the proxy. Variables: `COINCRAFT_STACK` (required), `COINCRAFT_IMAGE_REPO` (default `coincraft`), `COINCRAFT_DEPLOY_KEEP` (default 5: rollback images and dumps kept; older ones are pruned after a successful deploy).
 
-With `secrets/coincraft_backup_identity` present, the database must already be running. The deploy
+With `secrets/coincraft_backup_recipient` present, the database must already be running. The deploy
 streams its dump to `db.dump.age` and stops before switching the app or running migrations if the
-dump or encryption fails. Existing installs use `db.dump` until you provision the backup identity
-using [step 3](#3-secrets). Older dumps keep their original format.
+dump or encryption fails. Existing installs warn and write `db.dump` until you provision the public recipient
+in [Encrypted database backups](#encrypted-database-backups). Older dumps keep their original
+format. If you tested an earlier version with `secrets/coincraft_backup_identity` on the host,
+move that identity to secure off-server storage for recovery of its older dumps before deploying.
 
 **Which version am I running?** The version and commit are shown in `/api/health` and in Settings. The tag of your image says the same: `docker compose images app` prints it (`v2026.12.0`, or `v2026.12.0-4-g1a2b3c4` for a build after that release; a bare commit id comes from a clone without tags). Find the entry in the [Changelog](changelog.md) (`CHANGELOG.md` at the repository root) with that version; a commit id maps through `git describe --tags <id>` in your clone. Quote the image tag when you report an issue.
 

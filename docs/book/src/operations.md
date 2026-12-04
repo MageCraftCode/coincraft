@@ -25,11 +25,15 @@ What to back up:
 1. **Database**: `just deploy` saves a pre-upgrade dump. For scheduled dumps, use the example below.
 2. **Attachments volume**:
    `docker run --rm --user root -v coincraft_attachments:/d:ro --entrypoint tar coincraft:latest -C /d -cpf - . > att.tar`
-3. **Secrets** (`coincraft_kek`, `coincraft_pepper`, the two DB passwords, and `coincraft_backup_identity` if present) plus your `.env` and `compose.yml`, stored
+3. **Secrets** (`coincraft_kek`, `coincraft_pepper`, and the two DB passwords) plus your `.env`, `compose.yml`, and
+   `secrets/coincraft_backup_recipient` if configured, stored
    **separately** from 1 and 2 (for example in a password manager). Without the KEK the stored credentials (mail app
    passwords, SMTP/Telegram/LLM keys, the Web Push key and the two-factor seeds) are lost; without the pepper nobody can log in. The DB passwords
    are regenerable: `migrate` sets the app role password from its secret, but the owner password must match the one
    the database volume was initialised with.
+
+Keep the private backup identity off the server and separate from the dumps. The public recipient
+can encrypt future dumps. Recovery requires the matching private identity.
 
 Dump and tarball are taken at slightly different moments; a receipt uploaded in between may be in only one of them.
 For a quiet snapshot, run `docker compose stop app` first. Schedule it (cron or a systemd timer), copy the result off
@@ -42,11 +46,19 @@ umask 077
 cd ~/coincraft-stack; d=$HOME/backups/$(date +%F); mkdir -p "$d"
 docker compose images app > "$d/image.txt"   # which image wrote this dump: needed to restore it
 (cd ~/src/coincraft && git rev-parse HEAD && git describe --tags --always) > "$d/revision.txt"   # the commit to rebuild that image from
-key=secrets/coincraft_backup_identity
+recipient_file=secrets/coincraft_backup_recipient
 dump=db.dump
 test -x secrets
-if [ -e "$key" ] || [ -L "$key" ]; then
-    recipient=$(age-keygen -y "$key" 2>/dev/null)
+if [ -e secrets/coincraft_backup_identity ] || [ -L secrets/coincraft_backup_identity ]; then
+    echo 'Move the private backup identity off the server and configure a post-quantum public recipient.' >&2
+    exit 1
+fi
+if [ -e "$recipient_file" ] || [ -L "$recipient_file" ]; then
+    test -f "$recipient_file"
+    mapfile -t recipients < "$recipient_file"
+    test "${#recipients[@]}" -eq 1
+    [[ ${recipients[0]} =~ ^age1pq1[0-9a-z]+$ ]]
+    recipient=${recipients[0]}
     dump=db.dump.age
 fi
 partial=$(mktemp "$d/.db.dump.XXXXXXXX")
@@ -66,9 +78,11 @@ One sequence covers a new host, an empty stack, recovery from corruption and a r
 
 Before you start: note which image made the dump (`docker compose images app` at backup time; write it next to the dump, as the script above does) and have that image: build it from the matching tag (`git checkout v0.1.0`, [Install](install.md#upgrades)). Put the original `secrets/` in place **before** the first start (same secrets as when the backup was taken).
 
-For `db.dump.age`, install `age` on the recovery host and retrieve the matching identity from your
-off-server copy. In this Bash session set `BACKUP_DUMP` to the encrypted dump and `BACKUP_IDENTITY`
-to the identity file. The commands authenticate and decrypt the entire archive before stopping the
+For `db.dump.age`, install the [verified age release](install.md#encrypted-database-backups) on the
+recovery host and retrieve the matching private identity from off-server storage for this restore.
+Remove any temporary local copy of the identity after the restore. In this Bash session set
+`BACKUP_DUMP` to the encrypted dump and `BACKUP_IDENTITY` to the identity file. The commands
+authenticate and decrypt the entire archive before stopping the
 app or dropping the database. Use a private temporary directory on an encrypted filesystem by
 setting `TMPDIR` if needed. For a legacy `db.dump`, set only `BACKUP_DUMP` or put `db.dump` in the
 current directory. Set `BACKUP_ATTACHMENTS` to the matching `att.tar` if you want to restore the
