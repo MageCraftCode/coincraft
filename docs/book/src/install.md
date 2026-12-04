@@ -108,6 +108,7 @@ coincraft.example.com {
 }
 ```
 Caddy gets the certificate automatically and appends the visitor to `X-Forwarded-For`.
+Caddy 2.10 and later also offers the hybrid post-quantum key exchange `X25519MLKEM768` to browsers by default (see its 2.10.0 release notes), so the proxy side of the connection needs no setting; on older Caddy, or on nginx, check your TLS library's documentation. CoinCraft's own outbound connections offer it too ([ADR 0005](https://github.com/MageCraftCode/coincraft/blob/main/docs/adr/0005-outbound-tls-aws-lc-rs.md)).
 
 ### nginx
 ```nginx

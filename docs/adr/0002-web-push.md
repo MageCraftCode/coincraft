@@ -47,5 +47,5 @@ P-256 ECDH and ECDSA, HKDF-SHA256, AES-128-GCM, SHA-256, the CSPRNG.
 - Push endpoints are limited to 500 characters (shared `url_ok`); real endpoints are about 200.
 - We own the glue, so any change to it must keep the Appendix A test green.
 - Push endpoints go through the same SSRF guard as FX fetches (`fx::pinned_client`).
-- SMTP uses `lettre` (rustls + ring); its `quoted_printable` dependency is 0BSD, added to the
+- SMTP uses `lettre` (rustls + aws-lc-rs, see ADR 0005); its `quoted_printable` dependency is 0BSD, added to the
   license allow list in `backend/deny.toml`.

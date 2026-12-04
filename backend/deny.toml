@@ -25,3 +25,8 @@ ignore = true
 # chrono only for wasm32); it is not an ignore, every crate that ships is still checked.
 [graph]
 targets = ["x86_64-unknown-linux-gnu"]
+
+# Outbound TLS runs on aws-lc-rs so every client offers X25519MLKEM768 (ADR 0005); ring has no
+# post-quantum key exchange.
+[bans]
+deny = [{ name = "ring" }]

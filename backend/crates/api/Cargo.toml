@@ -18,12 +18,14 @@ clap = { version = "4", features = ["derive"] }
 hex = "0.4"
 ipnet = "2"
 import_ext = { path = "../import_ext" }
-lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls-tls"] }
+lettre = { version = "0.11", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
 aes-gcm = "0.11"
 hkdf = "0.13"
 p256 = { version = "0.14", features = ["ecdh", "ecdsa"] }
 regex = "1"
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider"] }
+# Outbound TLS provider, see ADR 0005.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 rust_xlsxwriter = { version = "0.102", default-features = false }
 rust_decimal = { version = "1", features = ["serde-arbitrary-precision"] }
 serde = { version = "1", features = ["derive"] }
@@ -57,5 +59,5 @@ e2e-fake-mail = []
 [dev-dependencies]
 http-body-util = "0.1.5"
 calamine = "0.39"
-tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 tracing-log = "0.2"

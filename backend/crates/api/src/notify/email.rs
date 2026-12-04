@@ -390,7 +390,7 @@ mod tests {
             .unwrap();
         let key = PrivateKeyDer::from_pem_file(format!("{dir}throwaway-smtp-test.key")).unwrap();
         let cfg = ServerConfig::builder_with_provider(
-            tokio_rustls::rustls::crypto::ring::default_provider().into(),
+            tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().into(),
         )
         .with_safe_default_protocol_versions()
         .unwrap()

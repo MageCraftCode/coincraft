@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+
+- Every outbound TLS client (SMTP, IMAP, LLM, FX rates, Telegram, Web Push, OIDC) now uses rustls on aws-lc-rs and offers the hybrid post-quantum key exchange X25519MLKEM768, falling back to classic groups with servers that lack it ([ADR 0005](docs/adr/0005-outbound-tls-aws-lc-rs.md)). The Docker build compiles aws-lc-sys. The database connection is unchanged (plain, inside the compose network).
+
 ### Changed
 
 - Contributor rules: how to take, update and close an issue.

@@ -77,7 +77,7 @@ impl Config {
         if secret.trim().is_empty() {
             return Err("OIDC client secret is empty".into());
         }
-        let mut http = reqwest::Client::builder()
+        let mut http = crate::tls::http_client()
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(8));
