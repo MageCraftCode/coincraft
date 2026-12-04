@@ -323,7 +323,7 @@ pub struct Detected {
 }
 
 fn client() -> Result<reqwest::Client, SendError> {
-    reqwest::Client::builder()
+    crate::tls::http_client()
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .no_proxy()

@@ -16,7 +16,7 @@ fn enabled(pool: PgPool) -> AppState {
         secret: "test placeholder".into(),
         callback: RedirectUrl::new("https://app.example.org/api/auth/oidc/callback".into())
             .unwrap(),
-        http: reqwest::Client::new(),
+        http: crate::tls::http_client().build().unwrap(),
     }));
     st
 }
@@ -372,7 +372,7 @@ async fn validates_the_signed_provider_identity(pool: PgPool) {
     let cert = include_bytes!("../../tests/fixtures/throwaway-smtp-test.crt");
     let cert = CertificateDer::from_pem_slice(cert).unwrap();
     let tls = ServerConfig::builder_with_provider(
-        tokio_rustls::rustls::crypto::ring::default_provider().into(),
+        tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().into(),
     )
     .with_safe_default_protocol_versions()
     .unwrap()
@@ -437,7 +437,7 @@ async fn validates_the_signed_provider_identity(pool: PgPool) {
     let mut st = enabled(pool);
     let cfg = Arc::get_mut(st.oidc.as_mut().unwrap()).unwrap();
     cfg.issuer = IssuerUrl::new(issuer).unwrap();
-    cfg.http = reqwest::Client::builder()
+    cfg.http = crate::tls::http_client()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .danger_accept_invalid_certs(true)

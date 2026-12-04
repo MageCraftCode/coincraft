@@ -104,17 +104,21 @@ pub struct Session<S> {
     tag: u32,
 }
 
-pub async fn connect_tls(host: &str) -> Result<Session<TlsStream<TcpStream>>, MailError> {
-    let name =
-        rustls::pki_types::ServerName::try_from(host.to_owned()).map_err(|_| MailError::Tls)?;
+fn tls_config() -> Result<rustls::ClientConfig, MailError> {
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()
     .map_err(|_| MailError::Tls)?
     .with_root_certificates(roots)
-    .with_no_client_auth();
+    .with_no_client_auth())
+}
+
+pub async fn connect_tls(host: &str) -> Result<Session<TlsStream<TcpStream>>, MailError> {
+    let name =
+        rustls::pki_types::ServerName::try_from(host.to_owned()).map_err(|_| MailError::Tls)?;
+    let cfg = tls_config()?;
     let setup = async {
         let tcp = TcpStream::connect((host, 993)).await?;
         TlsConnector::from(Arc::new(cfg))
@@ -825,5 +829,17 @@ mod tests {
                 assert!(!prod.contains(f.as_str()), "{f} in {}", path.display());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tls_tests {
+    #[test]
+    fn imap_offers_x25519mlkem768_first() {
+        let cfg = super::tls_config().unwrap();
+        assert_eq!(
+            cfg.crypto_provider().kx_groups[0].name(),
+            rustls::NamedGroup::X25519MLKEM768
+        );
     }
 }
