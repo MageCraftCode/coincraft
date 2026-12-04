@@ -193,6 +193,7 @@ Other cases:
 |---|---|
 | `create-admin --email E [--if-missing]` | Creates an admin (password on stdin). |
 | `reset-password --email E` | Sets a new password and revokes sessions and API tokens (password on stdin); two-factor stays. |
+| `clear-deleted-oidc-identity --issuer URL` | Clears the retained record for one deleted linked identity (subject on stdin). See [Allow a deleted OIDC identity to link again](#allow-a-deleted-oidc-identity-to-link-again). |
 | `rotate-kek` | Re-wraps every stored credential with the newest key version, see [Key rotation](#key-rotation). |
 | `fx-fetch` | Fetches exchange rates now from the configured source, the same job that runs hourly. |
 | `fx-probe CODE...` | Looks up BCCR indicator codes with the stored token and prints `code`, name, and the latest date and value; the token is never printed. See below. |
@@ -202,6 +203,26 @@ Other cases:
 | `openapi` | Prints the OpenAPI document (no database needed). |
 
 
+
+### Allow a deleted OIDC identity to link again
+
+Use this deployment-admin action after confirming that the person should be able to
+use CoinCraft again. In your provider's admin tools, verify the person's assignment
+to the CoinCraft client and look up the `sub` claim issued for that client. Use the
+exact `iss` claim, including any trailing slash. Some providers issue a separate
+subject per client, so get the one for CoinCraft.
+
+```sh
+read -rsp 'Provider subject: ' OIDC_SUBJECT; echo
+printf '%s' "$OIDC_SUBJECT" | docker compose exec -T app \
+  coincraft-cli clear-deleted-oidc-identity --issuer https://id.example.com/application/o/coincraft/
+unset OIDC_SUBJECT
+```
+
+The command records a successful clearance in the activity log. The person can now
+sign in to a local CoinCraft account and link the identity in Security settings. If
+first-sign-in account creation is enabled, they can also create a fresh account
+through the provider. Deleted account data remains deleted.
 
 ### Checking exchange-rate indicators
 When rates look wrong or a currency is missing, ask the central bank directly. The BCCR token must already be saved (Administration, Exchange rates). Codes are digits only; `317` and `318` are the USD buy and sell rates:

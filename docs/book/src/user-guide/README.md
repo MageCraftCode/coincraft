@@ -21,14 +21,17 @@ When your administrator enables [OpenID Connect](../install.md#optional-openid-c
 **Sign in with your identity provider** appears on the login page.
 
 - **Joining CoinCraft.** Choose **Sign in with your identity provider** and sign in with
-  an assigned provider account. CoinCraft creates your account on the first successful sign-in
-  with a verified email. If CoinCraft reports that your email needs verification, confirm
+  an assigned provider account. When your administrator allows first-sign-in account
+  creation, CoinCraft creates your account on the first successful sign-in. Otherwise,
+  ask for an invitation to create a local account and then link your provider as
+  described below. If CoinCraft reports that your email needs verification, confirm
   the address with your provider or contact your administrator. Start again from CoinCraft's
   login page after verification so the provider sends the updated status.
 - **Linking an existing account.** Sign in with your CoinCraft password, open
   **Settings → Security → Identity provider**, and choose **Link identity provider**.
   Confirm your local password and enter a two-factor or recovery code if applicable,
-  then sign in at the provider. You can use either method on your next sign-in.
+  then sign in at the provider with a verified email. You can use either method on
+  your next sign-in.
   If provider sign-in reports that your email already belongs to a CoinCraft account,
   use this linking flow.
 - **Adding a local password.** In **Settings → Security → Identity provider**, choose

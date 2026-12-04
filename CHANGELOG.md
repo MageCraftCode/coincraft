@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- OIDC requires a verified email for sign-in and linking, limits sign-in starts per client address, and logs account creation. First-sign-in account creation is off unless the operator enables it. Operators can clear one deleted provider identity with `coincraft-cli clear-deleted-oidc-identity`.
 - The new-install guide provisions an off-server, post-quantum age identity. The deploy script encrypts pre-upgrade database dumps when the public recipient is configured and stops before changing services if the encrypted backup fails.
 - Every outbound TLS client (SMTP, IMAP, LLM, FX rates, Telegram, Web Push, OIDC) now uses rustls on aws-lc-rs and offers the hybrid post-quantum key exchange X25519MLKEM768, falling back to classic groups with servers that lack it ([ADR 0005](docs/adr/0005-outbound-tls-aws-lc-rs.md)). The Docker build compiles aws-lc-sys. The database connection is covered below.
 
@@ -23,7 +24,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
-- No action is needed: an existing stack keeps PostgreSQL 17 and its plain database connection, and this release adds no migration. Moving to PostgreSQL 18 with TLS is optional (dump and restore into a new volume, keeping the old one for rollback): see [Operations](docs/book/src/operations.md#moving-to-postgresql-18-and-tls-optional). New installs run `deploy/setup-db-tls.sh` before the first start, as the [install guide](docs/book/src/install.md#encrypted-database-connection-new-installs-recommended) describes.
+- Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command. Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing provider-assigned users to create an account on first sign-in. Already-linked users can sign in when the provider reports a verified email.
+- Existing stacks can keep PostgreSQL 17 and their plain database connection. Moving to PostgreSQL 18 with TLS is optional (dump and restore into a new volume, keeping the old one for rollback): see [Operations](docs/book/src/operations.md#moving-to-postgresql-18-and-tls-optional). New installs run `deploy/setup-db-tls.sh` before the first start, as the [install guide](docs/book/src/install.md#encrypted-database-connection-new-installs-recommended) describes.
 - Existing stacks can enable encrypted pre-upgrade dumps by installing age 1.3.0 or newer and adding `secrets/coincraft_backup_recipient` as described in the [install guide](docs/book/src/install.md#encrypted-database-backups). Keep the private identity off the server. Stacks without a recipient continue to write plaintext dumps.
 
 ## [2026.12.1] - 2026-12-03

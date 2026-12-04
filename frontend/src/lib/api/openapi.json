@@ -1725,6 +1725,16 @@
               }
             }
           },
+          "429": {
+            "description": "Too many OIDC sign-in starts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "default": {
             "description": "Error: `code` is stable, `message` is English text",
             "content": {

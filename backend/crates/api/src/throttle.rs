@@ -1,5 +1,4 @@
-//! Login throttle keyed by `email:<sha256 hex of the normalized email>` (never the address
-//! itself) or `ip:<addr>`; rows hold counters only and are purged a day after they go quiet.
+//! Auth throttle counters, keyed by purpose and the client IP or a keyed account identifier.
 use crate::error::AppError;
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -34,6 +33,41 @@ pub async fn check(pool: &PgPool, key: &str) -> Result<(), AppError> {
     }
 }
 
+/// Counts every admitted request in a one-minute window starting at the first request.
+/// Use a separate key namespace from failure-based throttles.
+pub async fn count_per_minute(pool: &PgPool, key: &str, limit: i32) -> Result<(), AppError> {
+    prune(pool).await?;
+    let count = sqlx::query!(
+        "INSERT INTO login_throttle (key, failures, locked_until)
+         VALUES ($1, 1, now() + interval '1 minute')
+         ON CONFLICT (key) DO UPDATE SET
+           failures = CASE WHEN login_throttle.locked_until <= now() THEN 1 ELSE login_throttle.failures + 1 END,
+           locked_until = CASE WHEN login_throttle.locked_until <= now() THEN EXCLUDED.locked_until ELSE login_throttle.locked_until END,
+           updated_at = now()
+         WHERE login_throttle.locked_until <= now() OR login_throttle.failures < $2",
+        key,
+        limit,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    if count == 0 {
+        return Err(AppError::TooManyAttempts);
+    }
+    Ok(())
+}
+
+async fn prune(pool: &PgPool) -> Result<(), AppError> {
+    // Full scan: add an index on updated_at or schedule the purge if the table grows past ~100k rows.
+    sqlx::query!(
+        "DELETE FROM login_throttle WHERE updated_at < now() - interval '1 day'
+           AND (locked_until IS NULL OR locked_until < now() - interval '1 day')"
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 type Ts = OffsetDateTime;
 
 /// What one `fail` saw and wrote, so `undo` can take back exactly that attempt.
@@ -50,13 +84,7 @@ pub struct Recorded {
 /// After `threshold` failures within an hour: lock 30 s, doubling per further failure, max 15 min.
 /// Email keys use 5; IP keys use 20 (a household or NAT shares one IP).
 pub async fn fail(pool: &PgPool, key: &str, threshold: i32) -> Result<Recorded, AppError> {
-    // shortcut: full scan of login_throttle per failed attempt; add an index on updated_at or move the purge to a periodic job if the table grows past ~100k rows
-    sqlx::query!(
-        "DELETE FROM login_throttle WHERE updated_at < now() - interval '1 day'
-           AND (locked_until IS NULL OR locked_until < now() - interval '1 day')"
-    )
-    .execute(pool)
-    .await?;
+    prune(pool).await?;
     let mut tx = pool.begin().await?;
     let prev = sqlx::query!(
         "SELECT locked_until, updated_at FROM login_throttle WHERE key = $1 FOR UPDATE",

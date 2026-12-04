@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 const COOKIE: &str = "__Host-coincraft_oidc";
 const SETTINGS: &str = "/settings?tab=security";
+const STARTS_PER_MINUTE: i32 = 20;
 type Client = CoreClient<
     EndpointSet,
     EndpointNotSet,
@@ -41,26 +42,23 @@ pub struct Config {
     secret: SecretString,
     callback: RedirectUrl,
     http: reqwest::Client,
+    allow_provisioning: bool,
 }
 
 impl Config {
     pub(crate) fn from_env() -> Result<Option<Arc<Self>>, String> {
-        match std::env::var("COINCRAFT_OIDC_ENABLED").as_deref() {
-            Err(std::env::VarError::NotPresent) | Ok("" | "0") => return Ok(None),
-            Ok("1") => {}
-            _ => return Err("COINCRAFT_OIDC_ENABLED must be 0 or 1".into()),
+        if !env_switch("COINCRAFT_OIDC_ENABLED")? {
+            return Ok(None);
         }
+        let allow_provisioning = env_switch("COINCRAFT_OIDC_ALLOW_PROVISIONING")?;
         let required = |key: &str| {
             std::env::var(key)
                 .ok()
                 .filter(|v| !v.trim().is_empty())
                 .ok_or_else(|| format!("{key} is required when OIDC is enabled"))
         };
-        let issuer = IssuerUrl::new(required("COINCRAFT_OIDC_ISSUER")?)
-            .map_err(|_| "Invalid COINCRAFT_OIDC_ISSUER")?;
-        if !https(issuer.url()) || issuer.url().query().is_some() {
-            return Err("COINCRAFT_OIDC_ISSUER must be an HTTPS issuer URL".into());
-        }
+        let issuer = issuer_url(required("COINCRAFT_OIDC_ISSUER")?)
+            .ok_or("COINCRAFT_OIDC_ISSUER must be an HTTPS issuer URL")?;
         let base = required("COINCRAFT_OIDC_ORIGIN")?;
         let origin = reqwest::Url::parse(&base).map_err(|_| "Invalid COINCRAFT_OIDC_ORIGIN")?;
         if !https(&origin) || origin.path() != "/" || origin.query().is_some() {
@@ -100,6 +98,7 @@ impl Config {
             secret: secret.trim().to_owned().into(),
             callback,
             http: http.build().map_err(|_| "Cannot build OIDC HTTP client")?,
+            allow_provisioning,
         })))
     }
 
@@ -121,12 +120,30 @@ impl Config {
     }
 }
 
+fn env_switch(key: &str) -> Result<bool, String> {
+    match std::env::var(key).as_deref() {
+        Err(std::env::VarError::NotPresent) | Ok("" | "0") => Ok(false),
+        Ok("1") => Ok(true),
+        _ => Err(format!("{key} must be 0 or 1")),
+    }
+}
+
 fn https(url: &reqwest::Url) -> bool {
     url.scheme() == "https"
         && url.host().is_some()
         && url.username().is_empty()
         && url.password().is_none()
         && url.fragment().is_none()
+}
+
+pub(crate) fn issuer_url(value: String) -> Option<IssuerUrl> {
+    IssuerUrl::new(value)
+        .ok()
+        .filter(|issuer| https(issuer.url()) && issuer.url().query().is_none())
+}
+
+pub(crate) fn valid_subject(subject: &str) -> bool {
+    !subject.is_empty() && subject.len() <= 255 && subject.is_ascii() && !subject.contains('\0')
 }
 
 fn config(st: &AppState) -> Result<&Config, AppError> {
@@ -156,6 +173,14 @@ struct Pending {
     client_id: String,
     subject: String,
     verified_email: Option<String>,
+}
+
+impl Pending {
+    fn verified_email(&self) -> Result<&str, AppError> {
+        self.verified_email
+            .as_deref()
+            .ok_or(AppError::Validation("oidc_email_required"))
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -220,7 +245,7 @@ fn local_path(path: Option<&str>, fallback: &str) -> String {
     .to_owned()
 }
 
-#[utoipa::path(post, path = "/auth/oidc/start", request_body = OidcStart, responses((status = 200, body = OidcNavigation)))]
+#[utoipa::path(post, path = "/auth/oidc/start", request_body = OidcStart, responses((status = 200, body = OidcNavigation), (status = 429, description = "Too many OIDC sign-in starts", body = crate::error::ErrorBody)))]
 pub async fn start(
     State(st): State<AppState>,
     ip: ClientIp,
@@ -355,6 +380,15 @@ async fn begin(
         return Err(AppError::Forbidden);
     }
     let cfg = config(st)?;
+    if matches!(&intent, Intent::Login { .. }) {
+        let client = ip.0.map_or_else(|| "unknown".into(), |ip| ip.to_string());
+        crate::throttle::count_per_minute(
+            &st.pool,
+            &format!("oidc-start:{client}"),
+            STARTS_PER_MINUTE,
+        )
+        .await?;
+    }
     if let Some(ip) = ip.0 {
         crate::throttle::check(&st.pool, &format!("oidc:{ip}")).await?;
     }
@@ -537,7 +571,7 @@ async fn exchange(cfg: &Config, flow: Challenge, code: String) -> Result<Pending
         }
     }
     let subject = claims.subject().as_str();
-    if subject.is_empty() || subject.len() > 255 || !subject.is_ascii() {
+    if !valid_subject(subject) {
         return Err(AppError::InvalidCredentials);
     }
     Ok(Pending {
@@ -587,7 +621,7 @@ pub async fn finish(
     let mut cookies = vec![flow_cookie("", 0)];
     let next = match &flow.intent {
         Intent::Login { remember, next } => {
-            let (user, email) = login_user(&mut tx, &flow).await?;
+            let (user, email) = login_user(&mut tx, &flow, cfg.allow_provisioning, ip).await?;
             crate::routes::totp::require_login_factor(
                 &st,
                 &mut tx,
@@ -616,7 +650,7 @@ pub async fn finish(
         }
         Intent::Link { sid, user } => {
             check_session(&mut tx, &headers, *sid, *user).await?;
-            check_not_deleted(&mut tx, &flow).await?;
+            flow.verified_email()?;
             let changed = sqlx::query!(
                 "UPDATE app_user SET oidc_issuer = $2, oidc_subject = $3
                  WHERE id = $1 AND oidc_issuer IS NULL AND password_hash IS NOT NULL",
@@ -636,6 +670,8 @@ pub async fn finish(
             if changed != 1 {
                 return Err(AppError::Conflict("oidc_conflict"));
             }
+            // The link write can wait on a concurrent deletion of the previous account.
+            check_not_deleted(&mut tx, &flow).await?;
             audit::record(&mut *tx, Event::new(Kind::OidcLinked).by(*user).ip(ip)).await?;
             SETTINGS
         }
@@ -698,7 +734,10 @@ async fn check_session(
 async fn login_user(
     tx: &mut sqlx::PgConnection,
     flow: &Pending,
+    allow_provisioning: bool,
+    ip: ClientIp,
 ) -> Result<(Uuid, String), AppError> {
+    let email = flow.verified_email()?;
     // Serialize provisioning by identity so concurrent first sign-ins converge on the same user.
     sqlx::query!(
         "SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))",
@@ -722,11 +761,9 @@ async fn login_user(
             Ok((user.id, user.email))
         };
     }
-    check_not_deleted(tx, flow).await?;
-    let email = flow
-        .verified_email
-        .as_ref()
-        .ok_or(AppError::Validation("oidc_email_required"))?;
+    if !allow_provisioning {
+        return Err(AppError::ForbiddenCode("oidc_provisioning_disabled"));
+    }
     let id = sqlx::query_scalar!(
         "INSERT INTO app_user (email, oidc_issuer, oidc_subject)
         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING RETURNING id",
@@ -734,10 +771,12 @@ async fn login_user(
         flow.issuer,
         flow.subject
     )
-    .fetch_optional(tx)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::Conflict("oidc_email_in_use"))?;
-    Ok((id, email.clone()))
+    check_not_deleted(tx, flow).await?;
+    audit::record(tx, Event::new(Kind::OidcAccountCreated).by(id).ip(ip)).await?;
+    Ok((id, email.to_owned()))
 }
 
 async fn check_not_deleted(tx: &mut sqlx::PgConnection, flow: &Pending) -> Result<(), AppError> {

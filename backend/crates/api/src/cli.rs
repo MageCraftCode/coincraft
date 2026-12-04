@@ -105,6 +105,32 @@ pub async fn reset_password(st: &AppState, email: &str, password: &str) -> Resul
     Ok(id)
 }
 
+/// Clears exactly one retained OIDC identity. A retry after success is a no-op.
+pub async fn clear_deleted_oidc_identity(
+    st: &AppState,
+    issuer: &str,
+    subject: &str,
+) -> Result<bool, AppError> {
+    if crate::oidc::issuer_url(issuer.to_owned()).is_none() || !crate::oidc::valid_subject(subject)
+    {
+        return Err(AppError::Validation("invalid_oidc_identity"));
+    }
+    let mut tx = st.pool.begin().await?;
+    let cleared = sqlx::query_scalar!(
+        r#"SELECT oidc_clear_deleted_identity($1, $2) AS "cleared!""#,
+        issuer,
+        subject,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if cleared {
+        use crate::audit::{Event, Kind, record};
+        record(&mut *tx, Event::new(Kind::OidcDeletedIdentityCleared)).await?;
+    }
+    tx.commit().await?;
+    Ok(cleared)
+}
+
 /// The line typed at the prompt must be the normalized email: case and surrounding whitespace
 /// (the newline included) do not matter, anything else does.
 pub fn confirmation_matches(email: &str, typed: &str) -> bool {

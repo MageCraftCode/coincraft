@@ -269,9 +269,10 @@ Optional next steps, in this order:
 
 ## Optional OpenID Connect sign-in
 
-OpenID Connect (OIDC) is off by default. The person managing the deployment enables it in
-the stack's `.env` and controls who may join through application assignment at the
-identity provider. Keep a local CoinCraft administrator password for provider outages.
+OpenID Connect (OIDC) and first-sign-in account creation are both off by default.
+The person managing the deployment enables them in the stack's `.env`. Control
+provider access through application assignment at the identity provider. Keep a
+local CoinCraft administrator password for provider outages.
 
 ### Register CoinCraft with your identity provider
 
@@ -279,26 +280,32 @@ identity provider. Keep a local CoinCraft administrator password for provider ou
    and allow the `openid` and `email` scopes.
 2. Register the exact callback URL. For `https://coincraft.example.com`, it is
    `https://coincraft.example.com/api/auth/oidc/callback`.
-3. Set access to the users or groups you want to admit. If everyone at the provider can
-   access the application, everyone with a provider-verified email can create a CoinCraft
-   account on first sign-in.
+3. Set access to the users or groups you want to admit. With account creation enabled,
+   anyone assigned to the provider application and holding a provider-verified email can
+   create a CoinCraft account on first sign-in.
 4. Save the issuer, client ID and client secret. Include the `email` and `email_verified`
-   claims in the ID token. New accounts require `email_verified: true`. For users who
+   claims in the ID token. Sign-in and linking require `email_verified: true`. For users who
    sign in only through OIDC, the provider must support fresh authentication
    (`prompt=login`, `max_age=0`) and return `auth_time`.
 
 ### Enable OIDC in CoinCraft
 
-If you're updating an existing stack, apply migrations 0056 and 0057 as part of the
+If you're updating an existing stack, apply migrations 0056 through 0058 as part of the
 [normal upgrade](#upgrades). Set the following variables in the stack's `.env` file.
 Use the issuer exactly as published by the provider, including any trailing slash.
 
 ```dotenv
 COINCRAFT_OIDC_ENABLED=1
+COINCRAFT_OIDC_ALLOW_PROVISIONING=0
 COINCRAFT_OIDC_ISSUER=https://id.example.com/application/o/coincraft/
 COINCRAFT_OIDC_ORIGIN=https://coincraft.example.com
 COINCRAFT_OIDC_CLIENT_ID=coincraft
 ```
+
+Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to allow the provider to create accounts.
+With it off, invite new users to create a local account and link their provider
+from Settings. Existing linked accounts can still sign in. CoinCraft records OIDC
+account creation in the activity log.
 
 Store the client secret in `./secrets/coincraft_oidc_client_secret` with the same
 permissions as the [other app secrets](#3-secrets). Add the following entries to
@@ -321,6 +328,9 @@ Set `COINCRAFT_OIDC_CA_FILE=/etc/coincraft/oidc-ca.pem` in `.env`.
 Run `docker compose up -d --wait app` from the stack directory. Open the configured HTTPS
 origin and check that **Sign in with your identity provider** appears. Keep the callback's
 query string out of reverse-proxy access logs because it carries an authorization code.
+CoinCraft accepts up to 20 OIDC sign-in starts per client IP in a one-minute window.
+Configure [client IP and rate limiting](#client-ip-and-rate-limiting) for your proxy
+so users' requests are counted by their own address.
 See [Sign in with an identity provider](user-guide/README.md#sign-in-with-an-identity-provider)
 for the account flows users see.
 
@@ -371,7 +381,9 @@ and recreate the app to turn off provider sign-in. A CoinCraft admin can issue a
 password reset link to restore local access. A password change or reset removes the
 existing provider link. Adding a first password to an OIDC-only account preserves it.
 CoinCraft retains a hash of a linked identity when its account is deleted, so the still-assigned
-provider identity cannot create a new account automatically.
+provider identity cannot link or create a new account. A deployment administrator can
+[clear the retained record](operations.md#allow-a-deleted-oidc-identity-to-link-again)
+to let the identity link again.
 
 ## Upgrades
 Take a [backup](operations.md#backups) first. Tag every build so you can roll back:
