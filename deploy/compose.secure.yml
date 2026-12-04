@@ -1,0 +1,51 @@
+# Secure defaults for NEW installs (ADR 0006): PostgreSQL 18 with TLS and the hybrid post-quantum key
+# exchange, and a backend that verifies the server certificate. Selected by `COMPOSE_FILE` in the stack
+# `.env`, written by `deploy/setup-db-tls.sh`; never layered over an existing PostgreSQL 17 volume.
+services:
+  db:
+    image: postgres:18
+    # A new volume, mounted where the 18 image keeps its data (PGDATA=/var/lib/postgresql/18/docker).
+    volumes: !override
+      - pgdata18:/var/lib/postgresql
+    secrets: [coincraft_db_tls_cert, coincraft_db_tls_key]
+    # PostgreSQL refuses a key it does not own that is group/world readable, and the secret keeps the
+    # host owner. Copy cert and key to a tmpfs as the postgres user, then hand over to the stock entrypoint.
+    tmpfs: ["/run/pgtls:mode=0755"]
+    entrypoint:
+      - sh
+      - -ec
+      - >-
+        install -m 0644 -o postgres -g postgres /run/secrets/coincraft_db_tls_cert /run/pgtls/server.crt;
+        install -m 0600 -o postgres -g postgres /run/secrets/coincraft_db_tls_key /run/pgtls/server.key;
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/run/pgtls/server.crt
+      - -c
+      - ssl_key_file=/run/pgtls/server.key
+      - -c
+      - ssl_min_protocol_version=TLSv1.3
+      - -c
+      - ssl_groups=X25519MLKEM768:X25519:prime256v1
+
+  app:
+    environment:
+      DATABASE_URL: postgres://db/coincraft?sslmode=verify-full&sslrootcert=/run/secrets/coincraft_db_ca
+    secrets: [coincraft_db_ca]
+
+  migrate:
+    environment:
+      DATABASE_URL: postgres://db/coincraft?sslmode=verify-full&sslrootcert=/run/secrets/coincraft_db_ca
+    secrets: [coincraft_db_ca]
+
+volumes:
+  pgdata18:
+
+secrets:
+  coincraft_db_ca: {file: ./secrets/coincraft_db_ca}
+  coincraft_db_tls_cert: {file: ./secrets/coincraft_db_tls_cert}
+  coincraft_db_tls_key: {file: ./secrets/coincraft_db_tls_key}
