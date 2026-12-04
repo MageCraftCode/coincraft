@@ -7,11 +7,9 @@ refs=$(cat)
 if [ -x .githooks/pre-push.local ]; then printf '%s\n' "$refs" | .githooks/pre-push.local "$@" || exit 1; fi
 while read -r _ local_sha _ remote_sha; do
     [ "$local_sha" = "$zero" ] && continue
-    if [ "$remote_sha" = "$zero" ]; then
-        just leak-check range "$local_sha --not --remotes=$1" || exit 1
-    else
-        just leak-check range "$remote_sha..$local_sha" || exit 1
-    fi
+    # only commits not on any remote-tracking ref of this remote: already-published ones (merged-in release, GitHub merge
+    # commits) must not block. Uses local tracking refs as of the last fetch; the hook never fetches.
+    just leak-check range "$local_sha --not --remotes=$1" || exit 1
     # real merchant/place/person names: the list lives outside the repo; no list, no check
     deny=${PUBLISH_DENYLIST:-$HOME/.config/coincraft/publish-denylist}
     if [ -r "$deny" ]; then
