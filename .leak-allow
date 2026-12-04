@@ -26,6 +26,8 @@ card-number:backend/crates/bank_mail/tests/fixtures/promerica/*  # fake SINPE/re
 cr-iban:backend/crates/bank_mail/tests/fixtures/promerica/*  # fake source-account IBANs from the anonymizer
 email:backend/crates/bank_mail/tests/fixtures/davibank/*  # bank sender addresses and fake addresses in anonymized mails
 card-number:backend/crates/bank_mail/tests/fixtures/davibank/*  # fake SINPE reference numbers from the anonymizer
+email:backend/crates/bank_mail/tests/fixtures/bncr/*.fixture.txt  # synthetic Banco Nacional mail fixtures
+email:backend/crates/bank_mail/tests/fixtures/davivienda/*.fixture.txt  # synthetic Davivienda mail fixtures
 source-name:backend/crates/api/src/importer/provider.rs  # the one place a provider's name and API address live
 source-name:docs/book/src/user-guide/import.md  # user guide names the provider it imports from
 source-name:CHANGELOG.md  # release notes name the provider

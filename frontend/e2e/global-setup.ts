@@ -18,7 +18,7 @@ DELETE FROM invite WHERE created_by = (SELECT id FROM app_user WHERE email = '${
   AND (used_at IS NOT NULL OR expires_at < now());
 -- the Asistente IA e2e leaves its fake endpoint and the patterns of the fake banks behind (shared ones outlive their user)
 DELETE FROM llm_endpoint WHERE base_url LIKE 'http://127.0.0.1:18098%';
-DELETE FROM bank_pattern WHERE domain IN ('bncr.fi.cr', 'bancobcr.com', 'bancopopular.fi.cr');
+DELETE FROM bank_pattern WHERE domain IN ('lafise.com', 'bancobcr.com', 'bancopopular.fi.cr');
 COMMIT;`;
 	execFileSync('docker', ['compose', '-f', '../compose.dev.yml', 'exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'coincraft', '-d', 'coincraft', '-c', sql], { stdio: 'inherit' });
 	const pw = process.env.E2E_ADMIN_PASSWORD;

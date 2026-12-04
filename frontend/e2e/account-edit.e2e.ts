@@ -154,7 +154,7 @@ test('a bank outside the built-in list survives a save from the page', async ({ 
 		expect(res.ok(), await res.text()).toBe(true);
 	};
 	// a custom bank exists only as a pattern domain, and saving a pattern needs a (fake) mailbox
-	const domain = 'bncr.fi.cr'; // the fake mailbox's unsupported bank; global-setup removes its patterns
+	const domain = 'lafise.com'; // the fake mailbox's unsupported bank; global-setup removes its patterns
 	await post('/api/bank-import/source', { address: 'titular.prueba@example.com', password: 'e2e fake app password' }, 'put');
 	const field = (label: string) => ({ label });
 	await post('/api/bank-import/patterns', { pattern: { domain, subject_regex: '(?i)^compra aprobada', money_format: 'us', kind: 'expense', ignore_reason: null, fields: { amount: field('Monto'), currency: { fixed: 'CRC' }, date: { regex: 'Fecha: (\\S+)' }, time: null, merchant: field('Comercio'), hint: null } } });

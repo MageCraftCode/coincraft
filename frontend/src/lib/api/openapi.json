@@ -7517,7 +7517,7 @@
         "properties": {
           "bank": {
             "type": "string",
-            "description": "`BAC` | `Promerica` | `DAVIbank`, or the sender domain of a pattern bank."
+            "description": "A supported bank name or the sender domain of a pattern bank."
           },
           "count": {
             "type": "integer",

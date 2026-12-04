@@ -3,8 +3,10 @@
 #[macro_use]
 mod common;
 mod bac;
+mod banco_nacional;
 pub(crate) mod dates;
 mod davibank;
+mod davivienda;
 mod html;
 mod money;
 mod promerica;
@@ -104,6 +106,8 @@ static TEMPLATES: LazyLock<Vec<Template>> = LazyLock::new(|| {
     let mut v = bac::templates();
     v.extend(promerica::templates());
     v.extend(davibank::templates());
+    v.push(banco_nacional::template());
+    v.push(davivienda::template());
     v
 });
 

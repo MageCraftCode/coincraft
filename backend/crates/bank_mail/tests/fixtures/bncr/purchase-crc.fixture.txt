@@ -1,0 +1,16 @@
+From: Banco Nacional <avisos@bncr.fi.cr>
+Subject: Voucher Digital
+Date: Wed, 12 Nov 2025 18:05:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+Estimado se=F1or(a): *PERSONA FICTICIA*
+
+Por este medio le hacemos llegar el comprobante de *COMPRA* realizada en
+*LIBRERIA DE PRUEBA* el *12 de Noviembre de 2025* a las *13:45*
+
+LIBRERIA DE PRUEBA
+
+Nov 12, 2025 - 13:45 MASTERCARD ************6024
+NRO. AUT: 870031 REF: 300000000641 TOTAL: CRC 7,230.50

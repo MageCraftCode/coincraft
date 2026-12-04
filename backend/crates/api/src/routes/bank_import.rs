@@ -23,7 +23,7 @@ use crate::{
     state::fmt_local,
 };
 use axum::{Json, extract::State, http::StatusCode};
-use bank_mail::{MailError, parse::Hint};
+use bank_mail::{MailError, parse::Hint, senders::BANK_NAMES};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -32,7 +32,6 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-const BANKS: [&str; 3] = ["BAC", "Promerica", "DAVIbank"];
 /// The dry run reads this far back.
 const LOOKBACK_DAYS: i64 = 28;
 
@@ -599,7 +598,7 @@ pub async fn resume(
 
 #[derive(Serialize, ToSchema)]
 pub struct BankOut {
-    /// `BAC` | `Promerica` | `DAVIbank`, or the sender domain of a pattern bank.
+    /// A supported bank name or the sender domain of a pattern bank.
     pub bank: String,
     pub label: String,
     pub count: i64,
@@ -649,7 +648,7 @@ pub async fn banks(
     )
     .fetch_all(&mut *tx)
     .await?;
-    let banks = BANKS
+    let banks = BANK_NAMES
         .iter()
         .filter_map(|b| {
             let r = rows.iter().find(|r| r.bank == *b)?;
@@ -682,7 +681,7 @@ pub async fn banks(
             })
         })
         .collect();
-    let available = BANKS
+    let available = BANK_NAMES
         .iter()
         .map(|b| BankChoice {
             bank: (*b).into(),
@@ -784,7 +783,7 @@ pub(crate) struct HintKey {
 
 /// A built-in bank, or the domain of a pattern the caller can use (own or shared, not disabled).
 pub(crate) async fn known_bank(tx: &mut PgConnection, bank: &str) -> Result<bool, AppError> {
-    if BANKS.contains(&bank) {
+    if BANK_NAMES.contains(&bank) {
         return Ok(true);
     }
     Ok(sqlx::query_scalar!(
@@ -2915,6 +2914,69 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "../../migrations")]
+    async fn new_card_banks_preview_map_review_and_import_once(pool: PgPool) {
+        let e = setup(pool).await;
+        let fake = Fake::new(vec![
+            (1, fixture("bncr", "purchase-crc")),
+            (2, fixture("davivienda", "purchase-crc")),
+            (3, fixture("davivienda", "purchase-usd")),
+        ]);
+        e.connect().await;
+        assert_eq!(
+            e.req(
+                &e.ca,
+                Method::PUT,
+                "/api/bank-import/source",
+                Some(json!({"address": "m@x.io", "book_from": "2000-01-01"})),
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        dry_run_with(&e.st, e.a, &fake).await.unwrap();
+        let banks = e.get("/api/bank-import/banks").await;
+        assert_eq!(
+            banks["banks"],
+            json!([
+                {"bank": "Banco Nacional", "label": "Banco Nacional", "count": 1},
+                {"bank": "Davivienda", "label": "Davivienda", "count": 2},
+            ])
+        );
+        assert_eq!(banks["unsupported"], json!([]));
+
+        let mut mapped = Vec::new();
+        for (bank, digits) in [("Banco Nacional", "6024"), ("Davivienda", "7053")] {
+            let account = e.account(bank, "CRC").await;
+            let (status, body) = e.put_map(&e.ca, json!({
+                "bank": bank, "hint": "card", "digits": digits, "currency": "CRC", "account_id": account
+            })).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            mapped.push(account);
+        }
+        let preview = dry_run_out(&e.st, &user_a(&e), &fake).await.unwrap();
+        assert_eq!(preview.would_create, 2);
+        assert!(e.entries().await.is_empty());
+        assert_eq!(
+            e.post("/api/bank-import/activate", None).await.0,
+            StatusCode::OK
+        );
+        let first = run_now_with(&e.st, e.a, &fake).await.unwrap();
+        let second = run_now_with(&e.st, e.a, &fake).await.unwrap();
+        assert_eq!((first.entries_created, second.entries_created), (2, 0));
+        let entries = e.entries().await;
+        assert_eq!(entries.len(), 2);
+        assert!(
+            mapped
+                .iter()
+                .all(|id| entries.iter().any(|entry| entry.0 == *id))
+        );
+        let unmapped = e.tab("unmapped").await;
+        assert_eq!(unmapped.len(), 1);
+        assert_eq!(unmapped[0]["bank"], "Davivienda");
+        assert_eq!(unmapped[0]["currency"], "USD");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
     async fn the_account_map_validates_and_is_owner_only(pool: PgPool) {
         let e = setup(pool).await;
         let crc = e.account("CRC", "CRC").await;
@@ -4609,7 +4671,7 @@ mod tests {
             (2, fixture("bac", "otp-1")),
             (3, strange()),
         ]);
-        fake.others = vec![("bncr.fi.cr", 3), ("lafise.com", 1)];
+        fake.others = vec![("bancobcr.com", 3), ("lafise.com", 1)];
         e.connect().await;
         let user = user_a(&e);
         // unmapped: it waits, and nothing is written
@@ -4676,7 +4738,7 @@ mod tests {
         assert_eq!(
             banks["unsupported"],
             json!([
-                {"domain": "bncr.fi.cr", "label": "Banco Nacional", "count": 3},
+                {"domain": "bancobcr.com", "label": "Banco de Costa Rica", "count": 3},
                 {"domain": "lafise.com", "label": "Lafise", "count": 1}
             ])
         );

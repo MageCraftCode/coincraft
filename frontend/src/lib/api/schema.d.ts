@@ -2605,7 +2605,7 @@ export interface components {
             suggested_account_id?: string | null;
         };
         BankOut: {
-            /** @description `BAC` | `Promerica` | `DAVIbank`, or the sender domain of a pattern bank. */
+            /** @description A supported bank name or the sender domain of a pattern bank. */
             bank: string;
             /** Format: int64 */
             count: number;

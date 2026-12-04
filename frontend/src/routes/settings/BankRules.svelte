@@ -5,7 +5,6 @@
 
 	let { categories }: { categories: Schemas['CategoryOut'][] } = $props();
 	type Rule = Schemas['TemplateRuleOut'];
-	const BANKS = ['BAC', 'Promerica', 'DAVIbank'];
 	const TONE: Record<string, string> = { expense: 'bg-exp/10 text-exp', income: 'bg-incf/15 text-inc', refund: 'bg-incf/15 text-inc', transfer: 'bg-budf/15 text-bud', ignore: 'bg-surface2 text-muted' };
 	const badge = 'inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold';
 	const card = 'rounded-xl border border-line/60 bg-surface p-4 lg:p-6';
@@ -75,7 +74,8 @@
 		}
 	}
 	const patName = (p: Schemas['PatternOut']) => `${p.domain} · ${t(`pat.kind.${p.kind}` as Key)}`;
-	const CHIPS = [['all', t('rules.chip.all')], ...BANKS.map((b) => [b, b]), ['mod', ''], ['ignore', t('rules.chip.ignored')]];
+	const banks = $derived([...new Set(rules.map((rule) => rule.bank))]);
+	const chips = $derived([['all', t('rules.chip.all')], ...banks.map((b) => [b, b]), ['mod', ''], ['ignore', t('rules.chip.ignored')]]);
 </script>
 
 <section class="{card} mt-4">
@@ -88,13 +88,13 @@
 		<input type="search" bind:value={search} placeholder={t('rules.search_ph')} class="min-h-11 w-full rounded-lg border border-line bg-surface2 pl-9 pr-3 text-[15px]" />
 	</label>
 	<div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0">
-		{#each CHIPS as [k, label] (k)}
+		{#each chips as [k, label] (k)}
 			<button type="button" aria-pressed={chip === k} class="min-h-11 whitespace-nowrap rounded-full px-3 text-sm font-semibold lg:min-h-9 {chip === k ? 'bg-acc text-white' : 'border border-line text-muted'}" onclick={() => (chip = k)}>{k === 'mod' ? t('rules.chip.modified', { n: String(nMod) }) : label}</button>
 		{/each}
 	</div>
 	<p class="mt-3 text-xs text-muted" role="status">{search.trim() ? t('rules.results', { q: search.trim() }) : t('rules.count', { n: String(rules.length), m: String(nMod) })}</p>
 	{#if rules.length && !anyShown}<p class="mt-3 text-sm">{t('rules.none')}</p>{/if}
-	{#each BANKS as b, i (b)}
+	{#each banks as b, i (b)}
 		{@const all = bankRules(b)}
 		{@const rows = all.filter(shown)}
 		{@const mods = all.filter(modified).length}

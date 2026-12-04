@@ -189,6 +189,20 @@ pub static CATALOGUE: &[Rule] = &[
         Review,
         &["davibank.advisory"],
     ),
+    r(
+        "bncr.purchase",
+        crate::senders::BANCO_NACIONAL,
+        &["expense"],
+        Category,
+        &["bncr.purchase"],
+    ),
+    r(
+        "davivienda.purchase",
+        crate::senders::DAVIVIENDA,
+        &["expense"],
+        Category,
+        &["davivienda.purchase"],
+    ),
 ];
 
 pub fn rule(id: &str) -> Option<&'static Rule> {
@@ -223,7 +237,7 @@ mod tests {
         assert!(
             CATALOGUE
                 .iter()
-                .all(|r| ["BAC", "Promerica", "DAVIbank"].contains(&r.bank))
+                .all(|r| crate::senders::BANK_NAMES.contains(&r.bank))
         );
         // overridable kinds match their outcomes
         for r in CATALOGUE {
@@ -246,10 +260,13 @@ mod tests {
             include_str!("parse/bac.rs"),
             include_str!("parse/promerica.rs"),
             include_str!("parse/davibank.rs"),
+            include_str!("parse/banco_nacional.rs"),
+            include_str!("parse/davivienda.rs"),
         ];
         // sender domains share the shape of an id
         let domains = ["davibank.cr", "promerica.fi.cr"];
-        let lit = regex::Regex::new(r#""((?:bac|promerica|davibank)\.[a-z_.]+)""#).unwrap();
+        let lit = regex::Regex::new(r#""((?:bac|promerica|davibank|bncr|davivienda)\.[a-z_.]+)""#)
+            .unwrap();
         let mut seen = HashSet::new();
         for src in sources {
             for c in lit.captures_iter(src) {

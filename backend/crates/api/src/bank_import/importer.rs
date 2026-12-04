@@ -229,7 +229,7 @@ mod fake {
     /// mobile and desktop projects share a pattern without touching each other's). Each has six purchase mails,
     /// a code mail and a statement no pattern should claim. A `+changed` address gets the bank's new layout
     /// instead (the old pattern's label is gone), for the "format changed" e2e. All text is invented.
-    pub const UNKNOWN: &str = "bncr.fi.cr";
+    pub const UNKNOWN: &str = "lafise.com";
     pub const DOMAINS: [&str; 3] = [UNKNOWN, "bancobcr.com", "bancopopular.fi.cr"];
 
     pub fn unknown(domain: &str, address: &str) -> Vec<(u64, Vec<u8>)> {

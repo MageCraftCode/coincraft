@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 
 const pattern = (amount, shop) => ({
-	domain: 'bncr.fi.cr',
+	domain: 'lafise.com',
 	subject_regex: '(?i)^compra aprobada',
 	money_format: 'us',
 	kind: 'expense',
@@ -28,7 +28,7 @@ createServer((req, res) => {
 		const text = JSON.stringify(q.messages);
 		if (q.messages[0].content.includes('parsing pattern')) log.push(q.messages.at(-1).content);
 		// The domain the samples came from: the user message names it, the system prompt only gives an example.
-		const domain = /bancobcr\.com|bancopopular\.fi\.cr|bncr\.fi\.cr/.exec(q.messages.at(-1).content)?.[0] ?? 'bncr.fi.cr';
+		const domain = /bancobcr\.com|bancopopular\.fi\.cr|lafise\.com/.exec(q.messages.at(-1).content)?.[0] ?? 'lafise.com';
 		let out = 'ok';
 		if (q.messages[0].content.includes('parsing pattern')) {
 			const p = q.model !== 'e2e-stale' && text.includes('Total:') ? pattern('Total', 'Establecimiento') : pattern('Monto', 'Comercio');
