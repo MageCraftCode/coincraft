@@ -33,6 +33,10 @@ rules for that layer. Lessons learned: `LESSONS.md`. Decisions: `docs/adr/`. Use
 - Details: `docs/book/src/releases.md`, `docs/adr/0003-release-branches.md`.
 
 ## Working on issues
+- An issue is not taken without acceptance criteria (`Must:` / `Must not:` bullets); add them first.
+- Security issues: before coding, the implementer comments the intended approach on the issue and waits for
+  agreement.
+- The PR body answers the acceptance criteria one by one (met, or why not).
 - Taking an issue: before any work, assign it to whoever is responsible for it, add the label `in progress`, and
   comment that work started, with the branch and its base.
 - Comment on the issue at every push and when the pull request opens (what changed, gate result, PR link). The PR

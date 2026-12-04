@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Every outbound TLS client (SMTP, IMAP, LLM, FX rates, Telegram, Web Push, OIDC) now uses rustls on aws-lc-rs and offers the hybrid post-quantum key exchange X25519MLKEM768, falling back to classic groups with servers that lack it ([ADR 0005](docs/adr/0005-outbound-tls-aws-lc-rs.md)). The Docker build compiles aws-lc-sys. The database connection is unchanged (plain, inside the compose network).
 
+### Changed
+
+- Issue and pull request templates with acceptance criteria, and the security defaults decision for encrypted dumps and TLS to PostgreSQL ([ADR 0006](docs/adr/0006-security-defaults.md)). Documentation only.
+
 ### Fixed
 
 - The pre-push leak check no longer blocks updating a branch because of commits already published on the remote through another branch (a merged-in release, GitHub merge commits); it scans only commits not on any remote-tracking ref, as for new branches. It relies on the local tracking refs, so `git fetch` first.
