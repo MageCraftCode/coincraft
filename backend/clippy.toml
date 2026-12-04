@@ -4,6 +4,5 @@ disallowed-methods = [
     { path = "utoipa_axum::router::OpenApiRouter::route", reason = "use .routes(routes!(..)) so the route is in the spec" },
     { path = "reqwest::Client::new", reason = "use tls::http_client(), see ADR 0005" },
     { path = "reqwest::Client::builder", reason = "use tls::http_client(), see ADR 0005" },
-    { path = "reqwest::Client::default", reason = "use tls::http_client(), see ADR 0005" },
     { path = "reqwest::ClientBuilder::new", reason = "use tls::http_client(), see ADR 0005" },
 ]

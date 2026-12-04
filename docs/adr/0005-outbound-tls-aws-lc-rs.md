@@ -11,8 +11,10 @@ quantum computer; certificates and signatures are unchanged (out of scope).
   `webpki-roots`, `rustls`/`tokio-rustls` `aws_lc_rs`. Root certificates stay the Mozilla set
   (`webpki-roots`); the OIDC custom CA file still works through `add_root_certificate`.
 - `tls::http_client()` is the only way to build a `reqwest` client: reqwest panics without an installed
-  provider, and the function installs aws-lc-rs once. `clippy.toml` forbids `reqwest::Client::new`,
-  `::default` and `::builder` elsewhere. lettre and the IMAP client take the provider from their features.
+  provider, and the function installs aws-lc-rs once. `clippy.toml` forbids `reqwest::Client::new` and `::builder`
+  elsewhere; a test in `tls.rs` rejects `Client::default` (clippy cannot name it). lettre uses the installed
+  default provider if there is one, otherwise the aws-lc-rs one its feature selects; the IMAP client builds
+  its config with aws-lc-rs explicitly.
 - `deny.toml` bans the `ring` crate so a new dependency cannot bring the old provider back silently.
 - Tests: the ClientHello sent by `http_client()` and by lettre carries an X25519MLKEM768 key share; the
   IMAP config lists it first.

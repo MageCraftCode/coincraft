@@ -56,4 +56,31 @@ mod tests {
             .await
         );
     }
+
+    /// clippy's `disallowed_methods` cannot name `Default::default` on a foreign type, so the
+    /// two `default()` spellings of the reqwest builders are checked here.
+    #[test]
+    fn no_reqwest_default_clients() {
+        fn walk(dir: &std::path::Path, bad: &mut Vec<String>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, bad);
+                } else if p.extension().is_some_and(|x| x == "rs")
+                    && p.file_name().is_some_and(|n| n != "tls.rs")
+                {
+                    let t = std::fs::read_to_string(&p).unwrap();
+                    if t.contains("Client::default") || t.contains("ClientBuilder::default") {
+                        bad.push(p.display().to_string());
+                    }
+                }
+            }
+        }
+        let mut bad = Vec::new();
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut bad,
+        );
+        assert!(bad.is_empty(), "use tls::http_client(): {bad:?}");
+    }
 }
