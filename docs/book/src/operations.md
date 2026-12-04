@@ -22,10 +22,10 @@ Settings → Administration → Connection diagnostics (admin only) shows the cl
 Replace `coincraft` in volume names with your `COINCRAFT_PROJECT`, and `coincraft:latest` with your `COINCRAFT_IMAGE`.
 
 What to back up:
-1. **Database**: `docker compose exec -T db pg_dump -U coincraft_owner -Fc coincraft > db.dump`
+1. **Database**: `just deploy` saves a pre-upgrade dump. For scheduled dumps, use the example below.
 2. **Attachments volume**:
    `docker run --rm --user root -v coincraft_attachments:/d:ro --entrypoint tar coincraft:latest -C /d -cpf - . > att.tar`
-3. **Secrets** (`coincraft_kek`, `coincraft_pepper`, the two DB passwords) plus your `.env` and `compose.yml`, stored
+3. **Secrets** (`coincraft_kek`, `coincraft_pepper`, the two DB passwords, and `coincraft_backup_identity` if present) plus your `.env` and `compose.yml`, stored
    **separately** from 1 and 2 (for example in a password manager). Without the KEK the stored credentials (mail app
    passwords, SMTP/Telegram/LLM keys, the Web Push key and the two-factor seeds) are lost; without the pepper nobody can log in. The DB passwords
    are regenerable: `migrate` sets the app role password from its secret, but the owner password must match the one
@@ -34,14 +34,29 @@ What to back up:
 Dump and tarball are taken at slightly different moments; a receipt uploaded in between may be in only one of them.
 For a quiet snapshot, run `docker compose stop app` first. Schedule it (cron or a systemd timer), copy the result off
 the host (restic, borg, rsync) and keep several generations off the host. The example script below keeps only the last 30 days on this machine; your off-host tool (restic, borg) is where longer retention, such as monthly copies for a year, belongs.
-Record the image tag and commit with every backup (the script below does): after a disaster you must rebuild the image that made the dump, and the app itself cannot tell you its version. The dump is plain data: encrypt the copy you send off the host (restic and borg do it for you). Example cron script (adjust the volume and image names to yours):
+Record the image tag and commit with every backup (the script below does): after a disaster you must rebuild the image that made the dump, and the app itself cannot tell you its version. `db.dump.age` is encrypted. Treat `db.dump` and `att.tar` as plaintext and encrypt off-host copies (restic and borg do this). Use disk encryption on the host to protect the database, attachments, and locally stored keys and backups at rest. Example cron script (adjust the volume and image names to yours):
 ```sh
-#!/bin/sh
-set -eu
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
 cd ~/coincraft-stack; d=$HOME/backups/$(date +%F); mkdir -p "$d"
 docker compose images app > "$d/image.txt"   # which image wrote this dump: needed to restore it
 (cd ~/src/coincraft && git rev-parse HEAD && git describe --tags --always) > "$d/revision.txt"   # the commit to rebuild that image from
-docker compose exec -T db pg_dump -U coincraft_owner -Fc coincraft > "$d/db.dump"
+key=secrets/coincraft_backup_identity
+dump=db.dump
+test -x secrets
+if [ -e "$key" ] || [ -L "$key" ]; then
+    recipient=$(age-keygen -y "$key" 2>/dev/null)
+    dump=db.dump.age
+fi
+partial=$(mktemp "$d/.db.dump.XXXXXXXX")
+trap 'rm -f "$partial"' EXIT
+if [ "$dump" = db.dump.age ]; then
+    docker compose exec -T db pg_dump -U coincraft_owner -Fc coincraft | age -r "$recipient" > "$partial"
+else
+    docker compose exec -T db pg_dump -U coincraft_owner -Fc coincraft > "$partial"
+fi
+mv "$partial" "$d/$dump"
 docker run --rm --user root -v coincraft_attachments:/d:ro --entrypoint tar coincraft:latest -C /d -cpf - . > "$d/att.tar"
 find "$HOME/backups" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} +
 ```
@@ -50,17 +65,41 @@ find "$HOME/backups" -mindepth 1 -maxdepth 1 -mtime +30 -exec rm -rf {} +
 One sequence covers a new host, an empty stack, recovery from corruption and a rollback after a bad upgrade. The rule behind it: **restore a dump with the same image version that made it, then upgrade.** A dump carries the schema of the version that wrote it (and its list of applied migrations), and `migrate` brings an older schema forward but cannot undo a newer one: a database that already holds tables from a newer version cannot take an older dump on top of it. So the restore goes into an empty database, and `migrate` runs twice, once with the old image (it creates the cluster roles and the old schema, which the restore then replaces) and once with the new one.
 
 Before you start: note which image made the dump (`docker compose images app` at backup time; write it next to the dump, as the script above does) and have that image: build it from the matching tag (`git checkout v0.1.0`, [Install](install.md#upgrades)). Put the original `secrets/` in place **before** the first start (same secrets as when the backup was taken).
+
+For `db.dump.age`, install `age` on the recovery host and retrieve the matching identity from your
+off-server copy. In this Bash session set `BACKUP_DUMP` to the encrypted dump and `BACKUP_IDENTITY`
+to the identity file. The commands authenticate and decrypt the entire archive before stopping the
+app or dropping the database. Use a private temporary directory on an encrypted filesystem by
+setting `TMPDIR` if needed. For a legacy `db.dump`, set only `BACKUP_DUMP` or put `db.dump` in the
+current directory. Set `BACKUP_ATTACHMENTS` to the matching `att.tar` if you want to restore the
+attachments too. Leave it unset for a database-only deploy backup.
 ```sh
 export COINCRAFT_IMAGE=coincraft:v0.1.0      # the image that made db.dump; this shell only
+(
+set -e
+dump=${BACKUP_DUMP:-db.dump}
+if [[ $dump = *.age ]]; then
+    scratch=$(mktemp -d)
+    trap 'rm -rf "$scratch"' EXIT
+    (umask 077; age -d -i "${BACKUP_IDENTITY:?Set BACKUP_IDENTITY to your saved identity file}" -- "$dump" > "$scratch/db.dump")
+    dump=$scratch/db.dump
+fi
+test -s "$dump"
+if [ -n "${BACKUP_ATTACHMENTS:-}" ]; then
+    test -s "$BACKUP_ATTACHMENTS"
+fi
 docker compose stop app
 docker compose up -d db --wait
 # only on a database that already has data (in place, or a rollback); skip on a brand new volume:
 docker compose exec -T db psql -U coincraft_owner -d postgres -c 'DROP DATABASE coincraft' -c 'CREATE DATABASE coincraft'
 docker compose run --rm migrate         # old image: creates the roles and the old schema
-docker compose exec -T db pg_restore -U coincraft_owner -d coincraft --clean --if-exists --exit-on-error < db.dump
-docker compose create app
-docker run --rm --user root -v coincraft_attachments:/d --entrypoint sh $COINCRAFT_IMAGE -c 'find /d -mindepth 1 -delete'   # empty the volume first (skip on a new one)
-docker run --rm --user root -i -v coincraft_attachments:/d --entrypoint tar $COINCRAFT_IMAGE -C /d -xpf - < att.tar
+docker compose exec -T db pg_restore -U coincraft_owner -d coincraft --clean --if-exists --exit-on-error < "$dump"
+if [ -n "${BACKUP_ATTACHMENTS:-}" ]; then
+    docker compose create app
+    docker run --rm --user root -v coincraft_attachments:/d --entrypoint sh "$COINCRAFT_IMAGE" -c 'find /d -mindepth 1 -delete'
+    docker run --rm --user root -i -v coincraft_attachments:/d --entrypoint tar "$COINCRAFT_IMAGE" -C /d -xpf - < "$BACKUP_ATTACHMENTS"
+fi
+)
 ```
 Then, to end on the newest version (a new host, or recovery from corruption): `export COINCRAFT_IMAGE=coincraft:latest` (or your newest tag), `docker compose run --rm migrate` (it applies the migrations the dump predates and does nothing if there are none), then `docker compose up -d app --wait`. To **roll back** instead, stay on the old image: `docker compose up -d app --wait`, and set `COINCRAFT_IMAGE` in `.env` to that tag so it stays ([Install](install.md#upgrades)).
 
@@ -68,6 +107,9 @@ Then, to end on the newest version (a new host, or recovery from corruption): `e
 
 What has and has not been tried: the new-host path with the same image for dump and restore was rehearsed on a scratch stack (2026-11-05); the in-place variant (`DROP DATABASE` first), the second `migrate` after a restore of an older dump and a full rollback are derived from how `migrate` works (it applies the pending migrations recorded in the database) and have **not** been rehearsed end to end. Do it once on a scratch stack before you depend on it: to rehearse, use a second stack directory with another `COINCRAFT_PROJECT` (separate volumes), a different `COINCRAFT_PUBLISH` port, and different `COINCRAFT_EDGE_NET`/`COINCRAFT_TUNNEL_NET` names and subnets (the networks are not per project); `docker compose down -v` there wipes its volumes.
 Check afterwards: you can sign in, an attachment downloads intact, and, while signed in, opening `https://coincraft.example.com/api/push/key` in the browser returns the same key as before (proves the KEK matches).
+
+From the repository root, `bash deploy/test-backup.sh` verifies the encrypted dump and restore
+using `age` and a disposable PostgreSQL 17 container.
 
 ## Upgrades and migrations
 See [Install](install.md#upgrades): back up, build, `docker compose run --rm migrate`, `docker compose up -d app`.

@@ -10,7 +10,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 FORBIDDEN = [
     ".env", ".env.*", ".secrets/*", "private_export/*", "*.key", "*.pem", "*.p12", "*.pfx", "*.p8", "*.jks",
-    "*.kdbx", "id_rsa*", "*.sqlite", "*.sqlite3", "*.db", "*.dump", "*.eml", "*.mbox", "*.zip", "*.tar",
+    "*.kdbx", "id_rsa*", "*.sqlite", "*.sqlite3", "*.db", "*.dump", "*.dump.age", "coincraft_backup_identity",
+    "*.eml", "*.mbox", "*.zip", "*.tar",
     "*.gz", "*.7z", "*.xlsx", "*.xls", "*.csv", "*.pdf", "*.bak", ".netrc", ".npmrc",
 ]
 CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")

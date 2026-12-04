@@ -1,8 +1,13 @@
 #!/bin/sh
 # Commits synthetic bad files in throwaway repos and asserts each rule fires, no value leaks, clean passes.
 set -eu
-chk="$(cd "$(dirname "$0")" && pwd)/leak-check"
+root="$(cd "$(dirname "$0")/.." && pwd)"
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+mkdir "$d/scripts"
+cp "$root/scripts/leak-check" "$root/scripts/denylist-scan" "$d/scripts/"
+cp "$root/.gitleaks.toml" "$d/"
+printf 'source-name:CLAUDE.md\n' > "$d/.leak-allow-staged"
+chk="$d/scripts/leak-check"
 fail() { echo "selftest FAIL: $1" >&2; exit 1; }
 newrepo() { rm -rf "$d/r"; mkdir "$d/r"; cd "$d/r"; git init -q .; git config user.email t@example.com; git config user.name t
     echo hello > ok.txt; git add ok.txt; git commit -qm clean; }
@@ -51,6 +56,8 @@ newrepo; ln -s ok.txt l; git add l; git commit -qm link; rm l; printf 'card %s\n
 newrepo; printf 'm %s\n' "$mail" > pnpm-lock.yaml; git add .; git commit -qm t; hit email pnpm-lock.yaml
 newrepo; printf 'm %s # gitleaks'':allow\n' "$mail" > a.txt; git add .; git commit -qm t; hit email a.txt; hit gitleaks-allow a.txt
 newrepo; echo 1 > .ENV; git add -f .; git commit -qm t; hit forbidden-path .ENV
+newrepo; touch db.dump.age coincraft_backup_identity; git add .; git commit -qm t
+hit forbidden-path db.dump.age; hit forbidden-path coincraft_backup_identity
 newrepo; printf 'PK\000\001' > a.xlsx; git add .; git commit -qm t; hit forbidden-path a.xlsx; hit binary-file a.xlsx
 newrepo; printf '\000\001\002' > a.bin; git add .; git commit -qm t; hit binary-file a.bin
 newrepo; echo 1 > b.txt; git add .; GIT_AUTHOR_EMAIL="$mail" git commit -qm t; hit author-email commit-metadata

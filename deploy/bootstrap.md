@@ -22,6 +22,9 @@ committed `backend/.sqlx` (no database needed); `just sqlx-prepare` refreshes it
 Copy `coincraft_kek` and `coincraft_pepper` to the password manager now. Losing the KEK makes every
 stored third-party credential unrecoverable; never keep it next to DB dumps.
 
+For encrypted deploy backups, install `age` and generate `secrets/coincraft_backup_identity` as
+described in [Install](../docs/book/src/install.md#3-secrets). Keep a copy of the identity off the server.
+
 ## 3. Database and migrations
     docker compose up -d db --wait
     docker compose run --rm migrate
@@ -43,6 +46,8 @@ The password goes in on stdin (first line); the app container never sees the own
 The maintainer's own setup joins `coincraft_edge` and `coincraft_tunnel` from a Caddy and a cloudflared container, pinned to `172.30.60.250` and `172.30.61.250` (the defaults). For any other setup follow the proxy section of `docs/book/src/install.md`.
 
 ## Backup and restore (tested 2026-11-05 on a scratch stack)
+For `db.dump.age` deploy backups, follow the decryption steps in [Operations](../docs/book/src/operations.md#restore).
+
 Backup: `docker compose exec -T db pg_dump -U coincraft_owner -Fc coincraft > db.dump` and
 `docker run --rm --user root -v coincraft_attachments:/d:ro --entrypoint tar coincraft:latest -C /d -cpf - . > att.tar`.
 Restore on an empty stack: `docker compose down -v` (only for a scratch/rebuild), `up -d db --wait`,
