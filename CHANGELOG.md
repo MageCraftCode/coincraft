@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - Contributor rules: how to take, update and close an issue.
+- Issue and pull request templates with acceptance criteria, and the security defaults decision for encrypted dumps and TLS to PostgreSQL ([ADR 0006](docs/adr/0006-security-defaults.md)). Documentation only.
 
 ## [2026.12.1] - 2026-12-03
 
