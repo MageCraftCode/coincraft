@@ -38,7 +38,7 @@ TLS and left the database connection plain inside the compose network.
 ## Alternatives rejected
 - Symmetric key on the server: whoever steals the server also gets the key.
 - age 1.2 with X25519 recipients: not post-quantum.
-- GnuPG or Sequoia: post-quantum support is not stable yet.
+- GnuPG or Sequoia: no stable native post-quantum recipient that we rely on.
 - Column encryption: large change, does not protect the rest of the data or the dump, out of scope.
 
 ## Consequences
@@ -49,7 +49,8 @@ TLS and left the database connection plain inside the compose network.
   setups diverge until the operator migrates.
 - `prefer` and `require` in sqlx do not verify certificates; only `verify-ca` and `verify-full` do, and
   `PGSSLMODE` in the environment changes the default. The docs state this.
-- Verified: PostgreSQL 17 rejects the hybrid group. To be confirmed in implementation: PostgreSQL 18
-  negotiates `X25519MLKEM768` with the sqlx client.
+- Verified in disposable containers: PostgreSQL 17 rejects the hybrid group ("unrecognized curve name"), and
+  PostgreSQL 18 negotiates `X25519MLKEM768` with an OpenSSL client. To be confirmed in implementation: the
+  same with the sqlx client.
 - Out of scope: post-quantum certificates and signatures, disk encryption (recommended only), encrypting
   the live database.
