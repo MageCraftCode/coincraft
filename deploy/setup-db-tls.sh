@@ -25,9 +25,10 @@ if [ "$certs_only" = 0 ]; then
     || die "Cannot resolve the compose project name."
   # Never switch the image of existing data: any pgdata volume of this project (by label or by name) stops us.
   # A `-p NAME` you use on the command line must be set as COMPOSE_PROJECT_NAME for this check to see it.
-  by_label=$(docker volume ls -q --filter "label=com.docker.compose.project=$project") || die "docker volume ls failed."
+  by_label=$(docker volume ls -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.volume=pgdata) || die "docker volume ls failed."
+  by_label18=$(docker volume ls -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.volume=pgdata18) || die "docker volume ls failed."
   by_name=$(docker volume ls -q --filter "name=^${project}_pgdata") || die "docker volume ls failed."
-  found=$(printf '%s\n%s\n' "$by_label" "$by_name" | grep pgdata | sort -u || true)
+  found=$(printf '%s\n%s\n%s\n' "$by_label" "$by_label18" "$by_name" | grep . | sort -u || true)
   [ -z "$found" ] || die "Database volume(s) of project $project exist (${found//$'\n'/ }): this script is for new installs only (see Operations for the optional 17 to 18 move)."
   ! grep -Eq '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE=' "$env_file" 2>/dev/null \
     || die "$env_file already sets COMPOSE_FILE."

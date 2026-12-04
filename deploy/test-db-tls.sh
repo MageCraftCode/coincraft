@@ -90,12 +90,14 @@ guard_stack g2 ''; docker volume create dbtls-g2_pgdata >/dev/null
 refused "COMPOSE_PROJECT_NAME in the shell" g2 COMPOSE_PROJECT_NAME=dbtls-g2
 guard_stack g3 'COINCRAFT_PROJECT="dbtls-g3"'; docker volume create dbtls-g3_pgdata >/dev/null
 refused "quoted COINCRAFT_PROJECT" g3
-guard_stack g4 'COINCRAFT_PROJECT=dbtls-g4'; docker volume create --label com.docker.compose.project=dbtls-g4 dbtls-g4_legacy-pgdata >/dev/null
-refused "a project-labelled pgdata volume with another name" g4
+guard_stack g4 'COINCRAFT_PROJECT=dbtls-g4'; docker volume create --label com.docker.compose.project=dbtls-g4 --label com.docker.compose.volume=pgdata18 dbtls-g4-x >/dev/null
+refused "a volume labelled pgdata18 with an unrelated name" g4
+guard_stack g6 'COINCRAFT_PROJECT=dbtls-g6'; docker volume create --label com.docker.compose.project=dbtls-g6 --label com.docker.compose.volume=pgdata dbtls-g6-data >/dev/null
+refused "a volume labelled pgdata whose name lacks pgdata" g6
 guard_stack g5 'COINCRAFT_PROJECT=dbtls-g5'
 refused "docker unavailable" g5 DOCKER_HOST=unix:///nonexistent/dbtls.sock
 (cd "$work" && "$setup" g5 >/dev/null 2>&1) && [ -s "$work/g5/secrets/coincraft_db_ca" ] && pass "relative STACK_DIR works on a clean project" || fail "relative STACK_DIR"
-docker volume rm dbtls-g1_pgdata dbtls-g2_pgdata dbtls-g3_pgdata dbtls-g4_legacy-pgdata >/dev/null
+docker volume rm dbtls-g1_pgdata dbtls-g2_pgdata dbtls-g3_pgdata dbtls-g4-x dbtls-g6-data >/dev/null
 
 # --- standalone servers (same flags as the overlay) -----------------------------------------------------
 pg() { # pg NAME IMAGE PORT [postgres args...]: trust-auth server with the stack's certs copied as the overlay does
@@ -162,7 +164,7 @@ client "overlay: verify-ca accepts a name not in the SAN" tls "$(echo "$(o "?ssl
 docker inspect -f '{{.Config.Image}}' "$(dc ps -q db)" | grep -qx postgres:18 || fail "db image"
 
 mig_out=$(dc run --rm -e 'DATABASE_URL=postgres://db/coincraft?sslmode=verify-full' migrate 2>&1 || true)
-[[ $mig_out == *UnknownIssuer* ]] \
+[[ $mig_out == *UnknownIssuer* && $mig_out != *"$(cat "$S/secrets/coincraft_db_owner_password")"* && $mig_out != *"$(cat "$S/secrets/coincraft_db_app_password")"* && $mig_out != *postgres://* ]] \
   && pass "migrate reports the TLS cause (UnknownIssuer), not just 'cannot connect'" || fail "migrate hides the TLS error"
 dc run --rm migrate >/dev/null 2>&1 && pass "migrate runs over verify-full" || fail "migrate over TLS"
 dc up -d app --wait >/dev/null 2>&1 && pass "app healthy over verify-full" || { dc logs app >&2; fail "app unhealthy"; }
