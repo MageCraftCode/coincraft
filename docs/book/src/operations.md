@@ -123,7 +123,18 @@ What has and has not been tried: the new-host path with the same image for dump 
 Check afterwards: you can sign in, an attachment downloads intact, and, while signed in, opening `https://coincraft.example.com/api/push/key` in the browser returns the same key as before (proves the KEK matches).
 
 From the repository root, `bash deploy/test-backup.sh` verifies the encrypted dump and restore
-using `age` and a disposable PostgreSQL 17 container.
+using `age` and a disposable PostgreSQL 17 container. `just test-db-tls` runs the database TLS tests (disposable PostgreSQL 17 and 18 containers on ports 45100-45999, plus a full fresh install and an existing-style stack; needs Docker, `jq` and `unshare`).
+
+## Moving to PostgreSQL 18 and TLS (optional)
+An existing install keeps PostgreSQL 17 and its plain internal connection after every upgrade; nothing here is required. To move to the secure setup of a new install, dump the old database and restore it into a **new** volume of a **new** project. Never point PostgreSQL 18 at the 17 volume and never use `pg_upgrade`: the old volume stays untouched, which is your rollback. This is derived from the [Restore](#restore) procedure and has not been rehearsed end to end on a production-sized database: rehearse it on a scratch stack first.
+
+1. In the old stack directory: `docker compose exec -T db pg_dump -U coincraft_owner -Fc coincraft > ~/db17.dump` (and make your usual [backup](#backups)). Then `docker compose down` (no `-v`): it removes the containers and networks but keeps the volumes `coincraft_pgdata` and `coincraft_attachments`.
+2. Make a new stack directory as in [Install](install.md#2-make-a-stack-directory): copy `compose.yml` and `.env`, copy `secrets/` from the old stack (same KEK and pepper), and set `COINCRAFT_PROJECT=coincraft18` in the new `.env` (new volumes). Run `deploy/setup-db-tls.sh <new stack dir>`.
+3. In the new directory, with the same app image that made the dump (`export COINCRAFT_IMAGE=...`): `docker compose up -d db --wait`, `docker compose run --rm migrate`, then `docker compose exec -T db pg_restore -U coincraft_owner -d coincraft --clean --if-exists --exit-on-error < ~/db17.dump`. Copy the attachments: `docker compose create app`, then `docker run --rm --user root -v coincraft_attachments:/from:ro -v coincraft18_attachments:/to --entrypoint cp "$COINCRAFT_IMAGE" -a /from/. /to/`.
+4. Move to the newest image if you are not on it (`docker compose run --rm migrate`) and `docker compose up -d app --wait`. Check as in Restore (sign in, an attachment, the push key).
+5. **Rollback**: `docker compose down` in the new directory, then `docker compose up -d` in the old one. Entries made on 18 after the move are not in the old volume. Delete the old volumes only after you trust the new setup and a restore test.
+
+Dumps made by `pg_dump` from 18 restore into 18 only: keep the PostgreSQL version of a dump in mind when you restore after a rollback.
 
 ## Upgrades and migrations
 See [Install](install.md#upgrades): back up, build, `docker compose run --rm migrate`, `docker compose up -d app`.

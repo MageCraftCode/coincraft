@@ -50,7 +50,12 @@ TLS and left the database connection plain inside the compose network.
 - `prefer` and `require` in sqlx do not verify certificates; only `verify-ca` and `verify-full` do, and
   `PGSSLMODE` in the environment changes the default. The docs state this.
 - Verified in disposable containers: PostgreSQL 17 rejects the hybrid group ("unrecognized curve name"), and
-  PostgreSQL 18 negotiates `X25519MLKEM768` with an OpenSSL client. To be confirmed in implementation: the
-  same with the sqlx client.
+  PostgreSQL 18 negotiates `X25519MLKEM768` with an OpenSSL client. Confirmed in implementation: the sqlx
+  client (rustls on aws-lc-rs) connects to a server restricted to that group, so it offers it, and its
+  `sslrootcert` CA verifies with `verify-full` next to the built-in public roots (`deploy/test-db-tls.sh`).
+- The secure overlay copies the server key to a tmpfs owned by the `postgres` user at container start,
+  because PostgreSQL rejects a group- or world-readable key it does not own and the secret keeps the host
+  owner. The CA key is used once by `deploy/setup-db-tls.sh` and deleted; certificates last ten years and
+  are replaced with `--certs-only`.
 - Out of scope: post-quantum certificates and signatures, disk encryption (recommended only), encrypting
   the live database.

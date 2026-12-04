@@ -42,3 +42,18 @@ Passwords, the pepper, the KEK, stored credentials, your ledger and your real ba
 
 ## Reporting a vulnerability
 Do not open a public issue. Use GitHub private vulnerability reporting: on the repository, **Security, Report a vulnerability**.
+
+## Database connection
+A new install encrypts the backend-to-PostgreSQL connection and verifies the server (see [Install](install.md#encrypted-database-connection-new-installs-recommended)): PostgreSQL 18 offers `X25519MLKEM768` first and still accepts `X25519` and `prime256v1`, and the backend, which also offers the hybrid group, connects with `sslmode=verify-full` and the install's own CA. Certificates themselves are classical (post-quantum signatures are out of scope). An install that stays on `compose.yml` alone keeps the plain connection, which never leaves the internal compose network.
+
+What the `sslmode` in `DATABASE_URL` means in the backend's database client (sqlx):
+
+| `sslmode` | Behaviour |
+|---|---|
+| `disable` | Never uses TLS. |
+| `prefer` (the default) | Uses TLS when the server offers it, plain otherwise. It does **not** fall back to plaintext when the server offers TLS and the handshake then fails: the connection fails. It does not check the certificate. |
+| `require` | TLS or fail. It does not check the certificate, **not even when `sslrootcert` is given**. |
+| `verify-ca` | TLS, certificate must chain to a trusted CA (`sslrootcert` is added to the built-in public roots); the name is not checked. |
+| `verify-full` | As `verify-ca` and the server name (`db`) must match the certificate. This is what the secure overlay sets. Against a server without TLS it fails with `server does not support TLS`. |
+
+Only `verify-ca` and `verify-full` protect against someone impersonating the database. The `PGSSLMODE` environment variable (and `PGSSLROOTCERT`) changes the default for a `DATABASE_URL` that has no `sslmode`, so check the container's environment if a connection behaves unexpectedly. `deploy/test-db-tls.sh` demonstrates each of these against disposable servers.
