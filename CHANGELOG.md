@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- The new-install guide provisions an off-server, post-quantum age identity. The deploy script encrypts pre-upgrade database dumps when the public recipient is configured and stops before changing services if the encrypted backup fails.
 - Every outbound TLS client (SMTP, IMAP, LLM, FX rates, Telegram, Web Push, OIDC) now uses rustls on aws-lc-rs and offers the hybrid post-quantum key exchange X25519MLKEM768, falling back to classic groups with servers that lack it ([ADR 0005](docs/adr/0005-outbound-tls-aws-lc-rs.md)). The Docker build compiles aws-lc-sys. The database connection is unchanged (plain, inside the compose network).
 
 ### Fixed
@@ -17,6 +18,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Contributor rules: how to take, update and close an issue.
 - Issue and pull request templates with acceptance criteria, and the security defaults decision for encrypted dumps and TLS to PostgreSQL ([ADR 0006](docs/adr/0006-security-defaults.md)). Documentation only.
+
+### Upgrading
+
+- Existing stacks can enable encrypted pre-upgrade dumps by installing age 1.3.0 or newer and adding `secrets/coincraft_backup_recipient` as described in the [install guide](docs/book/src/install.md#encrypted-database-backups). Keep the private identity off the server. Stacks without a recipient continue to write plaintext dumps.
 
 ## [2026.12.1] - 2026-12-03
 
