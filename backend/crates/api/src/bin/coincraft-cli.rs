@@ -1,6 +1,6 @@
 use clap::{Parser, Subcommand};
 use coincraft::{AppState, cli, error::AppError};
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Read};
 use time::{Date, Duration};
 
 fn date_arg(s: &str) -> Result<Date, String> {
@@ -35,6 +35,11 @@ enum Cmd {
     /// without the KEK): deletes the seed and recovery codes, revokes sessions and API tokens, and
     /// notifies the user. Asks you to type the email again to confirm.
     DisableTotp { email: String },
+    /// Allow a deleted OIDC identity to link again. Pipe the exact subject on stdin without a newline.
+    ClearDeletedOidcIdentity {
+        #[arg(long)]
+        issuer: String,
+    },
     /// Re-wrap every stored credential with the newest KEK version.
     RotateKek,
     /// Fetch FX rates now from the configured source (same as the hourly job).
@@ -301,6 +306,19 @@ async fn run(args: Args) -> Result<(), Box<dyn std::error::Error>> {
                     return Err("no such user, or the confirmation did not match".into());
                 }
                 Err(AppError::Validation(code)) => return Err(code.into()),
+                Err(e) => return Err(format!("{e:?}").into()),
+            }
+        }
+        Cmd::ClearDeletedOidcIdentity { issuer } => {
+            if std::io::stdin().is_terminal() {
+                return Err("stdin is a terminal: pipe the exact provider subject on stdin".into());
+            }
+            let mut subject = String::new();
+            std::io::stdin().take(256).read_to_string(&mut subject)?;
+            match cli::clear_deleted_oidc_identity(&st, &issuer, &subject).await {
+                Ok(true) => println!("retained OIDC identity cleared"),
+                Ok(false) => println!("no matching retained OIDC identity"),
+                Err(AppError::Validation(_)) => return Err("invalid OIDC issuer or subject".into()),
                 Err(e) => return Err(format!("{e:?}").into()),
             }
         }

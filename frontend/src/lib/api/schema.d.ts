@@ -5912,6 +5912,15 @@ export interface operations {
                     "application/json": components["schemas"]["OidcNavigation"];
                 };
             };
+            /** @description Too many OIDC sign-in starts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Error: `code` is stable, `message` is English text */
             default: {
                 headers: {
