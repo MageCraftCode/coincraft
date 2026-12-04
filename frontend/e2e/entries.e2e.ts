@@ -176,15 +176,21 @@ test('admin_fx_panel', async ({ page }, info) => {
 	await signIn(page);
 	const original = (await (await page.request.get('/api/admin/fx')).json()).source;
 	const headers = { origin: new URL(page.url()).origin };
+	const exchangeRates = page.getByRole('region', { name: 'Exchange rates' });
+	const saveSource = async (source: 'bccr' | 'manual') => {
+		await exchangeRates.getByLabel('Source').selectOption(source);
+		const [response] = await Promise.all([
+			page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/admin/fx/source'),
+			exchangeRates.getByRole('button', { name: 'Save source' }).click(),
+		]);
+		expect(response.ok()).toBe(true);
+		await expect(exchangeRates.getByRole('status')).toHaveText('Save');
+	};
 	try {
 		await page.goto('/settings');
 		await page.getByRole('tab', { name: 'Administration' }).click();
-		await page.getByLabel('Source').selectOption('bccr');
-		await page.getByRole('button', { name: 'Save source' }).click();
-		await expect(page.getByRole('status')).toHaveText('Save');
-		await page.getByLabel('Source').selectOption('manual');
-		await page.getByRole('button', { name: 'Save source' }).click();
-		await expect(page.getByRole('status')).toHaveText('Save');
+		await saveSource('bccr');
+		await saveSource('manual');
 		const today = crToday();
 		await page.getByLabel('Day', { exact: true }).fill(today);
 		await page.getByLabel('Buy', { exact: true }).fill('500');
