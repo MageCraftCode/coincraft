@@ -8,7 +8,7 @@ import of bank notification emails. Rust (axum + sqlx) backend, SvelteKit single
 License: AGPL-3.0 (see `LICENSE`). If you modify CoinCraft and let other people use your version over a network, the license requires you to offer them the corresponding source code. Self-hosting, forking and contributing are welcome.
 
 ## Who it is for
-Built for households in Costa Rica: currencies are CRC, USD and EUR (more cannot be added), bank-mail parsers cover BAC, Promerica and DAVIbank/Scotiabank CR, exchange rates come from the central bank (Banco Central de Costa Rica, BCCR), and the default timezone is `America/Costa_Rica` (changeable per user). Not for you if you need other currencies, other banks without writing a parser (the [AI assistant](user-guide/assistant.md) can help), file import from other apps (CSV/XLSX import is not supported), or a hosted service. Optional, read-only offline access for downloaded data is documented in [English](user-guide/offline.md) and [Spanish](user-guide/offline.es.md).
+Built for households in Costa Rica: currencies are CRC, USD and EUR (more cannot be added), bank-mail parsers cover BAC, Banco Nacional, Davivienda, DAVIbank/Scotiabank CR and Promerica, exchange rates come from the central bank (Banco Central de Costa Rica, BCCR), and the default timezone is `America/Costa_Rica` (changeable per user). Not for you if you need other currencies, other banks without writing a parser (the [AI assistant](user-guide/assistant.md) can help), file import from other apps (CSV/XLSX import is not supported), or a hosted service. Optional, read-only offline access for downloaded data is documented in [English](user-guide/offline.md) and [Spanish](user-guide/offline.es.md).
 
 ## Features
 ![The Overview page in the dark theme](images/overview.png)
@@ -21,7 +21,7 @@ Built for households in Costa Rica: currencies are CRC, USD and EUR (more cannot
 - Notifications: in-app, Web Push, email (SMTP), Telegram.
 - Sharing accounts with other users of the instance (read or write).
 - Import from a supported hosted finance service through its personal API token.
-- Bank-mail import (BAC, Promerica, DAVIbank/Scotiabank CR) with a review queue, including card purchases in other currencies.
+- Bank-mail import (BAC, Banco Nacional, Davivienda, DAVIbank/Scotiabank CR, Promerica) with a review queue, including card purchases in other currencies.
 - An MCP endpoint so AI agents on your network can read and record with a scoped token.
 - Profile (name, email, password) and options to delete your movements or your user.
 - Optional AI assistant that proposes parsers for new bank email formats.

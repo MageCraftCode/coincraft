@@ -338,7 +338,7 @@ fn template_ok(id: &str) -> bool {
 
 /// The bank label of a txn: a built-in bank name or, for a user pattern, its sender host.
 fn bank_ok(b: &str) -> bool {
-    ["BAC", "Promerica", "DAVIbank"].contains(&b) || bank_mail::pattern::is_host(b)
+    bank_mail::senders::BANK_NAMES.contains(&b) || bank_mail::pattern::is_host(b)
 }
 
 /// Inverse of `txn_json`; None for a row this version cannot read (e.g. a retired template).

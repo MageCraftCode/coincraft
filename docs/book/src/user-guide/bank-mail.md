@@ -1,7 +1,7 @@
 # Bank-mail import
 
 CoinCraft reads your bank's notification emails (read-only, over IMAP) and turns them into entries.
-Supported banks: **BAC**, **Promerica**, **DAVIbank / Scotiabank Costa Rica**.
+Supported banks: **BAC**, **Banco Nacional**, **Davivienda**, **DAVIbank / Scotiabank Costa Rica**, and **Promerica**. Banco Nacional digital vouchers and Davivienda authorization emails support card purchases in CRC and USD.
 
 **Gmail only, for now.** The server connects to Gmail's IMAP server with your address and a Google *app password* (an application-specific password; the wizard links to Google's instructions). There is no field for another host, so Fastmail, iCloud, Outlook or your own IMAP server cannot be used today. Before the wizard: Google only offers app passwords when **2-Step Verification** is on for the account, and accounts run by an organization (Workspace) or enrolled in Advanced Protection may not offer them at all; IMAP access must also be allowed in Gmail. CoinCraft opens the folder by its English name, `[Gmail]/All Mail`, which Gmail localizes for other display languages: if the connection test succeeds but nothing is ever found, set Gmail's display language to English (a known limitation). It reads that folder, so **the Gmail account must be the one that receives the bank alerts**: if your bank writes to another address, set up automatic forwarding from it to the Gmail account first. CoinCraft only opens the folder read-only and fetches with `BODY.PEEK`, so it does not set the read flag or change or move mail. The app password itself, however, is **not** limited to reading: it gives IMAP access to the whole Google mailbox. The safer setup is a dedicated Gmail account that only receives forwarded bank alerts.
 

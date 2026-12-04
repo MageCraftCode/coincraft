@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Bank email import for Banco Nacional digital vouchers and Davivienda card purchase authorizations in CRC and USD.
+
 ### Security
 
 - OIDC requires a verified email for sign-in and linking, limits sign-in starts per client address, and logs account creation. First-sign-in account creation is off unless the operator enables it. Operators can clear one deleted provider identity with `coincraft-cli clear-deleted-oidc-identity`.

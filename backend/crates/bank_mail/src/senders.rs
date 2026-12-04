@@ -3,6 +3,12 @@ use time::{Date, macros::format_description};
 const DAY: &[time::format_description::BorrowedFormatItem<'static>] =
     format_description!("[year]/[month]/[day]");
 
+pub const BANCO_NACIONAL: &str = "Banco Nacional";
+pub const DAVIVIENDA: &str = "Davivienda";
+pub const BANK_NAMES: &[&str] = &["BAC", "Promerica", "DAVIbank", BANCO_NACIONAL, DAVIVIENDA];
+pub(crate) const BN_DOMAIN: &str = "bncr.fi.cr";
+pub(crate) const DAVIVIENDA_DOMAIN: &str = "davivienda.cr";
+
 pub const BANK_DOMAINS: &[&str] = &[
     "baccredomatic.cr",
     "baccredomatic.com",
@@ -10,6 +16,8 @@ pub const BANK_DOMAINS: &[&str] = &[
     "promerica.fi.cr",
     "davibank.cr",
     "scotiabank.com",
+    BN_DOMAIN,
+    DAVIVIENDA_DOMAIN,
 ];
 
 /// Gmail's `from:` matches subdomains, so the bare domains are enough.
@@ -40,7 +48,6 @@ pub fn search_query_with(extra: &[String], since: Date, until: Option<Date>) -> 
 /// yet. Public sender domains from general knowledge, not checked against live mail (no network lookups); a wrong
 /// entry just counts 0. Keep it short; never add a bank listed in `BANK_DOMAINS`.
 pub const OTHER_BANKS: &[(&str, &str)] = &[
-    ("bncr.fi.cr", "Banco Nacional"),
     ("bancobcr.com", "Banco de Costa Rica"),
     ("bancopopular.fi.cr", "Banco Popular"),
     ("lafise.com", "Lafise"),
@@ -63,38 +70,25 @@ pub fn domain_query(domain: &str, since: Date) -> String {
 pub fn sender_domain(from_header: &str) -> Option<&'static str> {
     let addr = from_header.rsplit_once('<').map_or(from_header, |(_, a)| a);
     let addr = addr.split('>').next()?;
-    let dom = addr.rsplit_once('@')?.1.trim().to_ascii_lowercase();
+    supported_domain(addr.rsplit_once('@')?.1.trim())
+}
+
+fn supported_domain(domain: &str) -> Option<&'static str> {
+    let domain = domain.to_ascii_lowercase();
     BANK_DOMAINS
         .iter()
         .copied()
-        .find(|d| dom == *d || dom.strip_suffix(d).is_some_and(|p| p.ends_with('.')))
+        .find(|d| domain == *d || domain.strip_suffix(d).is_some_and(|p| p.ends_with('.')))
 }
 
 pub fn bank_of(domain: &str) -> Option<&'static str> {
-    let domain = domain.to_ascii_lowercase();
-    let domain = domain.as_str();
-    if [
-        "baccredomatic.cr",
-        "baccredomatic.com",
-        "notificacionesbaccr.com",
-    ]
-    .iter()
-    .any(|d| domain == *d || domain.strip_suffix(d).is_some_and(|p| p.ends_with('.')))
-    {
-        Some("BAC")
-    } else if domain == "promerica.fi.cr"
-        || domain
-            .strip_suffix("promerica.fi.cr")
-            .is_some_and(|p| p.ends_with('.'))
-    {
-        Some("Promerica")
-    } else if ["davibank.cr", "scotiabank.com"]
-        .iter()
-        .any(|d| domain == *d || domain.strip_suffix(d).is_some_and(|p| p.ends_with('.')))
-    {
-        Some("DAVIbank")
-    } else {
-        None
+    match supported_domain(domain)? {
+        "baccredomatic.cr" | "baccredomatic.com" | "notificacionesbaccr.com" => Some("BAC"),
+        "promerica.fi.cr" => Some("Promerica"),
+        "davibank.cr" | "scotiabank.com" => Some("DAVIbank"),
+        BN_DOMAIN => Some(BANCO_NACIONAL),
+        DAVIVIENDA_DOMAIN => Some(DAVIVIENDA),
+        _ => None,
     }
 }
 
@@ -111,15 +105,15 @@ mod tests {
                 "{d}"
             );
         }
-        let q = domain_query("bncr.fi.cr", date!(2025 - 11 - 10));
-        assert_eq!(q, "X-GM-RAW \"from:bncr.fi.cr after:2025/11/10\"");
+        let q = domain_query("lafise.com", date!(2025 - 11 - 10));
+        assert_eq!(q, "X-GM-RAW \"from:lafise.com after:2025/11/10\"");
     }
 
     #[test]
     fn search_query_with_adds_pattern_domains() {
         let d = date!(2025 - 11 - 10);
         let q = search_query_with(&["banco.example".into()], d, None);
-        assert!(q.contains("scotiabank.com OR banco.example) after:2025/11/10"));
+        assert!(q.contains("bncr.fi.cr OR davivienda.cr OR banco.example) after:2025/11/10"));
     }
 
     #[test]
@@ -156,6 +150,9 @@ mod tests {
         assert_eq!(bank_of("AVISO.BACCREDOMATIC.CR"), Some("BAC"));
         assert_eq!(bank_of("mail.promerica.fi.cr"), Some("Promerica"));
         assert_eq!(bank_of("alerts.scotiabank.com"), Some("DAVIbank"));
+        assert_eq!(bank_of("aviso.bncr.fi.cr"), Some(BANCO_NACIONAL));
+        assert_eq!(bank_of("notificaciones.davivienda.cr"), Some(DAVIVIENDA));
+        assert_eq!(bank_of("notdavivienda.cr"), None);
         assert_eq!(bank_of("other.example"), None);
     }
 }

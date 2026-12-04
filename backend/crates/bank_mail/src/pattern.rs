@@ -996,7 +996,7 @@ mod tests {
 
     #[test]
     fn registrable_subdomain_of_other_bank_allowed() {
-        let p = pat(&BASE.replace("banco.example", "bncr.fi.cr"));
+        let p = pat(&BASE.replace("banco.example", "lafise.com"));
         validate(&p, &map()).unwrap();
     }
 
