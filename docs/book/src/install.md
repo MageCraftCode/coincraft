@@ -80,6 +80,14 @@ from the dumps, for example in a password manager. Use it only to restore, and r
 as you keep any dump encrypted with it. See [Backups](operations.md#backups) for recovery and disk
 encryption guidance.
 
+### Encrypted database connection (new installs, recommended)
+
+New installs run PostgreSQL 18 with TLS, the hybrid post-quantum key exchange `X25519MLKEM768` and a backend that verifies the server certificate ([ADR 0006](https://github.com/MageCraftCode/coincraft/blob/main/docs/adr/0006-security-defaults.md)). Do this once, **before the first `docker compose up`** (the script asks Compose for the project name, so `.env`, `COMPOSE_PROJECT_NAME` and `COINCRAFT_PROJECT` all count; if you use `docker compose -p NAME`, set `COMPOSE_PROJECT_NAME` for the script instead. It refuses when a `pgdata` volume of that project exists, and when Docker cannot be queried, so it cannot switch the image of existing data. It needs `jq`):
+```sh
+~/src/coincraft/deploy/setup-db-tls.sh ~/coincraft-stack
+```
+It generates a CA and a server certificate with the name `db` (valid ten years), writes them to `secrets/` (`coincraft_db_ca`, `coincraft_db_tls_cert`, `coincraft_db_tls_key`, the key mode 600), copies `compose.secure.yml` next to `compose.yml` and adds `COMPOSE_FILE=compose.yml:compose.secure.yml` to `.env`. The CA key exists only for the length of the script, in a RAM-backed directory (`/dev/shm` or `XDG_RUNTIME_DIR`; the script stops if there is none), and is deleted: it is not kept on the host (a SIGKILL during the script can leave it in that RAM directory until reboot). The PostgreSQL 18 server accepts TCP connections only over TLS (`hostssl`): a plaintext client is rejected. Every `docker compose` command then uses PostgreSQL 18 (data in the new volume `pgdata18`), `ssl=on`, TLS 1.3 and `sslmode=verify-full` with that CA. Skip it and you get the previous setup (PostgreSQL 17, plain connection inside the compose network). The certificates expire after ten years and nothing warns you (check with `openssl x509 -enddate -noout -in secrets/coincraft_db_tls_cert`). To replace expiring or leaked certificates: `deploy/setup-db-tls.sh --certs-only ~/coincraft-stack`, then `docker compose restart db app`. [Security](security.md#database-connection) explains the `sslmode` values. An existing install can move to this setup optionally: [Operations](operations.md#moving-to-postgresql-18-and-tls-optional).
+
 ## 4. Database and migrations
 ```sh
 docker compose up -d db --wait
@@ -94,7 +102,7 @@ folding of accented capitals, so never use a `C` locale.
 
 An external or managed Postgres is not a tested setup: migrations create roles (including a
 BYPASSRLS helper role), so the owner must be a superuser-equivalent. The supported path is the
-bundled `postgres:17`.
+bundled PostgreSQL (18 with the TLS overlay above, 17 without it).
 
 A fresh database also receives two unused roles from early migrations (their names start with the project's old working name). They hold no privileges; ignore them.
 
