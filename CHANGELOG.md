@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Contributor rules: how to take, update and close an issue.
+
 ## [2026.12.1] - 2026-12-03
 
 ### Upgrading
