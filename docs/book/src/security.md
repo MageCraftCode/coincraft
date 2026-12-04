@@ -44,7 +44,7 @@ Passwords, the pepper, the KEK, stored credentials, your ledger and your real ba
 Do not open a public issue. Use GitHub private vulnerability reporting: on the repository, **Security, Report a vulnerability**.
 
 ## Database connection
-A new install encrypts the backend-to-PostgreSQL connection and verifies the server (see [Install](install.md#encrypted-database-connection-new-installs-recommended)): PostgreSQL 18 offers `X25519MLKEM768` first and still accepts `X25519` and `prime256v1`, and the backend, which also offers the hybrid group, connects with `sslmode=verify-full` and the install's own CA. Certificates themselves are classical (post-quantum signatures are out of scope). An install that stays on `compose.yml` alone keeps the plain connection, which never leaves the internal compose network.
+A new install encrypts the backend-to-PostgreSQL connection and verifies the server (see [Install](install.md#encrypted-database-connection-new-installs-recommended)): PostgreSQL 18 offers `X25519MLKEM768` first and still accepts `X25519` and `prime256v1`, and the backend, which also offers the hybrid group, connects with `sslmode=verify-full` and the install's own CA. Certificates themselves are classical (post-quantum signatures are out of scope). The server rejects plaintext TCP connections (`sslmode=disable` fails with a `pg_hba.conf rejects connection` error). An install that stays on `compose.yml` alone keeps the plain connection, which never leaves the internal compose network.
 
 What the `sslmode` in `DATABASE_URL` means in the backend's database client (sqlx):
 

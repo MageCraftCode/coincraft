@@ -10,6 +10,8 @@ services:
     secrets: [coincraft_db_tls_cert, coincraft_db_tls_key]
     # PostgreSQL refuses a key it does not own that is group/world readable, and the secret keeps the
     # host owner. Copy cert and key to a tmpfs as the postgres user, then hand over to the stock entrypoint.
+    # The hba file accepts TCP only over TLS (the image's own rule would also accept plaintext); the local
+    # socket stays trusted inside the container for initdb and the healthcheck, as in the stock image.
     tmpfs: ["/run/pgtls:mode=0755"]
     entrypoint:
       - sh
@@ -17,6 +19,7 @@ services:
       - >-
         install -m 0644 -o postgres -g postgres /run/secrets/coincraft_db_tls_cert /run/pgtls/server.crt;
         install -m 0600 -o postgres -g postgres /run/secrets/coincraft_db_tls_key /run/pgtls/server.key;
+        printf 'local all all trust\nhostssl all all all scram-sha-256\nhost all all all reject\n' > /run/pgtls/pg_hba.conf;
         exec docker-entrypoint.sh "$$@"
       - --
     command:
@@ -27,6 +30,8 @@ services:
       - ssl_cert_file=/run/pgtls/server.crt
       - -c
       - ssl_key_file=/run/pgtls/server.key
+      - -c
+      - hba_file=/run/pgtls/pg_hba.conf
       - -c
       - ssl_min_protocol_version=TLSv1.3
       - -c

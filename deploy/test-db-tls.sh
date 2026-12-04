@@ -74,6 +74,29 @@ openssl x509 -in "$S/secrets/coincraft_db_tls_cert" -noout -ext subjectAltName |
 pass "certificates: SAN db, signed by the CA, server key 0600, no CA key left in the stack"
 deploy/setup-db-tls.sh "$S" >/dev/null 2>&1 && fail "setup ran twice" || pass "setup refuses a second run"
 
+# --- the setup guard never fails open ---------------------------------------------------------------------
+setup="$repo/deploy/setup-db-tls.sh"
+guard_stack() { # guard_stack NAME ENV-LINES: a bare stack dir
+  mkdir -p "$work/$1/secrets"; cp deploy/compose.yml "$work/$1/"; printf '%s\n' "$2" > "$work/$1/.env"
+}
+refused() { # refused NAME STACKNAME [ENV=VAL...]: setup must exit non-zero and change nothing
+  local n=$1 d=$work/$2; shift 2
+  if env "$@" "$setup" "$d" >/dev/null 2>&1; then fail "guard: $n was not refused"; fi
+  [ -z "$(ls -A "$d/secrets")" ] && ! grep -q COMPOSE_FILE "$d/.env" && pass "guard: $n refused, nothing changed" || fail "guard: $n changed the stack"
+}
+guard_stack g1 'COMPOSE_PROJECT_NAME=dbtls-g1'; docker volume create dbtls-g1_pgdata >/dev/null
+refused "COMPOSE_PROJECT_NAME in .env" g1
+guard_stack g2 ''; docker volume create dbtls-g2_pgdata >/dev/null
+refused "COMPOSE_PROJECT_NAME in the shell" g2 COMPOSE_PROJECT_NAME=dbtls-g2
+guard_stack g3 'COINCRAFT_PROJECT="dbtls-g3"'; docker volume create dbtls-g3_pgdata >/dev/null
+refused "quoted COINCRAFT_PROJECT" g3
+guard_stack g4 'COINCRAFT_PROJECT=dbtls-g4'; docker volume create --label com.docker.compose.project=dbtls-g4 dbtls-g4_legacy-pgdata >/dev/null
+refused "a project-labelled pgdata volume with another name" g4
+guard_stack g5 'COINCRAFT_PROJECT=dbtls-g5'
+refused "docker unavailable" g5 DOCKER_HOST=unix:///nonexistent/dbtls.sock
+(cd "$work" && "$setup" g5 >/dev/null 2>&1) && [ -s "$work/g5/secrets/coincraft_db_ca" ] && pass "relative STACK_DIR works on a clean project" || fail "relative STACK_DIR"
+docker volume rm dbtls-g1_pgdata dbtls-g2_pgdata dbtls-g3_pgdata dbtls-g4_legacy-pgdata >/dev/null
+
 # --- standalone servers (same flags as the overlay) -----------------------------------------------------
 pg() { # pg NAME IMAGE PORT [postgres args...]: trust-auth server with the stack's certs copied as the overlay does
   local n=$1 i=$2 p=$3; shift 3
@@ -130,6 +153,7 @@ pw=$(cat "$S/secrets/coincraft_db_owner_password")
 o() { echo "postgres://coincraft_owner:$pw@db:45901/coincraft$1"; }
 client "overlay: sqlx verify-full with the generated CA (custom root + webpki roots)" tls "$(o "?sslmode=verify-full&sslrootcert=$CA")"
 client "overlay: sslmode=require encrypts without verifying" tls "$(o '?sslmode=require')"
+client "overlay: sslmode=disable is rejected by the server (hostssl only)" 'error:pg_hba.conf rejects connection' "$(o '?sslmode=disable')"
 client "overlay: verify-full without the CA is rejected" 'error:' "$(o '?sslmode=verify-full')"
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$work/other.key" -out "$work/other.crt" -subj /CN=other -days 2 2>/dev/null
 client "overlay: verify-full with a different CA is rejected" 'error:' "$(o "?sslmode=verify-full&sslrootcert=$work/other.crt")"
@@ -137,6 +161,9 @@ client "overlay: verify-full rejects a name not in the SAN" 'error:' "$(echo "$(
 client "overlay: verify-ca accepts a name not in the SAN" tls "$(echo "$(o "?sslmode=verify-ca&sslrootcert=$CA")" | sed 's/@db:/@dbx:/')"
 docker inspect -f '{{.Config.Image}}' "$(dc ps -q db)" | grep -qx postgres:18 || fail "db image"
 
+mig_out=$(dc run --rm -e 'DATABASE_URL=postgres://db/coincraft?sslmode=verify-full' migrate 2>&1 || true)
+[[ $mig_out == *UnknownIssuer* ]] \
+  && pass "migrate reports the TLS cause (UnknownIssuer), not just 'cannot connect'" || fail "migrate hides the TLS error"
 dc run --rm migrate >/dev/null 2>&1 && pass "migrate runs over verify-full" || fail "migrate over TLS"
 dc up -d app --wait >/dev/null 2>&1 && pass "app healthy over verify-full" || { dc logs app >&2; fail "app unhealthy"; }
 [ "$(curl -fsS http://127.0.0.1:45900/api/health | jq -r '.db')" = ok ] || fail "health db"

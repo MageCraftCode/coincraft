@@ -38,10 +38,11 @@ pub async fn migrate(
         .password(owner_pw.trim())
         .disable_statement_logging();
     let mut c = opts.connect().await.map_err(|e| {
+        // The sqlx error names the cause (TLS verification, refused connection) and carries no credentials.
         format!(
             "owner login failed: {}",
             e.as_database_error()
-                .map_or("cannot connect", |d| d.message())
+                .map_or_else(|| e.to_string(), |d| d.message().to_string())
         )
     })?;
     sqlx::migrate!("../../migrations")
