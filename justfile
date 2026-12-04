@@ -74,6 +74,10 @@ docs:
 dev-admin email:
     cd backend && cargo run -q --bin coincraft-cli -- create-admin --email {{email}} --if-missing
 
+# TLS to PostgreSQL: disposable-container tests (docker, ports 45100-45999, containers dbtls-*).
+test-db-tls:
+    deploy/test-db-tls.sh
+
 # Safe upgrade of the running stack in $COINCRAFT_STACK: build main, dump, migrate, switch, roll back if it fails.
 deploy:
     deploy/deploy.sh
