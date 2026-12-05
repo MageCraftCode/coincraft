@@ -59,6 +59,7 @@
 		epError = $state('');
 	async function load() {
 		[invites, users, settings, fx, endpoint, patterns, diag, mcp] = await Promise.all([ok(client.GET('/admin/invites')), ok(client.GET('/admin/users')), ok(client.GET('/admin/settings')), ok(client.GET('/admin/fx')), ok(client.GET('/admin/llm-endpoint')), ok(client.GET('/bank-import/patterns')), ok(client.GET('/admin/diagnostics')), ok(client.GET('/admin/mcp'))]);
+		patterns = patterns.filter((p) => !p.exact_subject);
 		setFxForm(fx.source);
 		epUrl = endpoint.base_url ?? '';
 		epModel = endpoint.model ?? '';

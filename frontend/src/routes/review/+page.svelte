@@ -12,6 +12,7 @@
 	import Shell from '#lib/ui/Shell.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import LinkDialog from './LinkDialog.svelte';
+	import IgnoreRuleDialog from './IgnoreRuleDialog.svelte';
 
 	let entries = $state<Schemas['EntryOut'][]>([]),
 		categories = $state<Schemas['CategoryOut'][]>([]),
@@ -42,6 +43,7 @@
 		form = $state({ kind: 'expense', amount: '', description: '', categoryId: '' }),
 		formError = $state('');
 	let assignDialog: HTMLDialogElement, createDialog: HTMLDialogElement;
+	let ignoreItem = $state<string>();
 	const field = 'min-h-11 rounded-lg border border-line bg-surface px-3 text-sm font-normal';
 	const bigBtn = 'inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-sm font-semibold disabled:opacity-50';
 
@@ -102,7 +104,7 @@
 		return IGNORED.has(k) ? k : RETIRED.has(k) ? 'retired' : 'other';
 	};
 	const ignTitle = (item: Item) => `${item.bank ?? ''} · ${t(`rq.ign.${ign(item)}.t` as Key)}`.replace(/^ · /, '');
-	const ignReason = (item: Item) => t('rq.reason', { reason: t(`rq.ign.${ign(item)}.r` as Key) });
+	const ignReason = (item: Item) => t('rq.reason', { reason: t(item.reason === 'private_ignore_rule' ? 'rules.private_ignore.reason' : `rq.ign.${ign(item)}.r` as Key) });
 	const hintName = (i: Item) => `${i.hint === 'account' ? t('bank.acc.account') : t('bank.acc.card')} ····${i.digits}`;
 	const amountOf = (i: Item) => (i.amount && i.currency ? formatMoney(i.amount, i.currency, i18n.lang) : '');
 	const day = (d?: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(2, 4)}` : '');
@@ -236,6 +238,16 @@
 
 	async function refresh() {
 		await Promise.all([loadSummary(), load(true)]);
+	}
+	async function ignoreSaved(out: Schemas['SavedIgnore']) {
+		notice = out.disabled
+			? t('rules.private_ignore.disabled')
+			: t(out.moved ? 'rules.private_ignore.moved' : 'rules.private_ignore.saved', { n: String(out.moved) });
+		try {
+			await loadBank();
+		} catch (err) {
+			actionError = errorText(codeOf(err));
+		}
 	}
 	// A failed action is shown next to it (`onerr`: the dialog or the page strip), never in place of the page.
 	async function act(id: string, run: () => Promise<unknown>, onerr = (m: string) => (actionError = m)) {
@@ -399,6 +411,9 @@
 						{#if linkable(item)}<button type="button" class="{bigBtn} bg-acc text-white" onclick={() => (linking = item)}><Link class="size-4" aria-hidden="true" />{t('rq.link.open')}</button>{/if}
 						{@render fullMail(item)}
 						{#if !item.entry}<button type="button" class="{bigBtn} border border-line" onclick={() => openCreate(item)}><Plus class="size-4" aria-hidden="true" />{t('rq.create')}</button>{/if}
+						{#if item.outcome === 'unparsed' && !item.template && !item.entry && source?.state !== 'paused' && source?.state !== 'disconnected'}
+							<button type="button" class="{bigBtn} text-acct" onclick={() => { actionError = ''; notice = ''; ignoreItem = item.id; }}>{t('rules.private_ignore.action')}</button>
+						{/if}
 						{#if actions === 'both'}<button type="button" class="{bigBtn} text-muted" disabled={busyMail === item.id} onclick={() => dismiss(item)} aria-busy={busyMail === item.id}><Busy busy={busyMail === item.id} label={t('common.working')}><X class="size-4" aria-hidden="true" />{t('common.discard')}</Busy></button>{/if}
 					</div>
 					{@render fullPanel(item)}
@@ -582,6 +597,7 @@
 		{/if}
 	</div>
 	{#if linking}{@const item = linking}<LinkDialog {item} onclose={() => (linking = undefined)} onlinked={(c) => linked(item.id, c)} />{/if}
+	{#if ignoreItem}<IgnoreRuleDialog id={ignoreItem} onclose={() => (ignoreItem = undefined)} onsaved={ignoreSaved} />{/if}
 	{#if toast}
 		<div role="status" class="fixed inset-x-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border border-inc/50 bg-surface p-3 shadow-2xl sm:inset-x-auto sm:right-6 sm:bottom-6 sm:max-w-md" data-testid="link-toast">
 			<span class="text-inc"><CircleCheck class="size-5" aria-hidden="true" /></span>

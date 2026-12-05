@@ -22,6 +22,12 @@ SINPE, transfer, account-movement and card-payment emails are no longer read aut
 
 To read another kind of email automatically, build your own pattern from the bank's domain. For example, choose two or three salary-deposit emails from that domain, start **Add support for this bank** in the AI assistant, and review the proposed pattern. A salary email can identify **Empresa Ficticia S.A.** as the employer and **JOHN DOE** as the account holder. Save the pattern after checking its fields. An own pattern on a bank domain is **PRIVATE**: never shared, whether you are an administrator or not. It reads **ONLY** mails that no built-in template reads.
 
+## Ignore recurring notices
+
+In **Review → Not understood**, choose **Always ignore emails like this** on a recurring notice. Review the sender domain, exact subject and matching emails in your queue. To move those emails to **Ignored** as well, select **Move these emails to Ignored too** before saving. Built-in parsers still handle recognized emails first.
+
+Turn off the rule under **Settings → Bank import → Private ignore rules** to stop applying it to future emails.
+
 ## Pattern rules
 
 One rule can cover several similar merchants. In the merchant rule dialog, *Pattern (advanced)* replaces the exact merchant text with a regular expression, for example `seguro vida plan [ab]` or `mercado ejemplo (norte|sur)`.

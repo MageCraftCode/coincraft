@@ -87,6 +87,43 @@ test('unparsed_mail_becomes_a_movement', async ({ page }) => {
 	await expect(page.getByRole('tab', { name: 'Not understood · 0' })).toBeVisible();
 });
 
+test('private_ignore_rule_previews_matches_and_can_be_disabled', async ({ page }) => {
+	const es = mobile();
+	await start(page, 'ignore-rule', { address: 'titular+ignore@example.com', lang: es ? 'es' : 'en' });
+	await page.goto('/review');
+	const unparsed = (n: number) => page.getByRole('tab', { name: `${es ? 'Sin interpretar' : 'Not understood'} · ${n}` });
+	await unparsed(2).click();
+	const action = es ? 'Ignorar siempre correos como este' : 'Always ignore emails like this';
+	await page.getByRole('button', { name: action }).first().click();
+	const dialog = page.getByRole('dialog', { name: action });
+	const subject = 'Aviso [Canales] + mantenimiento';
+	await expect(dialog.getByText('bncr.fi.cr', { exact: true })).toBeVisible();
+	await expect(dialog.getByText(subject, { exact: true })).toBeVisible();
+	await expect(dialog.getByRole('listitem')).toHaveCount(2);
+	const move = dialog.getByRole('checkbox');
+	await expect(move).not.toBeChecked();
+	await move.check();
+	await dialog.getByRole('button', { name: es ? 'Guardar regla' : 'Save ignore rule' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(unparsed(0)).toBeVisible();
+	await page.getByRole('tab', { name: `${es ? 'Ignorados' : 'Ignored'} · 2` }).click();
+	await expect(page.getByText(es ? /Coincide con tu regla privada/ : /Matches your private ignore rule/)).toHaveCount(2);
+
+	await page.goto('/settings?tab=bank-import');
+	const section = page.getByRole('region', { name: es ? 'Reglas privadas para ignorar correos' : 'Private ignore rules' });
+	const rule = section.getByRole('switch', { name: new RegExp(`${es ? 'Desactivar' : 'Turn off'} bncr\\.fi\\.cr`) });
+	await expect(section.getByText(subject, { exact: true })).toBeVisible();
+	await expect(rule).toBeChecked();
+	await rule.click();
+	await expect(section.getByRole('switch')).not.toBeChecked();
+	await page.reload();
+	await expect(section.getByRole('switch')).not.toBeChecked();
+	await api(page, 'put', '/bank-import/source', { address: 'titular+ignore-more@example.com' });
+	await api(page, 'post', '/bank-import/run');
+	await page.goto('/review');
+	await expect(unparsed(1)).toBeVisible();
+});
+
 test('unassigned_account_assign_moves_movements_to_review', async ({ page }) => {
 	await start(page, 'assign');
 	await page.goto('/review');

@@ -87,6 +87,8 @@ pub struct Mail {
     /// Lowercase domain of the From address, whatever it is (`domain` is only set for listed banks).
     pub from_domain: String,
     pub domain: Option<&'static str>,
+    /// The decoded Subject header before parser-specific repairs.
+    pub literal_subject: String,
     pub subject: String,
     pub text: String,
     pub html: Option<String>,
@@ -164,6 +166,7 @@ pub fn decode(raw: &[u8]) -> Result<Mail, &'static str> {
     let msg = mail_parser::MessageParser::default()
         .parse(raw)
         .ok_or("unreadable mail")?;
+    let subject = msg.subject().unwrap_or("");
     Ok(Mail {
         from_domain: msg
             .from()
@@ -177,13 +180,18 @@ pub fn decode(raw: &[u8]) -> Result<Mail, &'static str> {
             .and_then(|a| a.first())
             .and_then(|a| a.address())
             .and_then(sender_domain),
-        subject: nfc(&unmojibake(msg.subject().unwrap_or(""))),
+        literal_subject: subject.to_owned(),
+        subject: normalize_subject(subject),
         text: nfc(&msg.body_text(0).unwrap_or_default()),
         html: msg.body_html(0).map(|t| nfc(&t)),
         sent: msg
             .date()
             .and_then(|d| OffsetDateTime::from_unix_timestamp(d.to_timestamp()).ok()),
     })
+}
+
+pub(crate) fn normalize_subject(subject: &str) -> String {
+    nfc(&unmojibake(subject))
 }
 
 /// Subject with digits removed, whitespace collapsed and capped, so one family covers every date/reference.
@@ -211,14 +219,22 @@ pub fn classify(raw: &[u8]) -> Outcome {
 }
 
 pub(crate) fn classify_mail(mail: &Mail) -> Outcome {
-    let dom = mail.domain.unwrap_or("");
-    match TEMPLATES
-        .iter()
-        .find(|t| t.domain == dom && t.subject.is_match(&mail.subject))
-    {
+    match built_in_template(mail) {
         Some(t) => (t.parse)(mail),
         None => unparsed(mail),
     }
+}
+
+fn built_in_template(mail: &Mail) -> Option<&'static Template> {
+    let dom = mail.domain.unwrap_or("");
+    TEMPLATES
+        .iter()
+        .find(|t| t.domain == dom && t.subject.is_match(&mail.subject))
+}
+
+/// A header match may still need the body to tell a purchase from a notice.
+pub fn may_have_built_in_match(mail: &Mail) -> bool {
+    built_in_template(mail).is_some()
 }
 
 pub(crate) fn unparsed(mail: &Mail) -> Outcome {
