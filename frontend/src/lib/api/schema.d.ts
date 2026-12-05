@@ -2242,6 +2242,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/review/bank/{id}/ignore-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_review_bank_id_ignore_rule"];
+        put?: never;
+        post: operations["post_review_bank_id_ignore_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/review/bank/{id}/link": {
         parameters: {
             query?: never;
@@ -3269,6 +3285,16 @@ export interface components {
              */
             months: number;
         };
+        IgnoreMatch: {
+            /** Format: uuid */
+            id: string;
+            received: string;
+        };
+        IgnorePreview: {
+            domain: string;
+            matches: components["schemas"]["IgnoreMatch"][];
+            subject: string;
+        };
         ImportRunOut: {
             counts: Record<string, never>;
             error?: string | null;
@@ -3658,6 +3684,8 @@ export interface components {
             creator?: string | null;
             disabled: boolean;
             domain: string;
+            /** @description Present for a private ignore rule created from Review. */
+            exact_subject?: string | null;
             /**
              * Format: int64
              * @description Unread mails of this pattern flagged "formato cambió" and not dismissed.
@@ -4104,6 +4132,19 @@ export interface components {
             not_personal?: string[];
             /** @description Extra words to replace (names, merchants the user marked). */
             words?: string[];
+        };
+        SaveIgnore: {
+            domain: string;
+            /** @description Only the rows shown in the preview. Empty saves the rule for future mail only. */
+            previewed_ids: string[];
+            subject: string;
+        };
+        SavedIgnore: {
+            disabled: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            moved: number;
         };
         /** @description When a secret was set; the value itself never leaves. */
         SecretOut: {
@@ -9611,6 +9652,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FullTextOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_review_bank_id_ignore_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IgnorePreview"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_review_bank_id_ignore_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveIgnore"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedIgnore"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */

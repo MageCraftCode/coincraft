@@ -193,6 +193,20 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
         self.uid_search(&format!("X-GM-MSGID {msgid}")).await
     }
 
+    /// Gmail IDs in one read-only search. Callers chunk the IDs to keep the command short.
+    pub async fn search_msgids(&mut self, msgids: &[u64]) -> Result<Vec<u32>, MailError> {
+        let Some((last, rest)) = msgids.split_last() else {
+            return Ok(Vec::new());
+        };
+        let mut query = String::new();
+        for id in rest {
+            use std::fmt::Write as _;
+            let _ = write!(query, "OR X-GM-MSGID {id} ");
+        }
+        query.push_str(&format!("X-GM-MSGID {last}"));
+        self.uid_search(&query).await
+    }
+
     async fn uid_search(&mut self, query: &str) -> Result<Vec<u32>, MailError> {
         let (resps, ok) = self
             .run(&[Part::Raw("UID SEARCH "), Part::Raw(query)])
@@ -663,6 +677,20 @@ mod tests {
             log[0].contains("UID FETCH 7,8")
                 && log[0].contains("BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)]")
         );
+    }
+
+    #[tokio::test]
+    async fn review_search_combines_gmail_ids() {
+        let (mut s, log) = up(
+            vec![say("* OK\r\n"), Read, say("* SEARCH 7 8\r\na1 OK\r\n")],
+            false,
+        )
+        .await;
+        assert_eq!(s.search_msgids(&[97, 98, u64::MAX]).await.unwrap(), [7, 8]);
+        assert!(log.await.unwrap()[0].contains(&format!(
+            "UID SEARCH OR X-GM-MSGID 97 OR X-GM-MSGID 98 X-GM-MSGID {}",
+            u64::MAX
+        )));
     }
 
     #[tokio::test]

@@ -138,6 +138,10 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(bank_import::unlink_occurrence))
         .routes(r!(bank_import::dismiss_ignored))
         .routes(r!(bank_import::full_text))
+        .routes(r!(
+            bank_pattern::review_ignore::preview,
+            bank_pattern::review_ignore::save
+        ))
         .routes(r!(rules::list, rules::create))
         .routes(r!(rules::update, rules::delete))
         .merge(upload)
@@ -412,6 +416,8 @@ mod tests {
             ("post", "/review/bank/{id}/unlink"),
             ("post", "/review/bank/dismiss-ignored"),
             ("get", "/review/bank/{id}/full-text"),
+            ("get", "/review/bank/{id}/ignore-rule"),
+            ("post", "/review/bank/{id}/ignore-rule"),
             ("get", "/me/purge"),
             ("post", "/me/purge/movements"),
             ("post", "/me/purge/user"),

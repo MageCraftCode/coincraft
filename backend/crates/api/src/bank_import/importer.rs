@@ -11,7 +11,7 @@ use bank_mail::{
 };
 use secrecy::SecretString;
 use sqlx::PgConnection;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use time::{Date, Duration, OffsetDateTime, UtcOffset, macros::format_description};
 use uuid::Uuid;
 
@@ -134,6 +134,23 @@ pub trait Fetch {
         password: &SecretString,
         msgid: u64,
     ) -> Result<Option<Vec<u8>>, MailError>;
+
+    /// Headers or complete messages by Gmail ID. Canned mailboxes can return their in-memory messages either way.
+    async fn review_mails(
+        &self,
+        address: &str,
+        password: &SecretString,
+        msgids: &[u64],
+        _with_body: bool,
+    ) -> Result<HashMap<u64, Vec<u8>>, MailError> {
+        let mut headers = HashMap::new();
+        for &id in msgids {
+            if let Some(raw) = self.one(address, password, id).await? {
+                headers.insert(id, raw);
+            }
+        }
+        Ok(headers)
+    }
 }
 
 pub struct Imap;
@@ -221,6 +238,19 @@ mod fake {
                     .expect("fake mailbox fixture"),
             ));
             out.push((7, format!("From: Banco <notificacion{}notificacionesbaccr.com>\r\nSubject: Aviso raro 123456\r\nContent-Type: text/plain\r\n\r\nEstimado cliente, se realizo una operacion. Consulte el detalle en su banca en linea.\r\n", '@').into_bytes()));
+        }
+        if address.contains("+ignore") {
+            let notice = format!(
+                "From: Banco <avisos{}bncr.fi.cr>\r\nSubject: Aviso [Canales] + mantenimiento\r\nContent-Type: text/plain\r\n\r\nConsulte el horario de mantenimiento en su banca en linea.\r\n",
+                '@'
+            );
+            out.extend([
+                (10, notice.clone().into_bytes()),
+                (11, notice.clone().into_bytes()),
+            ]);
+            if address.contains("+ignore-more") {
+                out.push((12, notice.into_bytes()));
+            }
         }
         out
     }
@@ -496,6 +526,47 @@ impl Fetch for Imap {
         let (_, raw) = s.fetch_body(uid).await?;
         let _ = s.logout().await;
         Ok(Some(raw))
+    }
+
+    async fn review_mails(
+        &self,
+        address: &str,
+        password: &SecretString,
+        msgids: &[u64],
+        with_body: bool,
+    ) -> Result<HashMap<u64, Vec<u8>>, MailError> {
+        #[cfg(feature = "e2e-fake-mail")]
+        if let Some(m) = fake::mails() {
+            fake::login(password)?;
+            return Ok(m
+                .iter()
+                .cloned()
+                .chain(fake::extra(address))
+                .filter(|(id, _)| msgids.contains(id))
+                .collect());
+        }
+        let mut s = bank_mail::connect_tls(HOST).await?;
+        s.login(address, password).await?;
+        s.examine(FOLDER).await?;
+        let mut mails = HashMap::new();
+        for ids in msgids.chunks(30) {
+            let uids = s.search_msgids(ids).await?;
+            if with_body {
+                for uid in uids {
+                    let (meta, raw) = s.fetch_body(uid).await?;
+                    mails.insert(meta.msgid, raw);
+                }
+            } else {
+                mails.extend(
+                    s.fetch_headers(&uids)
+                        .await?
+                        .into_iter()
+                        .map(|(meta, raw)| (meta.msgid, raw)),
+                );
+            }
+        }
+        let _ = s.logout().await;
+        Ok(mails)
     }
 
     async fn count(

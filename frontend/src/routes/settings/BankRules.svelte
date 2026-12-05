@@ -74,9 +74,34 @@
 		}
 	}
 	const patName = (p: Schemas['PatternOut']) => `${p.domain} · ${t(`pat.kind.${p.kind}` as Key)}`;
+	const exactRules = $derived(patterns.filter((p) => p.exact_subject));
+	const aiPatterns = $derived(patterns.filter((p) => !p.exact_subject));
 	const banks = $derived([...new Set(rules.map((rule) => rule.bank))]);
 	const chips = $derived([['all', t('rules.chip.all')], ...banks.map((b) => [b, b]), ['mod', ''], ['ignore', t('rules.chip.ignored')]]);
 </script>
+
+{#snippet patternSwitch(p: Schemas['PatternOut'], name: string)}
+	<button type="button" role="switch" aria-checked={enabled(p)} aria-label={t(enabled(p) ? 'rules.pat.on' : 'rules.pat.off', { name })} class="grid h-11 w-12 shrink-0 place-items-center" onclick={() => toggle(p)}>
+		<span class="relative h-6 w-11 rounded-full {enabled(p) ? 'bg-incf' : 'border border-line bg-surface2'}"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {enabled(p) ? 'right-0.5' : 'left-0.5'}"></span></span>
+	</button>
+{/snippet}
+
+{#if exactRules.length}
+	<section class="{card} mt-4" aria-labelledby="private-ignore-title">
+		<h2 id="private-ignore-title" class="text-lg font-semibold">{t('rules.private_ignore.title')}</h2>
+		<ul class="mt-2 divide-y divide-line/60">
+			{#each exactRules as p (p.id)}
+				<li class="flex min-h-14 items-center gap-3 py-2">
+					<div class="min-w-0 flex-1">
+						<p class="whitespace-pre-wrap break-words text-[15px] font-semibold">{p.exact_subject}</p>
+						<p class="mt-0.5 break-words text-xs text-muted">{p.domain}</p>
+					</div>
+					{@render patternSwitch(p, `${p.domain} · ${p.exact_subject}`)}
+				</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
 
 <section class="{card} mt-4">
 	<h2 class="text-lg font-semibold">{t('rules.defaults.title')}</h2>
@@ -171,9 +196,9 @@
 				<p class="mt-1 text-sm text-muted">{t('rules.pat.lead')}</p>
 			</div>
 		</div>
-		{#if !patterns.length}<p class="mt-3 text-sm">{t('rules.pat.empty')}</p>{/if}
+		{#if !aiPatterns.length}<p class="mt-3 text-sm">{t('rules.pat.empty')}</p>{/if}
 		<ul class="mt-3 divide-y divide-line/60">
-			{#each patterns as p (p.id)}
+			{#each aiPatterns as p (p.id)}
 				<li class="flex min-h-14 items-center gap-3 py-2">
 					<div class="min-w-0 flex-1">
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -183,9 +208,7 @@
 						</div>
 						<p class="num mt-0.5 text-xs text-muted">{p.domain}</p>
 					</div>
-					<button type="button" role="switch" aria-checked={enabled(p)} aria-label={t(enabled(p) ? 'rules.pat.on' : 'rules.pat.off', { name: patName(p) })} class="grid h-11 w-12 shrink-0 place-items-center" onclick={() => toggle(p)}>
-						<span class="relative h-6 w-11 rounded-full {enabled(p) ? 'bg-incf' : 'border border-line bg-surface2'}"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {enabled(p) ? 'right-0.5' : 'left-0.5'}"></span></span>
-					</button>
+					{@render patternSwitch(p, patName(p))}
 				</li>
 			{/each}
 		</ul>

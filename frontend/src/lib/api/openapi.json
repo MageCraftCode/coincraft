@@ -6323,6 +6323,88 @@
         }
       }
     },
+    "/review/bank/{id}/ignore-rule": {
+      "get": {
+        "operationId": "get_review_bank_id_ignore_rule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IgnorePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "post_review_bank_id_ignore_rule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveIgnore"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedIgnore"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/review/bank/{id}/link": {
       "post": {
         "summary": "Books a `posible_duplicado` mail into the chosen occurrence (409 `already_booked` when it is booked already).",
@@ -9748,6 +9830,44 @@
           }
         }
       },
+      "IgnoreMatch": {
+        "type": "object",
+        "required": [
+          "id",
+          "received"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received": {
+            "type": "string"
+          }
+        }
+      },
+      "IgnorePreview": {
+        "type": "object",
+        "required": [
+          "domain",
+          "subject",
+          "matches"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IgnoreMatch"
+            }
+          },
+          "subject": {
+            "type": "string"
+          }
+        }
+      },
       "ImportRunOut": {
         "type": "object",
         "required": [
@@ -11048,6 +11168,13 @@
           },
           "domain": {
             "type": "string"
+          },
+          "exact_subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present for a private ignore rule created from Review."
           },
           "failing": {
             "type": "integer",
@@ -12459,6 +12586,53 @@
           }
         },
         "additionalProperties": false
+      },
+      "SaveIgnore": {
+        "type": "object",
+        "required": [
+          "domain",
+          "subject",
+          "previewed_ids"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string"
+          },
+          "previewed_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Only the rows shown in the preview. Empty saves the rule for future mail only."
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SavedIgnore": {
+        "type": "object",
+        "required": [
+          "id",
+          "disabled",
+          "moved"
+        ],
+        "properties": {
+          "disabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "moved": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
       },
       "SecretOut": {
         "type": "object",
