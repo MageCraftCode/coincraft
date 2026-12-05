@@ -49,7 +49,7 @@ Compose-only knobs: the database and app have `mem_limit` 1g and 512m, volumes a
 Session lifetime (7 days idle, 30 days absolute), upload limits (10 MiB per file, 10 files per
 entry) and the default timezone/currency are built in, not configurable.
 Outgoing email (SMTP) is not instance-wide: each user configures it for their own notifications
-([Notifications](user-guide/notifications.md)). There are no password-reset emails: an admin creates a reset link by hand.
+([Set up email (SMTP)](user-guide/notifications.md#set-up-email-smtp)). There are no password-reset emails: an admin creates a reset link by hand.
 
 ## Docker secrets
 Files in `./secrets`, declared in `compose.yml`, mounted at `/run/secrets/<name>`.
