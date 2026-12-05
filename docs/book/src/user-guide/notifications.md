@@ -3,7 +3,7 @@
 Settings, Notifications. Each user enables the channels they want and can send a test message:
 - **In-app**: a list inside the app.
 - **Web Push**: needs https and the browser's permission. On iOS the app must be installed to the home screen. The server generates its own push key on first start.
-- **Email**: your own SMTP server (host, port, username, password, from and to address; Gmail works with an app password). Port 465 uses implicit TLS, other ports require STARTTLS, and the relay's certificate is verified: a relay without login or with a self-signed certificate does not work. SMTP is set per user, so each of you enters it (there is no instance default). The server refuses loopback and link-local addresses; a LAN relay is fine (the dev-only switch in [Configuration](../configuration.md) is about exchange-rate and import hosts, not SMTP).
+- **Email**: through your own SMTP account (Gmail, iCloud, Fastmail, your domain's mail host, a LAN relay). Step by step in [Set up email (SMTP)](#set-up-email-smtp).
 - **Telegram**: create a bot with [BotFather](https://t.me/BotFather) (the server needs outbound internet access to Telegram; each user saves their own Telegram settings. Prefer **one bot per user**: *Detect chat id* reads the most recent chat that wrote to the bot, so two people pressing it at once can bind an alert to the wrong chat. If you do share a bot, do the detection one person at a time), paste its token, send the bot a message and use "detect chat id".
 
 Notices: entry reminders, an account falling below its limit, budgets reaching 80 % and 100 %, a recurring entry created, the monthly report, a paused import or exchange-rate job, and the optional per-transaction alert. Items waiting in Review do **not** send a notice; they show as a count on the Review menu entry. Credentials are stored encrypted. A channel that keeps failing is paused and can be reactivated.
@@ -17,6 +17,54 @@ Off by default. Switch it on at the bottom of the Notifications tab and each tra
 - A foreign-currency card purchase is announced only when you confirm it in Review (before that no entry exists), see [Foreign currencies](foreign-currency.md).
 - A new [installment plan](installments.md) sends one message for the whole plan; a bulk bank import sends one summary ("12 movements imported") instead of one per entry.
 - A recurring entry gives a single notice when it is created, not an extra one on top of the alert.
+
+## Set up email (SMTP)
+CoinCraft does not send mail itself: it logs in to an SMTP server you already have, the same way a mail app does. SMTP is **per user** (there is no instance default and no `.env` setting), so each person fills in their own card. The *Monthly report by email* switch stays greyed out until this card is saved.
+
+1. Open **Settings → Notifications → Email (SMTP)**.
+2. Fill in the fields:
+
+   | Field | What to enter |
+   |---|---|
+   | **Server** | The SMTP host name of your provider, for example `smtp.gmail.com`. An IP address also works. |
+   | **Port** | `587` (STARTTLS) or `465` (TLS from the first byte). See [TLS](#tls-and-what-does-not-work). |
+   | **Username** | The login for that SMTP server; with most providers it is the full email address. |
+   | **Password** | An **app password** where the provider offers one (Gmail, iCloud, Fastmail, Yahoo), not your normal password. Stored encrypted and never shown again: the card then reads *Set · updated <date>*; use **Replace** to change it. |
+   | **Sender** | The *From* address. Use the account's own address (or an alias the provider lets it send as); many providers reject or rewrite any other one. |
+   | **Recipient** | Where the notices arrive. Can be the same address as the sender. |
+
+3. Press **Save changes**, then **Test**. A working setup shows *Test sent · <time>* and a test email arrives (check spam the first time). If it fails, the card shows the reason; see [Errors](#errors).
+4. Turn on the switch on the card if it is off, and optionally *Monthly report by email* below.
+
+### Common providers
+
+| Provider | Server | Port | Username | Password |
+|---|---|---|---|---|
+| Gmail / Google Workspace | `smtp.gmail.com` | 587 or 465 | full address | [app password](https://myaccount.google.com/apppasswords) (needs 2-Step Verification on) |
+| iCloud Mail | `smtp.mail.me.com` | 587 | full iCloud address | app-specific password from account.apple.com |
+| Fastmail | `smtp.fastmail.com` | 465 | full address | app password (Settings → Privacy & Security) |
+| Yahoo Mail | `smtp.mail.yahoo.com` | 465 or 587 | full address | app password |
+| Own domain / hosting | as given by your host | 587 or 465 | as given by your host | the mailbox password or an app password |
+
+Providers that only accept OAuth sign-in for SMTP (for example Microsoft accounts where basic authentication is turned off) cannot be used: CoinCraft logs in with username and password only (`PLAIN`/`LOGIN`). Use another account, or a relay that accepts a password.
+
+### TLS and what does not work
+- Port **465** uses implicit TLS; **every other port must offer STARTTLS**, or the connection is refused. There is no plain-text mode, so port 25 without STARTTLS does not work.
+- The server's certificate is verified against the **Server** name. A self-signed certificate, or entering an IP while the certificate names a host, fails with *Could not establish a secure connection*.
+- A login is required: a relay that accepts mail without username and password does not work.
+- The server must resolve to a reachable address. Loopback (`localhost`, `127.0.0.1`) and link-local addresses are refused because the app runs in a container where they mean the container itself; a relay on your LAN (`192.168.x.x`) is fine. The dev-only switch in [Configuration](../configuration.md) is about exchange-rate and import hosts, not SMTP.
+- The app container needs outbound access to the SMTP port; some home ISPs and cloud hosts block 25 and sometimes 465/587.
+
+### Errors
+| Message on the card | Meaning | What to do |
+|---|---|---|
+| The server rejected the username or password. | The server answered 530/534/535. | Check the username (usually the full address) and use an app password; with Gmail, 2-Step Verification must be on to create one. |
+| Could not establish a secure connection with the mail server. | TLS handshake failed. | Use 465 or 587 as the provider documents, check the host name matches the certificate, no self-signed certificates. |
+| The mail server is not reachable. | DNS lookup, connection or a 45-second send timed out. | Check the host name and port, and that the server can reach the internet on that port (`docker compose exec app getent hosts smtp.gmail.com`). |
+| That mail server address is not allowed. | The host resolves to loopback or link-local. | Use the relay's LAN or public address. |
+| The server rejected the message. | Permanent refusal after login, often the *Sender* address. | Use the account's own address as Sender. |
+
+Unreachable and TLS errors are retried; after the retries run out, and at once for a wrong password or a rejected message, the channel is marked failing and paused, and a notice tells you on your other channels. Fix the settings, press **Test**, then **Reactivate**.
 
 ## What the messages look like
 Email notices are sent as a short message with a plain-text version and a branded HTML version with the CoinCraft logo (the subject line is the notice text, in your language; HTML is escaped, so a merchant name cannot inject markup). Push carries the same text. The text is cleaned of control characters, so a merchant name cannot inject headers or formatting. The monthly report email says only that your report is ready.

@@ -107,9 +107,21 @@ Then create the first admin and put an HTTPS reverse proxy in front. The full gu
 
 The documentation is an mdBook in `docs/book` (`just docs` builds it; needs `mdbook`).
 
-- [Overview](docs/book/src/overview.md), [FAQ](docs/book/src/faq.md)
-- Running it: [Install](docs/book/src/install.md), [Configuration](docs/book/src/configuration.md), [Operations](docs/book/src/operations.md), [Security](docs/book/src/security.md)
-- [User guide](docs/book/src/user-guide/README.md), [adding a bank parser](docs/book/src/contributing-banks.md), [CHANGELOG](CHANGELOG.md)
+| Area | Topics |
+|---|---|
+| Getting started | [Overview](docs/book/src/overview.md), [FAQ](docs/book/src/faq.md), [User guide basics](docs/book/src/user-guide/README.md) |
+| Running it | [Install](docs/book/src/install.md), [Configuration](docs/book/src/configuration.md), [Operations and backups](docs/book/src/operations.md), [Security](docs/book/src/security.md), [Changelog](docs/book/src/changelog.md) |
+| Ledger | [Accounts, categories, tags](docs/book/src/user-guide/accounts.md), [Entries, transfers, splits](docs/book/src/user-guide/entries.md), [Installments](docs/book/src/user-guide/installments.md), [Foreign currencies](docs/book/src/user-guide/foreign-currency.md) |
+| Budgets and planning | [Budgets and recurring](docs/book/src/user-guide/budgets.md), [Planning](docs/book/src/user-guide/planning.md), [Financial month start](docs/book/src/user-guide/financial-month.md) |
+| Reports | [Graphs and export](docs/book/src/user-guide/graphs-export.md) |
+| Notifications | [Notifications](docs/book/src/user-guide/notifications.md), [Set up email (SMTP)](docs/book/src/user-guide/notifications.md#set-up-email-smtp) |
+| Sharing | [Sharing](docs/book/src/user-guide/sharing.md) |
+| Importing | [Import from a hosted service](docs/book/src/user-guide/import.md), [Bank-mail import](docs/book/src/user-guide/bank-mail.md), [Review](docs/book/src/user-guide/review.md) |
+| AI and agents | [AI assistant](docs/book/src/user-guide/assistant.md), [API tokens](docs/book/src/user-guide/api-tokens.md), [Agents (MCP)](docs/book/src/user-guide/agents-mcp.md) |
+| Account security | [Two-factor and sessions](docs/book/src/user-guide/two-factor.md), [Delete your data](docs/book/src/user-guide/danger-zone.md) |
+| Offline | [Offline reading (English)](docs/book/src/user-guide/offline.md), [Lectura sin conexión (Español)](docs/book/src/user-guide/offline.es.md) |
+| Administration | [Administration](docs/book/src/user-guide/admin.md) |
+| Contributing | [Contributing](docs/book/src/contributing.md), [Releases](docs/book/src/releases.md), [Adding a bank parser](docs/book/src/contributing-banks.md), [CHANGELOG](CHANGELOG.md) |
 
 ## Disclaimer
 
