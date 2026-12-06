@@ -2,7 +2,7 @@
 
 Settings, Notifications. Each user enables the channels they want and can send a test message:
 - **In-app**: a list inside the app.
-- **Web Push**: needs https and the browser's permission. On iOS the app must be installed to the home screen. The server generates its own push key on first start.
+- **Web Push**: needs HTTPS and the browser's permission. On iOS 16.4 or newer, open CoinCraft in Safari, choose **Share → Add to Home Screen**, and turn on **Open as Web App** if shown. Launch CoinCraft from its Home Screen icon, then choose **Enable on this device** in the Push notifications card. Use **Test** on the same card to verify delivery. The server generates its own push key on first start.
 - **Email**: through your own SMTP account (Gmail, iCloud, Fastmail, your domain's mail host, a LAN relay). Step by step in [Set up email (SMTP)](#set-up-email-smtp).
 - **Telegram**: create a bot with [BotFather](https://t.me/BotFather) (the server needs outbound internet access to Telegram; each user saves their own Telegram settings. Prefer **one bot per user**: *Detect chat id* reads the most recent chat that wrote to the bot, so two people pressing it at once can bind an alert to the wrong chat. If you do share a bot, do the detection one person at a time), paste its token, send the bot a message and use "detect chat id".
 

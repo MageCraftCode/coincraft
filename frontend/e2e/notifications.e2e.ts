@@ -18,6 +18,19 @@ const card = (page: Page, name: string) => page.getByRole('region', { name });
 // Status pills only: the secret fields also say "Sin configurar".
 const pills = (page: Page) => page.locator('section h2 + span');
 const channel = (kind: string, over: object = {}) => ({ kind, enabled: true, status: 'unset', last_error_code: null, last_delivery: null, config: {}, secret_updated: null, devices: [], ...over });
+const pushFixture = () => ({
+	endpoint: `https://push.example.test/${randomBytes(6).toString('hex')}`,
+	p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+	auth: randomBytes(16).toString('base64url')
+});
+const registerPushDevice = async (page: Page, label: string) => {
+	const res = await page.request.post('/api/me/push-subscriptions', {
+		data: { ...pushFixture(), label },
+		headers: { origin: origin() }
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+	return (await res.json()) as { id: string };
+};
 
 test('tab_empty_state', async ({ page }) => {
 	await user(page, 'empty');
@@ -137,19 +150,107 @@ test('telegram_detect', async ({ page }) => {
 	await expect(tg.getByRole('alert')).toContainText('No se encontró ningún mensaje para el bot.');
 });
 
-test('push_blocked_notice', async ({ page }) => {
-	await user(page, 'push');
-	await page.addInitScript(() => {
-		// Headless Chromium already reports 'denied'; force 'default' so the click path is the one exercised.
-		Object.defineProperty(Notification, 'permission', { get: () => 'default' });
-		Notification.requestPermission = () => Promise.resolve('denied');
+for (const permission of ['denied', 'default'] as const) {
+	test(`push explains ${permission === 'denied' ? 'blocked' : 'dismissed'} permission`, async ({ page }) => {
+		await user(page, `push-${permission}`);
+		await page.addInitScript((decision) => {
+			// Headless Chromium already reports 'denied'; force 'default' so the click path is exercised.
+			Object.defineProperty(Notification, 'permission', { get: () => 'default' });
+			Notification.requestPermission = () => Promise.resolve(decision);
+		}, permission);
+		await open(page);
+		const push = card(page, 'Notificaciones push');
+		await push.getByRole('button', { name: 'Activar en este dispositivo' }).click();
+		await expect(push.getByRole('alert')).toContainText(permission === 'denied' ? 'bloqueadas las notificaciones' : 'No se concedió el permiso');
+		await expect(push.getByRole('button', { name: 'Volver a activar' })).toBeVisible();
 	});
+}
+
+for (const otherDevice of [false, true]) {
+	test(`push enrolls the current device ${otherDevice ? 'alongside another' : 'first'}`, async ({ page }) => {
+		await user(page, otherDevice ? 'push-second' : 'push-first');
+		if (otherDevice) await registerPushDevice(page, 'Otro dispositivo');
+		await page.addInitScript(({ endpoint, p256dh, auth }) => {
+			Object.defineProperty(navigator, 'standalone', { value: true });
+			let allowed = false;
+			Object.defineProperty(Notification, 'permission', { get: () => allowed ? 'granted' : 'default' });
+			Notification.requestPermission = async () => {
+				if (!navigator.userActivation.isActive) throw new Error('Missing user activation');
+				allowed = true;
+				return 'granted';
+			};
+			const decode = (value: string) => Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0)).buffer;
+			let subscription: object | null = null;
+			const registration = {
+				pushManager: {
+					getSubscription: async () => subscription,
+					subscribe: async () => {
+						if (!allowed) throw new Error('Missing notification permission');
+						subscription = { endpoint, getKey: (name: string) => decode(name === 'p256dh' ? p256dh : auth) };
+						return subscription;
+					}
+				}
+			};
+			Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(registration) });
+			Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => registration });
+		}, pushFixture());
+		await open(page);
+		const push = card(page, 'Notificaciones push');
+		if (otherDevice) await expect(push.getByText('Otro dispositivo')).toBeVisible();
+		await push.getByRole('button', { name: 'Activar en este dispositivo' }).click();
+		await expect(push.getByText('Este dispositivo', { exact: true })).toBeVisible();
+		await expect(push.getByRole('listitem')).toHaveCount(otherDevice ? 2 : 1);
+		await expect(push.getByRole('button', { name: 'Activar en este dispositivo' })).toHaveCount(0);
+		await expect(push.getByRole('button', { name: 'Probar' })).toBeEnabled();
+	});
+}
+
+test('push offers re-enrollment for a stale browser subscription', async ({ page }) => {
+	await user(page, 'push-stale');
+	const { id } = await registerPushDevice(page, 'Suscripción anterior');
+	await page.addInitScript((deviceId) => {
+		localStorage.setItem('pw.push.id', deviceId);
+		Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+		Object.defineProperty(navigator.serviceWorker, 'getRegistration', {
+			value: async () => ({ pushManager: { getSubscription: async () => null } })
+		});
+	}, id);
 	await open(page);
 	const push = card(page, 'Notificaciones push');
-	await push.getByRole('button', { name: 'Activar en este dispositivo' }).click();
-	await expect(push.getByRole('alert')).toContainText('bloqueadas las notificaciones');
-	await expect(push.getByRole('button', { name: 'Volver a activar' })).toBeVisible();
+	await expect(push.getByRole('alert')).toContainText('Este dispositivo ya no está suscrito.');
+	await expect(push.getByText('Este dispositivo', { exact: true })).toHaveCount(0);
+	await expect(push.getByRole('button', { name: 'Volver a activar' })).toBeEnabled();
 });
+
+test('push reports an unavailable worker and allows retry', async ({ page }) => {
+	await user(page, 'push-worker');
+	await page.addInitScript(() => {
+		Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+		Object.defineProperty(navigator.serviceWorker, 'ready', { value: new Promise(() => {}) });
+	});
+	await open(page);
+	await page.clock.install();
+	const push = card(page, 'Notificaciones push');
+	await push.getByRole('button', { name: 'Activar en este dispositivo' }).click();
+	await expect(push.getByRole('button', { name: 'Procesando…' })).toBeDisabled();
+	await page.clock.fastForward(5000);
+	await expect(push.getByRole('alert')).toContainText('Vuelve a abrir CoinCraft');
+	await expect(push.getByRole('button', { name: 'Volver a activar' })).toBeEnabled();
+});
+
+for (const iphoneTab of [false, true]) {
+	test(`push offers guidance ${iphoneTab ? 'in an iPhone browser tab' : 'without Web Push support'}`, async ({ page }) => {
+		await user(page, iphoneTab ? 'push-tab' : 'push-unsupported');
+		await page.addInitScript((tab) => {
+			if (tab) Object.defineProperty(navigator, 'standalone', { value: false });
+			else Reflect.deleteProperty(window, 'PushManager');
+		}, iphoneTab);
+		await open(page);
+		const push = card(page, 'Notificaciones push');
+		await expect(push.getByRole('alert')).toContainText(iphoneTab ? 'Compartir › Añadir a pantalla de inicio' : 'Este navegador no admite notificaciones push.');
+		await expect(push.getByRole('button', { name: /Activar en este dispositivo|Volver a activar/ })).toHaveCount(0);
+	});
+}
 
 test('monthly_report_toggle', async ({ page }) => {
 	await user(page, 'report');
@@ -211,14 +312,7 @@ test('logout_deletes_subscription_even_if_unsubscribe_fails', async ({ page }) =
 
 test('logout_removes_server_row', async ({ page }) => {
 	const u = await user(page, 'outreal');
-	const b64 = (b: Buffer) => b.toString('base64url');
-	const ecdh = createECDH('prime256v1');
-	const res = await page.request.post('/api/me/push-subscriptions', {
-		data: { endpoint: `https://push.example.test/${randomBytes(6).toString('hex')}`, p256dh: b64(ecdh.generateKeys()), auth: b64(randomBytes(16)), label: 'Chrome · Linux' },
-		headers: { origin: origin() }
-	});
-	expect(res.ok(), await res.text()).toBe(true);
-	const { id } = (await res.json()) as { id: string };
+	const { id } = await registerPushDevice(page, 'Chrome · Linux');
 	await page.goto('/');
 	await page.evaluate((v) => localStorage.setItem('pw.push.id', v), id);
 	if (test.info().project.name === 'mobile') await page.getByRole('button', { name: 'Abrir menú' }).click();
