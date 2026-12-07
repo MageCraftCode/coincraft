@@ -4,6 +4,8 @@ Open Review from the main navigation. It is the queue for bank-mail items that n
 
 The tabs: **To review** (booked from a mail, waiting for you to accept or change the category), **Not understood** (a mail from a supported bank no parser recognised: create the movement by hand or ignore it), **Unassigned account** (a card without a CoinCraft account, or a foreign-currency purchase waiting for its amount), **To decide** (mails that disagree about the account, or fit several planned charges) and **Ignored**.
 
+The number on **Review** in the sidebar is the sum of the numbers on the first four tabs, so it is what you can act on now. **To review** only counts the selected period, accounts you have not hidden and accounts you can edit (entries in accounts shared with you as view only are listed but not counted). When more entries wait elsewhere, two lines under the tabs say so: *N more to review in other periods* has a **Show** button that switches to a range covering them, and *N more in hidden accounts* has a **Show** button that opens the accounts panel (it hides or shows nothing by itself). **Ignored** mails and the "before the start date" lists are not counted. Each queue counts at most 200 mails, like its list.
+
 SINPE, transfer, account-movement and card-payment emails that are not read automatically appear in **Not understood**. Create the movement by hand there, or build a private pattern for your bank's domain as described in [Bank-mail import](bank-mail.md).
 
 ![The Review queue in a wide window: the list on the left and the selected item with its category choices on the right](../images/review.png)

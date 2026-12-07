@@ -40,10 +40,12 @@ test('accept_clears', async ({ page }, info) => {
 	await page.goto('/review');
 	const row = page.getByRole('listitem').filter({ hasText: 'E2E review one' });
 	await expect(row).toBeVisible();
-	await expect(page.getByText('This period: 1 · Total: 2')).toBeVisible();
+	// The badge is what the tab holds (1); the older entry is in another period and the page says so.
 	await expect(page.getByRole('heading', { name: 'To review · 1' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'To review · 1' })).toBeVisible();
+	await expect(page.getByTestId('review-elsewhere')).toContainText('1 more to review in another period');
 	const reviewNav = await openReviewNav(page, info);
-	await expect(reviewNav).toContainText('2');
+	await expect(reviewNav).toHaveText(/Review\s*1/);
 	if (isMobile(info)) await page.keyboard.press('Escape');
 	const accepted = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes('/api/entries/'));
 	if (isMobile(info)) {
@@ -54,10 +56,10 @@ test('accept_clears', async ({ page }, info) => {
 	}
 	await accepted;
 	await expect(row).toHaveCount(0);
-	await expect(page.getByText('This period: 0 · Total: 1')).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'To review · 0' })).toBeVisible();
 	if (isMobile(info)) await page.getByRole('button', { name: 'Open menu' }).click();
-	await expect(reviewNav).toHaveText(/Review\s*1/);
+	await expect(reviewNav).toHaveText(/^\s*Review\s*$/);
+	await expect(page.getByTestId('review-elsewhere')).toContainText('1 more to review in another period');
 	const saved = await page.request.get(`/api/entries?month=${crToday().slice(0, 7)}`, { headers: { origin: origin(info) } });
 	expect((await saved.json() as { id: string; review_state: string }[]).find((item) => item.id === created.id)).toMatchObject({ review_state: 'none' });
 });
@@ -102,4 +104,82 @@ test('view_only_cannot_accept', async ({ page }, info) => {
 		await expect(panel.getByText('Detail · E2E view-only review')).toBeVisible();
 		await expect(panel.getByText('Read-only: account shared with you without edit permission')).toBeVisible();
 	}
+});
+
+test('other_period_only_leaves_the_badge_empty_and_show_goes_there', async ({ page }, info) => {
+	const { account, category, entry } = await setup(page, info, 'other-period');
+	const food = await category('E2E Food');
+	await entry(account.id, food.id, 'E2E elsewhere', olderDate());
+	await page.goto('/review');
+	await expect(page.getByRole('tab', { name: 'To review · 0' })).toBeVisible();
+	const line = page.getByTestId('review-elsewhere');
+	await expect(line).toContainText('1 more to review in another period');
+	await expect(page.getByTestId('review-hidden')).toHaveCount(0);
+	const nav = await openReviewNav(page, info);
+	await expect(nav).toHaveText(/^\s*Review\s*$/);
+	if (isMobile(info)) await page.keyboard.press('Escape');
+	const show = line.getByRole('button', { name: /^Show/ });
+	expect((await show.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	await show.click();
+	await expect(page.getByRole('listitem').filter({ hasText: 'E2E elsewhere' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'To review · 1' })).toBeVisible();
+	await expect(line).toHaveCount(0);
+	await expect(await openReviewNav(page, info)).toHaveText(/Review\s*1/);
+});
+
+test('hidden_account_is_a_line_not_a_badge_and_show_opens_the_panel_without_changing_it', async ({ page }, info) => {
+	const { account, category, entry } = await setup(page, info, 'hidden');
+	const food = await category('E2E Food');
+	await entry(account.id, food.id, 'E2E in hidden');
+	await call(page, info, 'patch', '/api/me', { hidden_accounts: [account.id] });
+	await page.goto('/review');
+	await expect(page.getByRole('tab', { name: 'To review · 0' })).toBeVisible();
+	const line = page.getByTestId('review-hidden');
+	await expect(line).toContainText('1 more in a hidden account');
+	await expect(page.getByTestId('review-elsewhere')).toHaveCount(0);
+	await expect(await openReviewNav(page, info)).toHaveText(/^\s*Review\s*$/);
+	if (isMobile(info)) await page.keyboard.press('Escape');
+	await line.getByRole('button', { name: /^Show/ }).click();
+	const panel = page.getByRole('dialog', { name: 'Period and accounts' });
+	await expect(panel).toBeVisible();
+	const stored = async () => ((await (await page.request.get('/api/me')).json()) as { hidden_accounts: string[] }).hidden_accounts;
+	expect(await stored()).toEqual([account.id]); // opening the panel changes nothing
+	await panel.getByRole('switch', { name: 'Include E2E Review' }).click();
+	await expect(page.getByRole('listitem').filter({ hasText: 'E2E in hidden' })).toBeVisible();
+	await expect(line).toHaveCount(0);
+	await expect(page.getByRole('tab', { name: 'To review · 1' })).toBeVisible();
+	await expect.poll(stored).toEqual([]);
+});
+
+test('view_only_entries_do_not_count', async ({ page }, info) => {
+	const owner = await makeUser(page, uniq(`e2e-review-vo-owner-${info.project.name}@example.test`));
+	const viewer = await makeUser(page, uniq(`e2e-review-vo-viewer-${info.project.name}@example.test`));
+	await page.request.post('/api/auth/login', { data: owner, headers: { origin: origin(info) } });
+	const account = (await call(page, info, 'post', '/api/accounts', { name: 'E2E View count', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	const category = (await call(page, info, 'post', '/api/categories', { name: 'E2E Food', kind: 'expense' })) as { id: string };
+	const created = (await call(page, info, 'post', '/api/entries', { kind: 'expense', amount: '10', account_id: account.id, category_id: category.id, occurred_at: crAt('10:00'), description: 'E2E view count', idempotency_key: crypto.randomUUID() })) as { id: string };
+	await call(page, info, 'patch', `/api/entries/${created.id}`, { review_state: 'guessed' });
+	await call(page, info, 'put', `/api/accounts/${account.id}/shares`, { email: viewer.email, permission: 'view' });
+	await page.request.post('/api/auth/login', { data: viewer, headers: { origin: origin(info) } });
+	await page.goto('/review');
+	await expect(page.getByRole('listitem').filter({ hasText: 'E2E view count' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'To review · 0' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'To review · 0' })).toBeVisible();
+	await expect(await openReviewNav(page, info)).toHaveText(/^\s*Review\s*$/);
+});
+
+test('badge_tab_and_header_agree', async ({ page }, info) => {
+	const { account, category, entry } = await setup(page, info, 'agree');
+	const food = await category('E2E Food');
+	await entry(account.id, food.id, 'E2E agree one');
+	await entry(account.id, food.id, 'E2E agree two');
+	await page.goto('/review');
+	await expect(page.getByRole('heading', { name: 'To review · 2' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'To review · 2' })).toBeVisible();
+	await expect(page.getByTestId('review-elsewhere')).toHaveCount(0);
+	await expect(page.getByTestId('review-hidden')).toHaveCount(0);
+	await expect(await openReviewNav(page, info)).toHaveText(/Review\s*2/);
+	// every page shows the same badge, not only Review
+	await page.goto('/expenses');
+	await expect(await openReviewNav(page, info)).toHaveText(/Review\s*2/);
 });

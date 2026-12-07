@@ -112,6 +112,9 @@ export function setRange(from: string, to: string): void {
 	save();
 }
 
+/** A page asks the Shell on screen to open the accounts panel, where accounts are hidden or shown. */
+export const panelRequest = $state({ n: 0 });
+
 let edits = 0;
 /** Taken before reading `GET /me`: its answer is stale if a save was pending then, or a toggle came after. */
 export const excludedSnapshot = (): number => (saveExcluded.busy() ? -1 : edits);

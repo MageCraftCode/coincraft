@@ -5,7 +5,7 @@
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, t, type Key } from '#lib/i18n.svelte.ts';
 	import { formatMoney, fromUnits, parseKeypad, rate, units, unsigned } from '#lib/money.ts';
-	import { period, rangeQuery } from '#lib/period.svelte.ts';
+	import { panelRequest, period, rangeQuery, setRange } from '#lib/period.svelte.ts';
 	import { loadSummary, summary } from '#lib/summary.svelte.ts';
 	import { iconFor } from '#lib/categoryIcons.ts';
 	import CategoryGrid from '#lib/ui/CategoryGrid.svelte';
@@ -129,7 +129,6 @@
 		await act('all', () => ok(client.POST('/review/bank/dismiss-ignored')));
 	}
 	const reviewed = $derived(entries.filter((entry) => entry.review_state !== 'none'));
-	const total = $derived(summary.data?.to_review ?? 0);
 	const dateOrTime = (entry: Schemas['EntryOut']) => entry.time_known ? entry.when : entry.when.split(' ')[0];
 	const money = (entry: Schemas['EntryOut']) => formatMoney(unsigned(entry.amount), entry.currency, i18n.lang);
 	const kindLabel = (entry: Schemas['EntryOut']) => entry.kind === 'transfer' ? t('lists.transfer') : t(entry.kind === 'expense' ? 'review.kind_expense' : 'review.kind_income');
@@ -141,6 +140,9 @@
 		return `${name(from)} › ${name(to)}`;
 	}
 	const writable = (entry: Schemas['EntryOut']) => accounts.some((a) => a.id === entry.account_id && a.access !== 'view');
+	// What the badge counts: view-only accounts can be listed but not acted on. The server's counts come with the summary (absent in an old cached one).
+	const actionable = $derived(reviewed.filter(writable));
+	const more = $derived(summary.data?.review);
 	const categoriesFor = (entry: Schemas['EntryOut']) => categories.filter((category) => category.kind === entry.kind && !category.archived && !category.system);
 	const categoryFor = (entry: Schemas['EntryOut']) => categories.find((category) => category.id === (categoryIds[entry.id] || entry.category?.id));
 	const accountFor = (entry: Schemas['EntryOut']) => accounts.find((account) => account.id === entry.account_id);
@@ -244,7 +246,7 @@
 			? t('rules.private_ignore.disabled')
 			: t(out.moved ? 'rules.private_ignore.moved' : 'rules.private_ignore.saved', { n: String(out.moved) });
 		try {
-			await loadBank();
+			await Promise.all([loadBank(), loadSummary()]); // the moved mails leave the tab and the badge
 		} catch (err) {
 			actionError = errorText(codeOf(err));
 		}
@@ -351,7 +353,7 @@
 	const usesModel = $derived(assistant?.active === 'compatible' ? assistant.endpoint_model : assistant?.model);
 	const formCategories = $derived(categories.filter((c) => c.kind === form.kind && !c.archived && !c.system));
 	const tabs = $derived<[string, string][]>([
-		['revisar', t('rq.tab_review', { n: String(reviewed.length) })],
+		['revisar', t('rq.tab_review', { n: String(actionable.length) })],
 		['sin', t('rq.tab_unparsed', { n: String(queues.unparsed.length) })],
 		['cuenta', t('rq.tab_unmapped', { n: String(queues.unmapped.length) })],
 		['decidir', t('rq.tab_decide', { n: String(queues.ambiguous.length) })],
@@ -448,8 +450,19 @@
 			{#if notice}<p role="status" class="mx-4 mt-3 text-sm font-medium text-inc" data-testid="rq-notice">{notice}</p>{/if}
 			<div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}">
 			{#if tab === 'revisar'}
-			<p class="px-4 py-3 text-sm text-muted">{t('review.period_total', { n: String(reviewed.length), total: String(total) })}</p>
-			<h2 class="px-4 pb-1.5 text-sm text-muted">{t('review.heading', { n: String(reviewed.length) })}</h2>
+			{#if more?.other_periods}
+				<p class="mx-2 mt-2 flex min-h-11 items-center justify-between gap-3 px-2 text-sm text-muted" data-testid="review-elsewhere">
+					<span>{t(more.other_periods === 1 ? 'review.elsewhere_one' : 'review.elsewhere', { n: String(more.other_periods) })}</span>
+					<button type="button" class="{bigBtn} shrink-0 text-acct hover:bg-surface2" aria-label="{t('review.show')}: {t(more.other_periods === 1 ? 'review.elsewhere_one' : 'review.elsewhere', { n: String(more.other_periods) })}" onclick={() => more.other_from && more.other_to && setRange(more.other_from, more.other_to)}>{t('review.show')}</button>
+				</p>
+			{/if}
+			{#if more?.hidden}
+				<p class="mx-2 flex min-h-11 items-center justify-between gap-3 px-2 text-sm text-muted" data-testid="review-hidden">
+					<span>{t(more.hidden === 1 ? 'review.hidden_one' : 'review.hidden', { n: String(more.hidden) })}</span>
+					<button type="button" class="{bigBtn} shrink-0 text-acct hover:bg-surface2" aria-label="{t('review.show')}: {t(more.hidden === 1 ? 'review.hidden_one' : 'review.hidden', { n: String(more.hidden) })}" onclick={() => panelRequest.n++}>{t('review.show')}</button>
+				</p>
+			{/if}
+			<h2 class="px-4 pb-1.5 pt-2 text-sm text-muted">{t('review.heading', { n: String(actionable.length) })}</h2>
 			{#if !reviewed.length}
 				<p class="p-4 text-muted">{t('lists.empty')}</p>
 			{:else}
