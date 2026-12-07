@@ -36,6 +36,7 @@ test('transfer_third_decimal_disables_save', async ({ page }, info: TestInfo) =>
 	const expense = page.getByRole('dialog', { name: 'New expense' });
 	await typeAmount(expense, '700,005');
 	await expect(expense.getByLabel('Amount', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+	await expect(expense.getByText('Enter a valid amount.')).toBeVisible();
 	await expect(expense.getByRole('button', { name: /^Save/ })).toBeDisabled();
 });
 
