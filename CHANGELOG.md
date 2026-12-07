@@ -28,11 +28,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Show planned** is on by default. With it on, period totals and what is left, graphs, budget spending and limits, Planning and exports made in the app include entries with a future date and recurring ones not yet created, so the numbers can change after upgrading without any change in your data. Turn it off in the top bar to see only what has happened. Account balances and budget alerts keep counting only what has happened. API and MCP clients that do not send the parameter get the same numbers as before. Exports made in the app use the selected period by default, and `/entries` opens All movements.
 - Contributor rules: how to take, update and close an issue.
 - Issue and pull request templates with acceptance criteria, and the security defaults decision for encrypted dumps and TLS to PostgreSQL ([ADR 0006](docs/adr/0006-security-defaults.md)). Documentation only.
 
 ### Upgrading
 
+- With **Show planned** on by default, totals, graphs, budgets, Planning and exports in the app now include future and not-yet-created recurring entries, so numbers can differ from before the upgrade; turn it off in the top bar to see only what has happened.
 - Migration 0059 restricts Review ignore rules to their owners and prevents duplicate rules for the same sender domain and subject.
 - Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command. Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing provider-assigned users to create an account on first sign-in. Already-linked users can sign in when the provider reports a verified email.
 - Existing stacks can keep PostgreSQL 17 and their plain database connection. Moving to PostgreSQL 18 with TLS is optional (dump and restore into a new volume, keeping the old one for rollback): see [Operations](docs/book/src/operations.md#moving-to-postgresql-18-and-tls-optional). New installs run `deploy/setup-db-tls.sh` before the first start, as the [install guide](docs/book/src/install.md#encrypted-database-connection-new-installs-recommended) describes.
