@@ -145,14 +145,18 @@ test('donut_desktop_only', async ({ page }, info) => {
 	else await expect(donut).toHaveCount(0);
 });
 
-test('incomes_list_and_legacy_redirect', async ({ page }, info) => {
+test('incomes_and_all_movements_lists', async ({ page }, info) => {
 	const { category, entry } = await setup(page, info, 'income');
 	const pay = (await category('E2E Pay', 'income')).id;
+	const food = (await category('E2E Food')).id;
 	await entry('income', pay, '900', crAt('00:09'), { description: 'E2E salary' });
+	await entry('expense', food, '15', crAt('00:10'), { description: 'E2E lunch' });
 	await page.goto('/incomes');
 	await expect(page.getByRole('button', { name: /E2E salary/ })).toContainText(money('900', 'CRC'));
 	await page.goto('/entries');
-	await expect(page).toHaveURL(/\/expenses$/);
+	await expect(page.getByRole('heading', { name: 'All movements', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: /E2E salary/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /E2E lunch/ })).toBeVisible();
 });
 
 test('search_ignores_accents', async ({ page }, info) => {

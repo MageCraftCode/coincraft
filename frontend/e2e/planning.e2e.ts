@@ -86,8 +86,11 @@ test('planning_shows_future_expense_and_balance', async ({ page }, info) => {
 	while (await next.isEnabled()) await next.click();
 	await expect(page.getByTestId('planning-range')).toHaveText(new RegExp(` – ${label(24)}$`));
 	await expect(page.getByRole('button', { name: 'Previous planning window' })).toBeEnabled();
-	// Tapping an upcoming entry opens it.
-	await page.getByRole('button', { name: /E2E Planning/ }).click();
+	const upcoming = page.getByRole('button', { name: /E2E Planning/ });
+	await expect(upcoming).toHaveCount(0);
+	// Reload the default window to open the entry in its own period.
+	await page.reload();
+	await upcoming.click();
 	await expect(page.getByRole('dialog', { name: 'Edit entry' }).getByLabel('Amount')).toHaveValue('300.00');
 });
 

@@ -49,6 +49,7 @@ export type OfflineEntry = Pick<
 	category?: OfflineCategoryRef | null;
 	installment?: OfflineInstallment | null;
 	occurrence_date?: Schemas['EntryOut']['occurrence_date'];
+	projection?: Schemas['EntryOut']['projection'];
 	split_parent_id?: Schemas['EntryOut']['split_parent_id'];
 	transfer_pair_id?: Schemas['EntryOut']['transfer_pair_id'];
 };
@@ -79,6 +80,7 @@ export type OfflineSnapshot = {
 	summaryExclude: string;
 	entries: OfflineEntry[];
 	summary: Schemas['SummaryOut'] | null;
+	summaryWithPlanned?: Schemas['SummaryOut'] | null;
 	accounts: OfflineAccount[];
 	categories: OfflineCategory[];
 	tags: OfflineTag[];
@@ -191,6 +193,7 @@ export function offlineEntry(entry: Schemas['EntryOut']): OfflineEntry {
 		...(entry.category === undefined ? {} : { category: entry.category === null ? null : offlineCategoryRef(entry.category) }),
 		...(entry.installment === undefined ? {} : { installment: entry.installment === null ? null : offlineInstallment(entry.installment) }),
 		...(entry.occurrence_date !== undefined ? { occurrence_date: entry.occurrence_date } : {}),
+		...(entry.projection ? { projection: { freq: entry.projection.freq, variable: entry.projection.variable } } : {}),
 		...(entry.split_parent_id !== undefined ? { split_parent_id: entry.split_parent_id } : {}),
 		...(entry.transfer_pair_id !== undefined ? { transfer_pair_id: entry.transfer_pair_id } : {})
 	};

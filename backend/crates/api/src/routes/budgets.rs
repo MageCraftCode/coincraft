@@ -4,7 +4,7 @@
 use crate::{
     AppState,
     budgets::{Level, MonthState, chain, spent_by_day},
-    db::as_user,
+    db::{as_user, as_user_snapshot},
     error::{ApiJson, ApiPath, ApiQuery, AppError},
     money,
     period::{label_of, period_bounds, period_start},
@@ -23,6 +23,8 @@ use uuid::Uuid;
 pub struct MonthQuery {
     /// `YYYY-MM`: the financial period starting in that month; the current period when absent.
     month: Option<String>,
+    /// Include planned expenses in period spending.
+    include_planned: Option<bool>,
 }
 
 #[derive(Deserialize, utoipa::IntoParams)]
@@ -252,9 +254,10 @@ pub(crate) async fn compute(
     start_day: u32,
     now: OffsetDateTime,
     bs: &[Budget],
-    since: Date,
-    until: Date,
+    months: std::ops::RangeInclusive<Date>,
+    include_planned: bool,
 ) -> Result<Vec<Computed>, AppError> {
+    let (since, until) = months.into_inner();
     let ids: Vec<Uuid> = bs.iter().map(|b| b.id).collect();
     let rows = sqlx::query!(
         "SELECT budget_id, from_month, amount, carry, category_id, account_ids
@@ -305,13 +308,15 @@ pub(crate) async fn compute(
     let (Some(from), Some(to)) = (from, to) else {
         return Err(AppError::Validation("invalid_date"));
     };
-    let entries = sharing::entries_where(
+    let entries = super::planned_entries::load(
         tx,
         &Filter {
             from: Some(from),
             to: Some(to),
             ..Filter::default()
         },
+        now,
+        Some(include_planned),
     )
     .await?;
     let overrides = sqlx::query!(
@@ -337,6 +342,7 @@ pub(crate) async fn compute(
                         v.account_ids.as_deref(),
                         &zone,
                         now,
+                        include_planned,
                     )
                     .into_iter()
                     .filter(|(d, _)| {
@@ -407,7 +413,7 @@ pub async fn list(
         Some(m) => parse_month(m)?,
         None => this_month(now, &u.timezone, u.month_start_day),
     };
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let bs = load(&mut tx, None).await?;
     let comp = compute(
         &mut tx,
@@ -415,8 +421,8 @@ pub async fn list(
         u.month_start_day,
         now,
         &bs,
-        month,
-        month,
+        month..=month,
+        q.include_planned.unwrap_or(false),
     )
     .await?;
     tx.commit().await?;
@@ -441,7 +447,7 @@ pub async fn get_one(
         Some(m) => parse_month(m)?,
         None => this_month(now, &u.timezone, u.month_start_day),
     };
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let bs = load(&mut tx, Some(id)).await?;
     let b = bs.first().ok_or(AppError::NotFound)?;
     let c = compute(
@@ -450,8 +456,8 @@ pub async fn get_one(
         u.month_start_day,
         now,
         &bs,
-        plus_months(month, -11)?,
-        month,
+        plus_months(month, -11)?..=month,
+        q.include_planned.unwrap_or(false),
     )
     .await?
     .pop()
@@ -751,7 +757,7 @@ pub async fn hint(
     )
     .await?;
     tx.commit().await?;
-    let days = spent_by_day(&entries, q.category, None, &zone(&u.timezone), now);
+    let days = spent_by_day(&entries, q.category, None, &zone(&u.timezone), now, false);
     let mut sums = Vec::new();
     for i in 0..HINT_MONTHS {
         let m = plus_months(first, i)?;

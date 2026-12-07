@@ -13,6 +13,8 @@ pub struct DaySum {
     pub date: Date,
     pub expenses: Decimal,
     pub incomes: Decimal,
+    pub planned_expenses: Decimal,
+    pub planned_incomes: Decimal,
 }
 
 #[derive(Debug, PartialEq)]
@@ -48,9 +50,8 @@ pub enum Count {
 /// Two-sided transfers, adjustments and split parents are skipped (the parts count); a
 /// one-sided transfer, or one whose other leg is in an excluded account, counts by its sign. `amount` is the positive magnitude in the main
 /// currency, rounded to 2 dp per entry so a total equals the sum of its rows.
-pub fn count(e: &ViewEntry, zone: &Tz, now: OffsetDateTime) -> Count {
-    // Future-dated entries are planned, not spent .
-    if e.occurred_at > now {
+pub fn count(e: &ViewEntry, zone: &Tz, now: OffsetDateTime, include_planned: bool) -> Count {
+    if e.is_planned(now) && !(include_planned && e.is_income_or_expense()) {
         return Count::Skip;
     }
     let expense = match e.kind.as_str() {
@@ -84,18 +85,29 @@ pub fn summarize(
     to: Date,
     tz: &str,
     now: OffsetDateTime,
+    include_planned: bool,
 ) -> Summary {
     let zone = Tz::parse_or_utc(tz);
-    let mut days: BTreeMap<Date, (Decimal, Decimal)> =
-        std::iter::successors(Some(from), |d| d.next_day())
-            .take_while(|d| *d < to)
-            .map(|d| (d, Default::default()))
-            .collect();
+    let mut days: BTreeMap<Date, DaySum> = std::iter::successors(Some(from), |d| d.next_day())
+        .take_while(|d| *d < to)
+        .map(|date| {
+            (
+                date,
+                DaySum {
+                    date,
+                    expenses: Decimal::ZERO,
+                    incomes: Decimal::ZERO,
+                    planned_expenses: Decimal::ZERO,
+                    planned_incomes: Decimal::ZERO,
+                },
+            )
+        })
+        .collect();
     let mut cats: HashMap<(Option<Uuid>, &'static str), CatSum> = HashMap::new();
     let (mut expenses, mut incomes) = (Decimal::ZERO, Decimal::ZERO);
     let mut missing_rate = 0;
     for e in entries {
-        let (day, is_expense, mag) = match count(e, &zone, now) {
+        let (day, is_expense, mag) = match count(e, &zone, now, include_planned) {
             Count::Skip => continue,
             Count::MissingRate => {
                 missing_rate += 1;
@@ -107,16 +119,22 @@ pub fn summarize(
                 amount,
             } => (day, expense, amount),
         };
-        if day < from || day >= to {
+        let Some(d) = days.get_mut(&day) else {
             continue;
-        }
+        };
+        let planned = e.is_planned(now);
         let kind = if is_expense { "expense" } else { "income" };
-        let d = days.entry(day).or_default();
         if is_expense {
-            d.0 += mag;
+            d.expenses += mag;
+            if planned {
+                d.planned_expenses += mag;
+            }
             expenses += mag;
         } else {
-            d.1 += mag;
+            d.incomes += mag;
+            if planned {
+                d.planned_incomes += mag;
+            }
             incomes += mag;
         }
         let id = crate::graphs::cat_key(e);
@@ -141,14 +159,7 @@ pub fn summarize(
     Summary {
         expenses,
         incomes,
-        days: days
-            .into_iter()
-            .map(|(date, (expenses, incomes))| DaySum {
-                date,
-                expenses,
-                incomes,
-            })
-            .collect(),
+        days: days.into_values().collect(),
         categories,
         missing_rate,
     }
@@ -201,6 +212,7 @@ mod tests {
             original: None,
             installment: None,
             rule: None,
+            projection: None,
             category: cat.map(|n| ViewCategory {
                 id: Uuid::from_u128(u128::from(n.as_bytes()[0])),
                 name: n.into(),
@@ -230,11 +242,11 @@ mod tests {
     #[test]
     fn late_evening_stays_on_local_day() {
         let e = [exp(dd("-100"), "2026-10-31T23:30:00-06:00")];
-        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         let last = s.days.last().unwrap();
         assert_eq!((last.date, last.expenses), (d("2026-10-31"), dd("100")));
         assert_eq!(s.expenses, dd("100"));
-        let nov = summarize(&e, d("2026-11-01"), d("2026-12-01"), TZ, NOW);
+        let nov = summarize(&e, d("2026-11-01"), d("2026-12-01"), TZ, NOW, false);
         assert_eq!(nov.expenses, dd("0"));
     }
 
@@ -251,7 +263,7 @@ mod tests {
             exp(dd("-40"), at),
             exp(dd("-50"), at),
         ];
-        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         assert_eq!((s.expenses, s.incomes), (dd("90"), dd("0")));
     }
 
@@ -266,7 +278,7 @@ mod tests {
             None,
         );
         t.pair_excluded = true;
-        let s = summarize(&[t], d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&[t], d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         let c = &s.categories[0];
         assert_eq!(
             (c.id, c.name.as_str()),
@@ -303,7 +315,7 @@ mod tests {
             ),
             exp(dd("-40"), "2026-10-05T12:00:00-06:00"),
         ];
-        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         let day = &s.days[4];
         assert_eq!(
             (day.date, day.incomes, day.expenses),
@@ -323,7 +335,7 @@ mod tests {
             None,
         );
         t.one_sided_transfer = true;
-        let s = summarize(&[t], d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&[t], d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         assert_eq!(s.expenses, dd("20"));
     }
 
@@ -334,7 +346,14 @@ mod tests {
         let mut back = ve("transfer", dd("5"), "CRC", None, at, None);
         out.pair_excluded = true;
         back.pair_excluded = true;
-        let s = summarize(&[out, back], d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(
+            &[out, back],
+            d("2026-10-01"),
+            d("2026-11-01"),
+            TZ,
+            NOW,
+            false,
+        );
         assert_eq!((s.expenses, s.incomes), (dd("20"), dd("5")));
     }
 
@@ -345,7 +364,7 @@ mod tests {
             ve("expense", dd("-1"), "USD", Some(dd("-10.005")), at, None),
             ve("expense", dd("-1"), "USD", Some(dd("-10.005")), at, None),
         ];
-        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         assert_eq!(s.expenses, dd("20.02"));
     }
 
@@ -359,13 +378,13 @@ mod tests {
             "2026-10-05T12:00:00-06:00",
             None,
         )];
-        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         assert_eq!((s.missing_rate, s.expenses), (1, dd("0")));
     }
 
     #[test]
     fn days_cover_range_with_zeros() {
-        let s = summarize(&[], d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&[], d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         assert_eq!(s.days.len(), 31);
         assert_eq!(s.days[0].date, d("2026-10-01"));
     }
@@ -378,7 +397,7 @@ mod tests {
             ve("expense", dd("-20"), "CRC", None, at, Some("B")),
             ve("expense", dd("-30"), "CRC", None, at, Some("B")),
         ];
-        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW);
+        let s = summarize(&e, d("2026-10-01"), d("2026-11-01"), TZ, NOW, false);
         let got: Vec<_> = s
             .categories
             .iter()
@@ -391,9 +410,9 @@ mod tests {
     fn future_entry_is_planned_until_its_date_passes() {
         let e = [exp(dd("-100"), "2026-11-20T12:00:00-06:00")];
         let (from, to) = (d("2026-11-01"), d("2026-12-01"));
-        let before = summarize(&e, from, to, TZ, at("2026-11-09T12:00:00Z"));
+        let before = summarize(&e, from, to, TZ, at("2026-11-09T12:00:00Z"), false);
         assert_eq!(before.expenses, dd("0"));
-        let after = summarize(&e, from, to, TZ, at("2026-11-21T00:00:00Z"));
+        let after = summarize(&e, from, to, TZ, at("2026-11-21T00:00:00Z"), false);
         assert_eq!(after.expenses, dd("100"));
     }
 }

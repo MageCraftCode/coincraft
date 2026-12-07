@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount, tick } from 'svelte';
-	import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
+	import { CalendarClock, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, ok, readShellProfile } from '#lib/api.ts';
@@ -14,7 +14,7 @@
 	import { me, setFabSide } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { BRAND } from '#lib/brand.ts';
-	import { excludedSnapshot, initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
+	import { excludedSnapshot, initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth, togglePlanned } from '#lib/period.svelte.ts';
 	import { activateServerProfile, preparedOfflineProfile, refreshRollingOffline } from '#lib/offline/repository.ts';
 	import { offlineState } from '#lib/offline/state.svelte.ts';
 	import { onOfflineInvalidation } from '#lib/offline/db.ts';
@@ -155,7 +155,7 @@
 	$effect(() => {
 		if (connectivity.status === 'online') reached = true;
 	});
-	const offlineRouteUnsupported = $derived(offlineMode && !reached && !['/', '/expenses', '/incomes'].includes(page.url.pathname));
+	const offlineRouteUnsupported = $derived(offlineMode && !reached && !['/', '/entries', '/expenses', '/incomes'].includes(page.url.pathname));
 	const subtitle = $derived(`${period.excluded.length ? t('panel.custom') : t('panel.all_accounts')}${monthNav || allTime ? ` / ${allTime ? t('period.all_time') : rangeText(i18n.lang)}` : ''}`);
 	const money = (v: string) => formatMoney(v, summary.data!.currency, i18n.lang);
 	const totals = $derived(
@@ -334,6 +334,10 @@
 				{#if allTime || !monthNav}<span class="num text-xs text-muted">{allTime ? t('period.all_time') : rangeText(i18n.lang)}</span>{/if}
 			</button>
 		{/if}
+		<button type="button" aria-pressed={period.includePlanned} aria-label={t('header.show_planned')} title={t('header.show_planned')} class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg lg:px-2 {period.includePlanned ? 'bg-surface2 text-acct' : 'text-muted hover:bg-surface2'}" onclick={togglePlanned}>
+			<CalendarClock class="size-5" aria-hidden="true" />
+			<span class="hidden text-sm font-semibold xl:inline">{t('header.show_planned')}</span>
+		</button>
 		<ConnectionStatus authCheck={loadMe} />
 		<Bell />
 	</header>

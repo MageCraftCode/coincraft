@@ -137,7 +137,7 @@ pub fn rows(
                 main_currency: e.main_currency.clone(),
                 description: e.description.clone(),
                 installment: e.installment.as_ref().map(|i| (i.no, i.n, i.paid)),
-                planned: e.occurred_at > now,
+                planned: e.is_planned(now),
                 to_review: matches!(e.review_state.as_str(), "unreviewed" | "guessed"),
                 latitude: e.latitude,
                 longitude: e.longitude,
@@ -384,6 +384,7 @@ mod tests {
             original: None,
             installment: None,
             rule: None,
+            projection: None,
             category: None,
             tags: vec![],
         }

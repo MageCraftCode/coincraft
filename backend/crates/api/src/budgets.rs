@@ -134,6 +134,7 @@ pub fn spent_by_day(
     accounts: Option<&[Uuid]>,
     zone: &crate::tz::Tz,
     now: OffsetDateTime,
+    include_planned: bool,
 ) -> Vec<(Date, Decimal)> {
     let mut days: BTreeMap<Date, Decimal> = BTreeMap::new();
     for e in entries {
@@ -146,7 +147,7 @@ pub fn spent_by_day(
             day,
             expense: true,
             amount,
-        } = count(e, zone, now)
+        } = count(e, zone, now, include_planned)
         {
             *days.entry(day).or_default() += amount;
         }

@@ -4,13 +4,13 @@
 
 use crate::{
     AppState,
-    db::as_user,
+    db::{as_user, as_user_snapshot},
     error::{ApiJson, ApiPath, AppError},
     export::{self, ExportKind, Lang},
     files,
     routes::{attachments::FileBytes, entries::bound},
     session::{AuthUser, SessionUser},
-    sharing::{self, Filter},
+    sharing::Filter,
 };
 use axum::{
     Json,
@@ -48,6 +48,8 @@ pub struct ExportIn {
     /// Keep entries having any of these tags (empty = no filter).
     #[serde(default)]
     tags: Vec<Uuid>,
+    /// Include planned incomes and expenses. Omit to export recorded entries regardless of date.
+    include_planned: Option<bool>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -127,13 +129,13 @@ pub async fn create(
     let tzp = crate::tz::Tz::parse_or_utc(tz);
     let now = OffsetDateTime::now_utc();
 
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let lang = Lang::from_code(
         &sqlx::query_scalar!("SELECT language FROM app_user WHERE id = $1", u.id)
             .fetch_one(&mut *tx)
             .await?,
     );
-    let mut entries = sharing::entries_where(
+    let mut entries = super::planned_entries::load(
         &mut tx,
         &Filter {
             from: Some(from),
@@ -142,6 +144,8 @@ pub async fn create(
             exclude: Some(r.exclude).filter(|x| !x.is_empty()),
             ..Filter::default()
         },
+        now,
+        r.include_planned,
     )
     .await?;
     if !r.categories.is_empty() {
