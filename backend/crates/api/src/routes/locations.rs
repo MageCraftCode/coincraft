@@ -24,6 +24,8 @@ pub struct LocationsQuery {
     month: Option<String>,
     /// Comma-separated account ids to leave out.
     exclude: Option<String>,
+    /// Include planned incomes and expenses with coordinates.
+    include_planned: Option<bool>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -42,6 +44,7 @@ pub struct LocationEntry {
     pub amount: String,
     pub currency: String,
     pub occurred_at: String,
+    pub planned: bool,
     pub description: String,
     pub category: Option<LocationCategory>,
     pub tags: Vec<TagRef>,
@@ -88,12 +91,18 @@ pub async fn locations(
     let zone = crate::tz::Tz::parse_or_utc(tz);
     let out: Vec<_> = entries
         .into_iter()
-        .filter(|e| !matches!(count(e, &zone, now), Count::Skip))
+        .filter(|e| {
+            !matches!(
+                count(e, &zone, now, q.include_planned.unwrap_or(false)),
+                Count::Skip
+            )
+        })
         .filter_map(|e| Some((e.latitude?, e.longitude?, e)))
         .map(|(la, lo, e)| LocationEntry {
             id: e.id,
             latitude: la.to_f64().unwrap_or_default(),
             longitude: lo.to_f64().unwrap_or_default(),
+            planned: e.is_planned(now),
             kind: e.kind,
             amount: money::fmt2(e.amount),
             currency: e.currency,

@@ -308,6 +308,7 @@ export function reconcileCachedAccounts(userId: string, accounts: OfflineSnapsho
 					accounts,
 					entries,
 					summary: accessChanged ? null : snapshot.summary,
+					summaryWithPlanned: accessChanged ? null : snapshot.summaryWithPlanned,
 					summaryExclude: accessChanged ? '__access_changed__' : snapshot.summaryExclude
 				});
 			}

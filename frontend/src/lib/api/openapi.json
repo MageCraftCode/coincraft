@@ -2743,6 +2743,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned expenses in period spending.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -2865,6 +2874,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned expenses in period spending.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -3240,6 +3258,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned incomes and expenses. When omitted, return recorded entries regardless of date.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -3358,6 +3385,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned incomes and expenses. When omitted, return recorded entries regardless of date.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -3930,6 +3966,15 @@
             }
           },
           {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned incomes and expenses and their amounts in totals.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "category",
             "in": "query",
             "description": "Narrow total, tags and months to this category.",
@@ -4008,6 +4053,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned incomes and expenses and their amounts in totals.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -4482,6 +4536,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned incomes and expenses with coordinates.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -6033,6 +6096,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned incomes and expenses. Defaults to true for the forecast.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6714,6 +6786,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned incomes and expenses and their amounts in totals.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -8575,6 +8656,20 @@
           },
           "incomes": {
             "type": "string"
+          },
+          "planned_expenses": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The portion of expenses attributable to planned items."
+          },
+          "planned_incomes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The portion of incomes attributable to planned items."
           }
         }
       },
@@ -9105,7 +9200,18 @@
           },
           "planned": {
             "type": "boolean",
-            "description": "Dated in the future: shown as planned, not counted in balances or totals."
+            "description": "A future-dated entry or an occurrence that has not been recorded."
+          },
+          "projection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RuleProjection",
+                "description": "Set only on a preview of a recurring rule, which has no recorded entry to edit."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "remind_at": {
             "type": [
@@ -9307,6 +9413,13 @@
           "from": {
             "type": "string",
             "description": "Local dates `YYYY-MM-DD`, both inclusive; at most 10 years."
+          },
+          "include_planned": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Include planned incomes and expenses. Omit to export recorded entries regardless of date."
           },
           "kinds": {
             "type": "array",
@@ -9753,7 +9866,7 @@
           "days": {
             "type": "integer",
             "format": "int64",
-            "description": "Local days of the range elapsed so far (at least 1), for per-day averages."
+            "description": "Local days for per-day averages (at least 1): full range if the total includes plans, elapsed days otherwise."
           },
           "from": {
             "type": "string",
@@ -10397,6 +10510,7 @@
           "amount",
           "currency",
           "occurred_at",
+          "planned",
           "description",
           "tags"
         ],
@@ -10438,6 +10552,9 @@
           },
           "occurred_at": {
             "type": "string"
+          },
+          "planned": {
+            "type": "boolean"
           },
           "tags": {
             "type": "array",
@@ -12467,6 +12584,21 @@
           }
         },
         "additionalProperties": false
+      },
+      "RuleProjection": {
+        "type": "object",
+        "required": [
+          "freq",
+          "variable"
+        ],
+        "properties": {
+          "freq": {
+            "$ref": "#/components/schemas/Freq"
+          },
+          "variable": {
+            "type": "boolean"
+          }
+        }
       },
       "RunReport": {
         "type": "object",

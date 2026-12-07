@@ -1,5 +1,6 @@
 import type { Schemas } from './api';
 import { t } from './i18n.svelte';
+import { difference } from './money';
 
 type Entry = Schemas['EntryOut'];
 export type DayGroup = { date: string; label: string; total: string; items: Entry[] };
@@ -7,8 +8,8 @@ export type DayGroup = { date: string; label: string; total: string; items: Entr
 const neg = (e: Entry) => e.amount.startsWith('-');
 
 /** What the Gastos / Ingresos list shows: its own kind plus the outgoing (Gastos) or incoming (Ingresos) transfer leg; split parents give way to their parts. */
-export function listed(entries: Entry[], kind: 'expense' | 'income'): Entry[] {
-	return entries.filter((e) => !e.is_split_parent && (e.kind === kind || (e.kind === 'transfer' && neg(e) === (kind === 'expense'))));
+export function listed(entries: Entry[], kind: 'expense' | 'income' | 'all'): Entry[] {
+	return entries.filter((e) => !e.is_split_parent && (kind === 'all' || e.kind === kind || (e.kind === 'transfer' && neg(e) === (kind === 'expense'))));
 }
 
 /** "jue 12/11": weekday plus dd/MM of a local date, for chart labels. */
@@ -28,17 +29,20 @@ export function dayLabel(date: string, today: string, lang: string): string {
 }
 
 /** Newest day first; in a day the entries with a known time first (latest first), then the date-only ones. Totals come from the summary. */
-export function groupByDay(entries: Entry[], days: Schemas['DayOut'][], kind: 'expense' | 'income', today: string, lang: string): DayGroup[] {
+export function groupByDay(entries: Entry[], days: Schemas['DayOut'][], kind: 'expense' | 'income' | 'all', today: string, lang: string): DayGroup[] {
 	const byDay = Map.groupBy(entries, (e) => e.occurred_local.slice(0, 10));
+	const byTotal = new Map(days.map((d) => [d.date, d]));
 	return [...byDay.keys()]
 		.sort()
 		.reverse()
 		.map((date) => {
-			const d = days.find((x) => x.date === date);
+			const d = byTotal.get(date);
+			const expenses = difference(d?.expenses ?? '0', [d?.planned_expenses ?? '0']);
+			const incomes = difference(d?.incomes ?? '0', [d?.planned_incomes ?? '0']);
 			return {
 				date,
 				label: dayLabel(date, today, lang),
-				total: (kind === 'expense' ? d?.expenses : d?.incomes) ?? '0',
+				total: kind === 'all' ? difference(incomes, [expenses]) : kind === 'expense' ? expenses : incomes,
 				items: byDay.get(date)!.toSorted((a, b) => Number(b.time_known) - Number(a.time_known) || Date.parse(b.occurred_at) - Date.parse(a.occurred_at))
 			};
 		});

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { ChartColumn, ChartPie, CalendarRange, Download, Inbox, LayoutDashboard, LogOut, MapPin, PiggyBank, Settings, TrendingDown, TrendingUp, Upload } from '@lucide/svelte';
+	import { ChartColumn, ChartPie, CalendarRange, Download, Inbox, LayoutDashboard, List, LogOut, MapPin, PiggyBank, Settings, TrendingDown, TrendingUp, Upload } from '@lucide/svelte';
 	import { client, ok } from '#lib/api.ts';
 	import { t, type Key } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
@@ -17,6 +17,7 @@
 
 	const items = [
 		['/', 'nav.overview', LayoutDashboard, 'net', 'text-inc'],
+		['/entries', 'nav.movements', List],
 		['/expenses', 'nav.expenses', TrendingDown, 'expenses', 'text-exp'],
 		['/graphs/expenses', 'nav.expense_graphs', ChartPie],
 		['/incomes', 'nav.incomes', TrendingUp, 'income', 'text-inc'],

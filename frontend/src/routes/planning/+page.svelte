@@ -13,7 +13,7 @@
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { formatMoney, parseKeypad } from '#lib/money.ts';
-	import { currentLabel, excludeQuery, labelOf, period } from '#lib/period.svelte.ts';
+	import { currentLabel, excludeQuery, labelOf, period, plannedQuery } from '#lib/period.svelte.ts';
 	import Shell from '#lib/ui/Shell.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 
@@ -79,7 +79,7 @@
 		if (!start) return;
 		const mine = ++latest; loading = true;
 		try {
-			const query = { from: start, months: span, estimates, ...excludeQuery() };
+			const query = { from: start, months: span, estimates, ...excludeQuery(), ...plannedQuery() };
 			const result = await ok(client.GET('/planning', { params: { query } }));
 			if (mine !== latest) return;
 			data = result; error = '';
@@ -143,7 +143,7 @@
 								<span class="flex flex-wrap items-center gap-x-1.5"><span class="text-[15px] font-semibold">{item.kind === 'transfer' ? t('lists.transfer') : item.name}</span>{#if item.variable}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{t('lists.variable')}</span>{/if}</span>
 								{#if item.kind === 'transfer'}<span class="line-clamp-2 text-sm text-muted">{item.from_account ?? '?'} › {item.to_account ?? '?'}</span>{/if}
 								{#if item.description}<span class="block truncate text-sm text-muted">{item.description}</span>{/if}
-								<span class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">{#if item.installment || item.freq}<span class="inline-flex items-center gap-1 whitespace-nowrap text-bud"><CalendarClock class="size-3.5" aria-hidden="true" />{item.installment ? t('inst.chip', { no: String(item.installment.no), n: String(item.installment.n) }) : t(item.freq === 'weekly' ? 'entry.repeat_weekly' : item.freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly')}</span>{/if}<span class="num whitespace-nowrap">{dateLabel(item.date, i18n.lang)}</span>{#if item.state === 'to_confirm'}<span class="whitespace-nowrap">· {t('planning.to_confirm')}</span>{/if}</span>
+								<span class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted">{#if item.installment || item.freq}<span class="inline-flex items-center gap-1 whitespace-nowrap text-bud"><CalendarClock class="size-3.5" aria-hidden="true" />{item.installment ? t('inst.chip', { no: String(item.installment.no), n: String(item.installment.n) }) : t(item.freq === 'weekly' ? 'entry.repeat_weekly' : item.freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly')}</span>{/if}<span class="num whitespace-nowrap">{dateLabel(item.date, i18n.lang)}</span>{#if item.state === 'to_confirm'}<span class="whitespace-nowrap">· {t('planning.to_confirm')}</span>{:else if item.state === 'planned'}<span class="whitespace-nowrap text-bud">· {t('planning.planned')}</span>{/if}</span>
 							</span>{/snippet}
 							{#if item.entry_id}<button type="button" class="min-h-11 min-w-0 flex-1 text-left" onclick={() => open(item.entry_id!, item.date)}>{@render label()}</button>{:else}<span class="min-w-0 flex-1">{@render label()}</span>{/if}
 							<span class="flex shrink-0 flex-col items-end gap-1.5"><span class="num font-semibold {item.kind === 'income' ? 'text-inc' : item.kind === 'transfer' ? 'text-ink' : 'text-exp'}">{formatMoney(item.amount, item.currency, i18n.lang)}</span>
@@ -201,7 +201,7 @@
 						<button type="button" aria-pressed={futureOnly === future} class="min-h-11 rounded-md px-3 font-semibold {futureOnly === future ? 'bg-surface2 text-ink' : 'text-muted'}" onclick={() => range(future as boolean)}>{label}</button>
 					{/each}
 				</div>
-				<label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" role="switch" bind:checked={estimates} />{t('planning.estimates')}</label>
+				<label class="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" role="switch" bind:checked={estimates} disabled={!period.includePlanned} />{t('planning.estimates')}</label>
 			</div>
 			<div class="mb-2 flex items-center gap-2">
 				<button type="button" class="grid size-11 place-items-center rounded-lg border border-line disabled:opacity-40" aria-label={t('planning.previous')} disabled={shift === 0} onclick={() => (shift -= 1)}><ChevronLeft class="size-5" aria-hidden="true" /></button>

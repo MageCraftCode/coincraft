@@ -168,7 +168,7 @@ async fn find(tx: &mut PgConnection, tz: &str, txn: &ParsedTxn) -> Result<Option
     let ids: Vec<Uuid> = rules.iter().map(|r| r.id).collect();
     let made = store::made_occurrences(tx, &ids, from, to, account, kind.as_str()).await?;
     let pending =
-        crate::routes::planning::rule_occurrences(tx, tz, None, Some(account), from, to).await?;
+        crate::routes::planning::rule_occurrences(tx, None, Some(account), from, to).await?;
     let occurrences = made
         .into_iter()
         .filter(|m| m.open)

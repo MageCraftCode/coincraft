@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT rule_id AS \"rule_id!\", occurrence_date AS \"day!\" FROM entry\n         WHERE rule_id IS NOT NULL AND occurrence_date >= $1",
+  "query": "SELECT rule_id AS \"rule_id!\", occurrence_date AS \"day!\" FROM entry\n         WHERE rule_id IS NOT NULL AND occurrence_date BETWEEN $1 AND $2",
   "describe": {
     "columns": [
       {
@@ -28,6 +28,7 @@
     ],
     "parameters": {
       "Left": [
+        "Date",
         "Date"
       ]
     },
@@ -36,5 +37,5 @@
       true
     ]
   },
-  "hash": "56eb2e9da7c652cc818b025f10e3c282ab505480caa1c3a74465eec03f22b6df"
+  "hash": "758282e510d2b08300ac0b72072de5cb9b12ae64f17441d8dcde5cdb2f579e8d"
 }

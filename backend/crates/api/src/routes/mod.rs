@@ -18,6 +18,7 @@ pub mod instance;
 pub mod llm;
 pub mod locations;
 pub mod notifications;
+mod planned_entries;
 pub mod planning;
 pub mod purge;
 pub mod rules;

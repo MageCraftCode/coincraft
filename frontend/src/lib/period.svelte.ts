@@ -6,7 +6,7 @@ import * as math from './periodMath';
 import type { Lang } from './i18n.svelte';
 
 const KEY = 'pw.period';
-type Stored = { month: string | null; from: string | null; to: string | null };
+type Stored = { month: string | null; from: string | null; to: string | null; includePlanned: boolean };
 
 export const MAX_DAYS = 400; // the API's limit for a range
 
@@ -49,7 +49,8 @@ function read(): Stored {
 	const out: Stored = {
 		month,
 		from: range ? (s.from as string) : null,
-		to: range ? (s.to as string) : null
+		to: range ? (s.to as string) : null,
+		includePlanned: s.includePlanned !== false
 	};
 	if (raw !== null && raw !== JSON.stringify(out)) store(JSON.stringify(out));
 	return out;
@@ -65,7 +66,7 @@ export const period: Stored & { excluded: string[]; excludedFailed: boolean } = 
 let synced = false;
 let confirmed: string[] = []; // the set the server is known to hold: where a refused toggle goes back to
 let earlyListed: string[] | null = null;
-const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to }));
+const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to, includePlanned: period.includePlanned }));
 const day = (iso: string, delta = 0) => new Date(Date.parse(`${iso}T00:00:00Z`) + delta * 864e5);
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -111,6 +112,13 @@ export function setRange(from: string, to: string): void {
 	Object.assign(period, { month: null, from, to });
 	save();
 }
+
+export function togglePlanned(): void {
+	period.includePlanned = !period.includePlanned;
+	save();
+}
+
+export const plannedQuery = () => ({ include_planned: period.includePlanned });
 
 let edits = 0;
 /** Taken before reading `GET /me`: its answer is stale if a save was pending then, or a toggle came after. */
@@ -174,9 +182,9 @@ export function bounds(): { from: string; to: string } {
 	return { from: period.from!, to: period.to! };
 }
 
-export function rangeQuery(): { month?: string; from?: string; to?: string; exclude?: string } {
+export function rangeQuery() {
 	const q = period.month ? { month: period.month } : { from: period.from!, to: period.to! };
-	return { ...q, ...excludeQuery() };
+	return { ...q, ...excludeQuery(), ...plannedQuery() };
 }
 
 const locale = (lang: Lang) => (lang === 'es' ? 'es-CR' : 'en-US');
