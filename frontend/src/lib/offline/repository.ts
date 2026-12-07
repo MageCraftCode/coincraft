@@ -6,7 +6,7 @@ import { activateOnlineProfile, activeOfflineProfile, beginRefresh, clearActiveO
 import { clearOfflineState, offlineState, setOfflineState } from './state.svelte.ts';
 import { offlineAccount, offlineCategory, offlineEntry, offlineProfile, offlineTag, snapshotKey, type CachedOfflineSnapshot, type OfflineCoverage, type OfflinePreference, type OfflineProfile, type OfflineSnapshot } from './types.ts';
 
-type RangeQuery = { month?: string; from?: string; to?: string; exclude?: string };
+type RangeQuery = { month?: string; from?: string; to?: string; exclude?: string; include_planned?: boolean };
 let activeRefresh: Promise<boolean> | null = null;
 
 const stamp = () => new Date().toISOString();
@@ -88,9 +88,11 @@ async function refreshRanges(profile: OfflineProfile, labels: string[], kind: Of
 				labels.map(async (month) => {
 					const { from, to } = periodBounds(month, profile.month_start_day);
 					const query = { from, to };
-					const [entries, summary] = await Promise.all([
-						ok(client.GET('/entries', { params: { query: { ...query, exclude: '' } } })),
-						ok(client.GET('/summary', { params: { query: { ...query, exclude: profile.hidden_accounts.join(',') } } }))
+					const summaryQuery = { ...query, exclude: profile.hidden_accounts.join(',') };
+					const [entries, summary, summaryWithPlanned] = await Promise.all([
+						ok(client.GET('/entries', { params: { query: { ...query, exclude: '', include_planned: true } } })),
+						ok(client.GET('/summary', { params: { query: summaryQuery } })),
+						ok(client.GET('/summary', { params: { query: { ...summaryQuery, include_planned: true } } }))
 					]);
 					return {
 						key: snapshotKey(userId, from, to),
@@ -101,6 +103,7 @@ async function refreshRanges(profile: OfflineProfile, labels: string[], kind: Of
 						summaryExclude: profile.hidden_accounts.join(','),
 						entries: entries.map(offlineEntry),
 						summary,
+						summaryWithPlanned,
 						accounts,
 						categories,
 						tags,
@@ -147,13 +150,15 @@ export async function cachedSnapshot(userId: string, query: RangeQuery): Promise
 	if (!snapshot) return null;
 	const requestedExclude = query.exclude ?? profile.hidden_accounts.join(',');
 	const exactCoverage = snapshot.from === bounds.from && snapshot.to === bounds.to;
+	const summary = query.include_planned ? snapshot.summaryWithPlanned ?? null : snapshot.summary;
 	return {
 		...snapshot,
 		entries: snapshot.entries.filter((entry) => {
 			const date = entry.occurred_local.slice(0, 10);
-			return date >= bounds.from && date < bounds.to;
+			const hidden = query.include_planned === false && entry.planned && (entry.kind === 'expense' || entry.kind === 'income');
+			return !hidden && date >= bounds.from && date < bounds.to;
 		}),
-		summary: exactCoverage && snapshot.summaryExclude === requestedExclude ? snapshot.summary : null
+		summary: exactCoverage && snapshot.summaryExclude === requestedExclude ? summary : null
 	};
 }
 

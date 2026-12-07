@@ -90,7 +90,8 @@ test('today_marker', async ({ page }, info) => {
 test('summary_error_shows_retry', async ({ page }, info) => {
 	const { entry } = await setup(page, info, 'fail');
 	await entry('income', '100');
-	await page.route(/\/api\/summary/, (r) => r.abort());
+	// A request error on a reachable server lets this exercise manual retry.
+	await page.route(/\/api\/summary/, (r) => r.fulfill({ status: 422, json: { code: 'invalid_range' } }));
 	await page.goto('/');
 	await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
 	await expect(page.getByText('Loading…')).toHaveCount(0);
@@ -105,7 +106,7 @@ test('headline_one_line_and_today_chip', async ({ page }, info) => {
 	await page.goto('/');
 	await expect(headline(page)).toHaveText('₡1,234,567.00 available');
 	expect((await headline(page).boundingBox())!.height).toBeLessThan(50);
-	await expect(page.getByText(/^Today · /)).toBeVisible();
+	await expect(page.getByRole('main').getByText(/^Today · /)).toBeVisible();
 });
 
 test('desktop_list_panel_vs_phone_latest', async ({ page }, info) => {
@@ -115,9 +116,9 @@ test('desktop_list_panel_vs_phone_latest', async ({ page }, info) => {
 	if (info.project.name === 'desktop') {
 		await expect(page.getByRole('tab', { name: 'By date' })).toBeVisible();
 		await expect(page.getByRole('tab', { name: 'By category' })).toBeVisible();
-		await expect(page.getByRole('heading', { name: 'Latest expenses' })).toBeHidden();
+		await expect(page.getByRole('heading', { name: 'Latest movements' })).toBeHidden();
 	} else {
-		await expect(page.getByRole('heading', { name: 'Latest expenses' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Latest movements' })).toBeVisible();
 		await expect(page.getByRole('tab')).toHaveCount(0);
 	}
 	await page.getByRole('button', { name: /E2E Food/ }).first().click();
@@ -130,7 +131,7 @@ test('phone_recent_error_has_retry', async ({ page }, info) => {
 	await entry('expense', '500');
 	await page.route(/\/api\/entries/, (r) => r.abort());
 	await page.goto('/');
-	await expect(page.getByRole('heading', { name: 'Latest expenses' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Latest movements' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
 	await expect(page.getByText('Nothing in this period.')).toHaveCount(0);
 	await page.unroute(/\/api\/entries/);

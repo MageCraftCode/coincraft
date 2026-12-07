@@ -10,7 +10,27 @@ pub async fn as_user(
     pool: &PgPool,
     user: Uuid,
 ) -> Result<Transaction<'static, Postgres>, AppError> {
+    with_user(pool.begin().await?, user).await
+}
+
+/// Keep recurring rules, their recorded occurrences and the movement list on the same snapshot.
+pub async fn as_user_snapshot(
+    pool: &PgPool,
+    user: Uuid,
+) -> Result<Transaction<'static, Postgres>, AppError> {
     let mut tx = pool.begin().await?;
+    // Install the rollback guard before changing isolation so cancellation cannot leave
+    // a repeatable-read transaction on a pooled connection.
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        .execute(&mut *tx)
+        .await?;
+    with_user(tx, user).await
+}
+
+async fn with_user(
+    mut tx: Transaction<'static, Postgres>,
+    user: Uuid,
+) -> Result<Transaction<'static, Postgres>, AppError> {
     sqlx::query!(
         "SELECT set_config('app.user_id', $1, true)",
         user.to_string()
@@ -119,6 +139,35 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(n, 0);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn snapshot_drop_restores_the_pooled_connection(pool: PgPool) {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_with((*pool.connect_options()).clone())
+            .await
+            .unwrap();
+        let mut tx = as_user_snapshot(&pool, Uuid::new_v4()).await.unwrap();
+        let isolation = "SHOW transaction_isolation";
+        let in_snapshot: String = sqlx::query_scalar(isolation)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(in_snapshot, "repeatable read");
+        drop(tx);
+
+        let mut conn = pool.acquire().await.unwrap();
+        let after_rollback: String = sqlx::query_scalar(isolation)
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+        assert_eq!(after_rollback, "read committed");
+        let user: bool = sqlx::query_scalar("SELECT pw_uid() IS NULL")
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+        assert!(user);
     }
 
     #[sqlx::test(migrations = "../../migrations")]

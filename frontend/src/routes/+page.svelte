@@ -45,7 +45,7 @@
 
 {#snippet legend(color: string, text: string)}<span class="inline-flex items-center gap-1"><span class="size-2.5 rounded-full {color}"></span>{text}</span>{/snippet}
 
-<EntryList kind="expense">
+<EntryList kind="all">
 	{#snippet home({ recent, categories, open, loading, error, retry })}
 		<div class="mx-auto max-w-4xl p-4 lg:p-8">
 			<NoticeCards />
@@ -87,7 +87,7 @@
 							{#each recent as e (e.id)}<li><EntryRow entry={e} category={categories.find((c) => c.id === e.category?.id)} onopen={open} /></li>{/each}
 						</ul>
 					{:else}<p class="mx-2 mt-2 text-muted">{t('lists.empty')}</p>{/if}
-					<a href="/expenses" class="block py-4 text-center text-sm font-semibold text-acct">{t('resumen.all_expenses')}</a>
+					<a href="/entries" class="block py-4 text-center text-sm font-semibold text-acct">{t('nav.movements')}</a>
 				</div>
 			{:else if summary.error}
 				<p role={summary.error === 'offline_summary_unavailable' ? 'status' : 'alert'} class="text-muted">{summary.error === 'offline_not_downloaded' ? t('offline.not_downloaded') : summary.error === 'offline_summary_unavailable' ? t('offline.summary_unavailable') : errorText(summary.error)}</p>

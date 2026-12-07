@@ -7,7 +7,7 @@
 	import { makeAndDownload } from '#lib/exports.ts';
 	import { errorText, t } from '#lib/i18n.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
-	import { currentLabel, period, periodBounds, pruneExcluded, setExcluded, toggleAccount } from '#lib/period.svelte.ts';
+	import { bounds, currentLabel, period, periodBounds, plannedQuery, pruneExcluded, setExcluded, toggleAccount } from '#lib/period.svelte.ts';
 	import Shell from '#lib/ui/Shell.svelte';
 
 	const KINDS = ['expense', 'income', 'transfer', 'adjustment'] as const;
@@ -34,12 +34,12 @@
 		dialog = $state<HTMLDivElement>(),
 		closeBtn = $state<HTMLButtonElement>();
 
-	// "Mes actual" is the current financial month in the user's own timezone, the last day inclusive.
-	const monthBounds = () => {
-		const { from, to } = periodBounds(currentLabel(me.timezone, me.monthStartDay), me.monthStartDay);
+	// Exports use inclusive bounds. Before the header initializes, use the current financial month.
+	const exportBounds = () => {
+		const { from, to } = period.month || period.from ? bounds() : periodBounds(currentLabel(me.timezone, me.monthStartDay), me.monthStartDay);
 		return { from, to: new Date(Date.parse(`${to}T00:00:00Z`) - 864e5).toISOString().slice(0, 10) };
 	};
-	const range = $derived(custom ? { from, to } : monthBounds());
+	const range = $derived(custom ? { from, to } : exportBounds());
 	const rangeBad = $derived(custom && (!from || !to || from > to));
 	const canGenerate = $derived(kinds.length > 0 && !rangeBad && !busy);
 	const live = $derived({ categories: categories.filter((c) => !c.archived), tags: tags.filter((x) => !x.archived) });
@@ -60,7 +60,7 @@
 	const fileUrl = (id: string) => `/api/exports/${id}/file`;
 
 	onMount(() => {
-		const m = monthBounds();
+		const m = exportBounds();
 		from = m.from;
 		to = m.to;
 		ok(client.GET('/exports')).then((r) => (list = r)).catch((e) => (error = errorText(codeOf(e))));
@@ -75,7 +75,7 @@
 		error = '';
 		count = null;
 		try {
-			const made = await makeAndDownload({ format, kinds, attachments, ...range, exclude: period.excluded, categories: categoryIds, tags: tagIds });
+			const made = await makeAndDownload({ format, kinds, attachments, ...range, ...plannedQuery(), exclude: period.excluded, categories: categoryIds, tags: tagIds });
 			list = [made, ...list];
 			count = made.count;
 		} catch (e) {
@@ -202,7 +202,7 @@
 			<h2 id="per" class="mb-3 font-semibold">{t('export.period')}</h2>
 			<div class="mb-3 flex rounded-lg bg-surface2 p-1 text-sm font-medium">
 				{#each [false, true] as on (on)}
-					<button type="button" aria-pressed={custom === on} class="grid min-h-9 flex-1 place-items-center rounded-md {custom === on ? 'bg-surface font-semibold shadow-sm' : 'text-muted'}" onclick={() => (custom = on)}>{t(on ? 'export.custom' : 'export.current_month')}</button>
+					<button type="button" aria-pressed={custom === on} class="grid min-h-9 flex-1 place-items-center rounded-md {custom === on ? 'bg-surface font-semibold shadow-sm' : 'text-muted'}" onclick={() => (custom = on)}>{t(on ? 'export.custom' : 'export.selected_period')}</button>
 				{/each}
 			</div>
 			{#if custom}
