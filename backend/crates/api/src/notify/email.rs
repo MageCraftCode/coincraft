@@ -93,7 +93,10 @@ fn build(cfg: &SmtpConfig, out: &Outgoing, public_url: Option<&str>) -> Result<M
         ContentType::parse("image/png").map_err(|_| SendError::Permanent("config_incomplete"))?;
     let logo = Attachment::new_inline(templates::LOGO_CID.into()).body(LOGO.to_vec(), png);
     Message::builder()
-        .from(mailbox(&cfg.from)?)
+        .from(Mailbox::new(
+            Some("CoinCraft".into()),
+            mailbox(&cfg.from)?.email,
+        ))
         .to(mailbox(&cfg.to)?)
         .subject(subject)
         .multipart(
@@ -184,6 +187,25 @@ mod tests {
     fn raw(out: &Outgoing) -> String {
         let m = build(&cfg(), out, Some("https://w.example")).unwrap();
         String::from_utf8(m.formatted()).unwrap()
+    }
+
+    #[test]
+    fn from_header_has_fixed_display_name() {
+        let mut c = cfg();
+        assert!(raw_with(&c).contains("From: CoinCraft <from@x.io>"));
+        c.from = "Someone Else <from@x.io>".into();
+        assert!(raw_with(&c).contains("From: CoinCraft <from@x.io>"));
+    }
+
+    fn raw_with(c: &SmtpConfig) -> String {
+        let out = Outgoing {
+            text: "t".into(),
+            url: None,
+            kind: Kind::EntryCreated,
+            lang: "es".into(),
+            page: None,
+        };
+        String::from_utf8(build(c, &out, None).unwrap().formatted()).unwrap()
     }
 
     #[test]
