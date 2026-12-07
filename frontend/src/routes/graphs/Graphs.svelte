@@ -49,7 +49,7 @@
 			return [...all, { category, len, off: all.length ? all[all.length - 1].off + all[all.length - 1].len : 0 }];
 		}, [])
 	);
-	const rangeKey = $derived(JSON.stringify(rangeQuery()));
+	const rangeKey = $derived(JSON.stringify([period.month, period.from, period.to, period.excluded]));
 
 	function sum(amounts: string[]): string {
 		const cents = amounts.reduce((total, amount) => {

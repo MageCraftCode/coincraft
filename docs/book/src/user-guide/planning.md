@@ -4,9 +4,9 @@ Open Planning from the main navigation. It forecasts your balance forward from y
 
 ![Planning: balance forecast with planned and estimated months, and the list of upcoming entries](../images/planning.png)
 
-Solid bars are what happened, dashed bars are planned (recurring entries, future-dated entries and the future [installments](installments.md)) or estimated from the average of recent months; untick **Include estimates** to see only what is planned.
+Solid bars show recorded activity. Dashed bars show planned movements and estimates from recent months. Turn off **Include estimates** to keep the scheduled items and show no estimates. Turn off **Show planned** in the top bar to hide planned incomes and expenses and turn off estimates in the forecast.
 
-Planning always shows **calendar months**, even when you set a [financial month start](financial-month.md): with day 15 its months and the Overview's period will not line up.
+Planning uses your [financial month start](financial-month.md), so its forecast periods line up with the Overview.
 
 The **Upcoming** list shows, for each recurring entry and installment, its description next to the category and a chip with the frequency (Monthly, Weekly or Yearly) or the installment number, so two charges in the same category can be told apart.
 

@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT r.id AS rule_id, COALESCE(mt.id, t.id) AS \"id!\",\n                  COALESCE(mt.name, t.name) AS \"name!\"\n           FROM recurrence_rule r\n           JOIN tag t ON t.id = ANY(r.tag_ids)\n           LEFT JOIN tag mt ON t.owner_id <> pw_uid() AND mt.owner_id = pw_uid()\n                AND lower(mt.name) = lower(t.name)\n           WHERE r.id = ANY($1) AND (t.owner_id = pw_uid() OR mt.id IS NOT NULL)\n           ORDER BY 3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rule_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurrence_rule",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "b8cad9e5dded0a3ade27b4a0faafecdba9f9083a35479730af97e6b4001781ea"
+}
