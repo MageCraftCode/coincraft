@@ -372,6 +372,30 @@ Clear the verification attribute when the Authentik email changes. After saving 
 attribute, start a fresh CoinCraft sign-in so Authentik issues a new ID token.
 [Authentik email verification](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/).
 
+### Verified email requirement
+
+Sign-in and linking, including for accounts that are already linked, need the ID token to
+carry the JSON boolean `"email_verified": true` together with `email`. Before upgrading,
+sign in once through the provider and decode that ID token (or use the provider's
+token-preview tool) to check. Some providers omit the claim or report `false` by default;
+see [Authentik setup](#authentik-setup) for one example.
+
+Without it, the user sees "Verify your email address with your identity provider before
+continuing." and cannot sign in or link. Fix the claim at the provider, then start a fresh
+sign-in from CoinCraft's login page. Users with a local password can sign in with it
+meanwhile. For a user who has none, a deployment administrator sets one:
+
+```sh
+read -rsp 'New password: ' PW; echo      # bash
+printf '%s\n' "$PW" | docker compose exec -T app coincraft-cli reset-password --email user@example.com
+unset PW
+```
+
+This replaces the password, signs the user out everywhere, revokes their API tokens and
+removes their provider link; two-factor stays. Give the user the password. After they
+sign in with it, they link the provider again in **Settings → Security → Identity
+provider**, which also needs the verified email.
+
 ### Disable access
 
 Removing a provider assignment stops future provider sign-ins. To revoke both login
