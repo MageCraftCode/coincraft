@@ -61,10 +61,35 @@ pub struct SummaryOut {
     pub categories: Vec<CategorySum>,
     /// Entries skipped for lack of an FX rate.
     pub missing_rate: i64,
-    /// Visible entries still to review, all time.
+    /// Visible entries still to review, all time, whoever may edit them. Kept for API clients;
+    /// what the user can act on is `review`.
     pub to_review: i64,
+    pub review: ReviewCounts,
     /// Notifications neither read nor dismissed, whatever the period.
     pub unread: i64,
+}
+
+/// What the user can act on in Review, each item in exactly one place. Entries only count in accounts
+/// the user may edit; bank-mail queues are capped at 200 like their lists.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct ReviewCounts {
+    /// The sidebar badge: `period` + `unparsed` + `unmapped` + `decide`.
+    pub badge: i64,
+    /// "To review" tab: this period, accounts not hidden.
+    pub period: i64,
+    /// "Not understood" tab.
+    pub unparsed: i64,
+    /// "Unassigned account" tab.
+    pub unmapped: i64,
+    /// "To decide" tab.
+    pub decide: i64,
+    /// Entries to review in other periods, accounts not hidden.
+    pub other_periods: i64,
+    /// Local dates spanning those entries (`other_to` exclusive), at most 400 days ending at the newest.
+    pub other_from: Option<String>,
+    pub other_to: Option<String>,
+    /// Entries to review in hidden accounts, any date.
+    pub hidden: i64,
 }
 
 fn local_date(at: OffsetDateTime, tz: &str) -> Date {
@@ -95,15 +120,53 @@ pub async fn summary(
         &Filter {
             from: Some(from),
             to: Some(to),
-            exclude,
+            exclude: exclude.clone(),
             ..Filter::default()
         },
     )
     .await?;
-    let to_review =
-        sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM entry WHERE review_state <> 'none'"#)
-            .fetch_one(&mut *tx)
-            .await?;
+    let e = sqlx::query!(
+        r#"SELECT count(*) AS "all!",
+                  count(*) FILTER (WHERE w AND NOT h AND r) AS "period!",
+                  count(*) FILTER (WHERE w AND NOT h AND NOT r) AS "other!",
+                  count(*) FILTER (WHERE w AND h) AS "hidden!",
+                  min(at) FILTER (WHERE w AND NOT h AND NOT r) AS "first?",
+                  max(at) FILTER (WHERE w AND NOT h AND NOT r) AS "last?"
+           FROM (SELECT e.occurred_at AS at, pw_can_write(e.account_id) AS w,
+                        COALESCE(e.account_id = ANY($3), false) AS h,
+                        e.occurred_at >= $1 AND e.occurred_at < $2 AS r
+                 FROM entry e WHERE e.review_state <> 'none') x"#,
+        from,
+        to,
+        exclude.as_deref()
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    // Same conditions as `GET /review/bank` for these three tabs (bank_import::review_items): its tests
+    // check that list and count agree. Capped at the list's LIMIT 200 so a tab and the badge show the same number.
+    let queues = sqlx::query!(
+        r#"SELECT t.tab AS "tab!", c.n AS "n!"
+           FROM unnest(ARRAY['unparsed', 'unmapped', 'ambiguous']) AS t(tab)
+           CROSS JOIN LATERAL (SELECT count(*) AS n FROM (
+               SELECT 1 FROM inbound_message m
+               LEFT JOIN LATERAL (SELECT book_from AS d FROM mail_source WHERE owner_id = pw_uid()) bf ON true
+               WHERE m.owner_id = pw_uid() AND m.dismissed_at IS NULL AND CASE t.tab
+                   WHEN 'unparsed' THEN m.outcome IN ('unparsed', 'error') AND m.booked_at IS NULL
+                   WHEN 'unmapped' THEN m.outcome = 'txn' AND m.booked_at IS NULL AND m.flag IS NULL
+                                        AND m.wait_reason IN ('unmapped', 'currency_mismatch')
+                                        AND NOT COALESCE((m.occurred_at AT TIME ZONE $1)::date < bf.d, false)
+                   WHEN 'ambiguous' THEN m.outcome = 'txn' AND ((m.booked_at IS NULL AND m.wait_reason IN
+                                        ('ambiguous_accounts', 'ambiguous_mirror', 'unpaired_transfer')
+                                        AND NOT COALESCE((m.occurred_at AT TIME ZONE $1)::date < bf.d, false)) OR m.flag IS NOT NULL)
+                   END
+               LIMIT 200) capped) c"#,
+        tz
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let queue = |tab: &str| queues.iter().find(|q| q.tab == tab).map_or(0, |q| q.n);
+    let (unparsed, unmapped, decide) = (queue("unparsed"), queue("unmapped"), queue("ambiguous"));
+    let to_review = e.all;
     let unread = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM notification WHERE read_at IS NULL AND dismissed_at IS NULL"#
     )
@@ -115,6 +178,18 @@ pub async fn summary(
     tx.commit().await?;
     let now = OffsetDateTime::now_utc();
     let s = summarize(&entries, from_day, to_day, tz, now);
+    // The newest entry ends the span; the 400-day cap is the most `GET /entries` accepts.
+    let (other_from, other_to) = match e.first.zip(e.last) {
+        Some((first, last)) => {
+            let newest = local_date(last, tz);
+            let oldest = local_date(first, tz).max(newest - time::Duration::days(399));
+            (
+                Some(oldest.to_string()),
+                Some((newest + time::Duration::days(1)).to_string()),
+            )
+        }
+        None => (None, None),
+    };
     Ok(Json(SummaryOut {
         currency,
         from: from_day.to_string(),
@@ -145,6 +220,17 @@ pub async fn summary(
             .collect(),
         missing_rate: s.missing_rate,
         to_review,
+        review: ReviewCounts {
+            badge: e.period + unparsed + unmapped + decide,
+            period: e.period,
+            unparsed,
+            unmapped,
+            decide,
+            other_periods: e.other,
+            other_from,
+            other_to,
+            hidden: e.hidden,
+        },
         unread,
     }))
 }
@@ -155,6 +241,7 @@ mod tests {
     use axum::http::{Method, StatusCode};
     use serde_json::{Value, json};
     use sqlx::PgPool;
+    use uuid::Uuid;
 
     async fn get(app: &axum::Router, a: &Auth, q: &str) -> (StatusCode, Value) {
         testutil::call_as(
@@ -457,6 +544,254 @@ mod tests {
         );
         let s = cookie(&app, "stranger@x.io").await;
         assert_eq!(get(&app, &s, "month=2026-10").await.1["to_review"], 0);
+    }
+
+    /// Entries waiting for review, as the owner: (account, UTC instant, state).
+    async fn review_entries(st: &crate::AppState, owner: Uuid, rows: &[(Uuid, &str, &str)]) {
+        let mut tx = crate::db::as_user(&st.pool, owner).await.unwrap();
+        for (acc, at, state) in rows {
+            sqlx::query!(
+                "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, review_state, created_by)
+                 VALUES ($1, 'expense', -5, 'CRC', $2, $3, $4)",
+                acc,
+                testutil::at(at),
+                state,
+                owner
+            )
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        }
+        tx.commit().await.unwrap();
+    }
+
+    /// `n` mails of the owner in the given queue shape (outcome, wait_reason, occurred_at).
+    async fn mails(
+        st: &crate::AppState,
+        owner: Uuid,
+        n: i64,
+        shape: (&str, Option<&str>, &str),
+        dismissed: bool,
+    ) {
+        let mut tx = crate::db::as_user(&st.pool, owner).await.unwrap();
+        let source = sqlx::query_scalar!(
+            "INSERT INTO mail_source (owner_id, address, since, book_from) VALUES (pw_uid(), 'm@x.io', '2026-01-01', '2026-09-01')
+             ON CONFLICT (owner_id) DO UPDATE SET address = 'm@x.io' RETURNING id"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        let next = sqlx::query_scalar!(
+            r#"SELECT COALESCE(max(x_gm_msgid), 0) + 1 AS "n!" FROM inbound_message"#
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, outcome, wait_reason, occurred_at, dismissed_at)
+             SELECT pw_uid(), $1, $2 + g, now(), $3, $4, $5, CASE WHEN $6 THEN now() END FROM generate_series(1, $7::bigint) g",
+            source,
+            next,
+            shape.0,
+            shape.1,
+            testutil::at(shape.2),
+            dismissed,
+            n
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn review_counts_split_each_entry_into_one_bucket(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        let hidden = sqlx::query_scalar!(
+            "INSERT INTO account (owner_id, name, currency) VALUES ($1, 'Ahorro', 'CRC') RETURNING id",
+            fx.owner
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "UPDATE app_user SET hidden_accounts = ARRAY[$2]::uuid[] WHERE id = $1",
+            fx.owner,
+            hidden
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        review_entries(
+            &st,
+            fx.owner,
+            &[
+                // this period (2026-10 in Costa Rica, UTC-6): the last local minute of the 31st is already 1 Nov in UTC
+                (fx.acc, "2026-10-10T18:00:00Z", "unreviewed"),
+                (fx.acc, "2026-11-01T05:59:00Z", "guessed"),
+                // other periods: the first local minute of November, and September
+                (fx.acc, "2026-11-01T06:00:00Z", "unreviewed"),
+                (fx.acc, "2026-09-30T20:00:00Z", "guessed"),
+                // hidden account, any date
+                (hidden, "2026-10-10T18:00:00Z", "unreviewed"),
+                (hidden, "2025-01-01T18:00:00Z", "unreviewed"),
+            ],
+        )
+        .await;
+        let app = crate::app(st, "/nonexistent");
+        let want = |who: &'static str, period, other, hid, badge| (who, period, other, hid, badge);
+        let mut got = vec![];
+        for who in ["owner", "editor", "viewer", "stranger"] {
+            let a = cookie(&app, &format!("{who}@x.io")).await;
+            let r = &get(&app, &a, "month=2026-10").await.1["review"];
+            got.push(want(
+                who,
+                r["period"].as_i64().unwrap(),
+                r["other_periods"].as_i64().unwrap(),
+                r["hidden"].as_i64().unwrap(),
+                r["badge"].as_i64().unwrap(),
+            ));
+        }
+        assert_eq!(
+            got,
+            // the editor shares Casa (edit) and has no hidden account; the viewer can see but not edit, the stranger sees nothing
+            [
+                ("owner", 2, 2, 2, 2),
+                ("editor", 2, 2, 0, 2),
+                ("viewer", 0, 0, 0, 0),
+                ("stranger", 0, 0, 0, 0)
+            ]
+        );
+        let o = cookie(&app, "owner@x.io").await;
+        let r = &get(&app, &o, "month=2026-10").await.1["review"];
+        // the span the Show button jumps to: local dates, `to` exclusive
+        assert_eq!(
+            (r["other_from"].as_str(), r["other_to"].as_str()),
+            (Some("2026-09-30"), Some("2026-11-02"))
+        );
+        // asking for the other period moves the entries across the buckets
+        let r = &get(&app, &o, "month=2026-09").await.1["review"];
+        assert_eq!(
+            (r["period"].as_i64(), r["other_periods"].as_i64()),
+            (Some(1), Some(3))
+        );
+        // an explicit empty exclude shows the hidden account: nothing is hidden any more
+        let r = &get(&app, &o, "month=2026-10&exclude=").await.1["review"];
+        assert_eq!(
+            (
+                r["period"].as_i64(),
+                r["other_periods"].as_i64(),
+                r["hidden"].as_i64()
+            ),
+            (Some(3), Some(3), Some(0))
+        );
+        // `to_review` keeps its all-time meaning for existing clients
+        assert_eq!(get(&app, &o, "month=2026-10").await.1["to_review"], 6);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn review_badge_adds_the_bank_tabs_and_agrees_with_their_lists(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        review_entries(
+            &st,
+            fx.owner,
+            &[(fx.acc, "2026-10-10T18:00:00Z", "unreviewed")],
+        )
+        .await;
+        let (o, tz) = (fx.owner, "2026-10-05T12:00:00Z");
+        mails(&st, o, 2, ("unparsed", None, tz), false).await;
+        mails(&st, o, 3, ("txn", Some("unmapped"), tz), false).await;
+        mails(&st, o, 1, ("txn", Some("ambiguous_accounts"), tz), false).await;
+        // not actionable: before the start date, ignored, dismissed
+        mails(
+            &st,
+            o,
+            4,
+            ("txn", Some("unmapped"), "2026-08-01T12:00:00Z"),
+            false,
+        )
+        .await;
+        mails(&st, o, 5, ("ignored", None, tz), false).await;
+        mails(&st, o, 6, ("unparsed", None, tz), true).await;
+        let app = crate::app(st, "/nonexistent");
+        let a = cookie(&app, "owner@x.io").await;
+        let r = get(&app, &a, "month=2026-10").await.1["review"].clone();
+        let lens = |tab: &'static str| {
+            let (app, a) = (app.clone(), a.clone());
+            async move {
+                let (_, l) = testutil::call_as(
+                    app,
+                    Method::GET,
+                    &format!("/api/review/bank?tab={tab}"),
+                    &a,
+                    None,
+                )
+                .await;
+                l.as_array().unwrap().len() as i64
+            }
+        };
+        assert_eq!(
+            [
+                r["unparsed"].as_i64(),
+                r["unmapped"].as_i64(),
+                r["decide"].as_i64()
+            ],
+            [
+                Some(lens("unparsed").await),
+                Some(lens("unmapped").await),
+                Some(lens("ambiguous").await)
+            ]
+        );
+        assert_eq!(
+            (
+                r["period"].as_i64(),
+                r["unparsed"].as_i64(),
+                r["unmapped"].as_i64(),
+                r["decide"].as_i64(),
+                r["badge"].as_i64()
+            ),
+            (Some(1), Some(2), Some(3), Some(1), Some(7))
+        );
+        // another user's mails never count
+        let s = cookie(&app, "stranger@x.io").await;
+        assert_eq!(get(&app, &s, "month=2026-10").await.1["review"]["badge"], 0);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn review_bank_counts_stop_at_the_lists_200(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        mails(
+            &st,
+            fx.owner,
+            205,
+            ("unparsed", None, "2026-10-05T12:00:00Z"),
+            false,
+        )
+        .await;
+        let app = crate::app(st, "/nonexistent");
+        let a = cookie(&app, "owner@x.io").await;
+        let r = &get(&app, &a, "month=2026-10").await.1["review"];
+        let (_, l) = testutil::call_as(
+            app.clone(),
+            Method::GET,
+            "/api/review/bank?tab=unparsed",
+            &a,
+            None,
+        )
+        .await;
+        assert_eq!(
+            (
+                r["unparsed"].as_i64(),
+                r["badge"].as_i64(),
+                l.as_array().map(Vec::len)
+            ),
+            (Some(200), Some(200), Some(200))
+        );
     }
 
     #[sqlx::test(migrations = "../../migrations")]
