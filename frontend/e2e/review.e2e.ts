@@ -165,6 +165,8 @@ test('view_only_entries_do_not_count', async ({ page }, info) => {
 	await expect(page.getByRole('listitem').filter({ hasText: 'E2E view count' })).toBeVisible();
 	await expect(page.getByRole('tab', { name: 'To review · 0' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'To review · 0' })).toBeVisible();
+	// the listed row sits under its own heading, not under the "0"
+	await expect(page.getByRole('heading', { name: 'Read-only: account shared with you without edit permission', level: 3 })).toBeVisible();
 	await expect(await openReviewNav(page, info)).toHaveText(/^\s*Review\s*$/);
 });
 
@@ -182,4 +184,23 @@ test('badge_tab_and_header_agree', async ({ page }, info) => {
 	// every page shows the same badge, not only Review
 	await page.goto('/expenses');
 	await expect(await openReviewNav(page, info)).toHaveText(/Review\s*2/);
+});
+
+test('lines_show_on_every_tab_and_show_returns_to_to_review', async ({ page }, info) => {
+	const { account, category, entry } = await setup(page, info, 'tabs');
+	const food = await category('E2E Food');
+	await entry(account.id, food.id, 'E2E far away', olderDate());
+	await page.goto('/review');
+	await page.getByRole('tab', { name: /^Not understood/ }).click();
+	const line = page.getByTestId('review-elsewhere');
+	await expect(line).toContainText('1 more to review in another period');
+	// order: tabs, the lines, then the tab's content
+	const tabs = await page.getByRole('tablist').boundingBox();
+	const lineBox = await line.boundingBox();
+	const panel = await page.getByRole('tabpanel').boundingBox();
+	expect(tabs!.y).toBeLessThan(lineBox!.y);
+	expect(lineBox!.y).toBeLessThan(panel!.y);
+	await line.getByRole('button', { name: /^Show/ }).click();
+	await expect(page.getByRole('tab', { name: /^To review · 1/ })).toHaveAttribute('aria-selected', 'true');
+	await expect(page.getByRole('listitem').filter({ hasText: 'E2E far away' })).toBeVisible();
 });

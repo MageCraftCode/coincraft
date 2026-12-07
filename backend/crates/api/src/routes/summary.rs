@@ -85,7 +85,7 @@ pub struct ReviewCounts {
     pub decide: i64,
     /// Entries to review in other periods, accounts not hidden.
     pub other_periods: i64,
-    /// Local dates spanning those entries (`other_to` exclusive), at most 400 days ending at the newest.
+    /// Local dates spanning those entries (`other_to` exclusive), at most 398 days ending at the newest.
     pub other_from: Option<String>,
     pub other_to: Option<String>,
     /// Entries to review in hidden accounts, any date.
@@ -142,30 +142,26 @@ pub async fn summary(
     )
     .fetch_one(&mut *tx)
     .await?;
-    // Same conditions as `GET /review/bank` for these three tabs (bank_import::review_items): its tests
-    // check that list and count agree. Capped at the list's LIMIT 200 so a tab and the badge show the same number.
-    let queues = sqlx::query!(
-        r#"SELECT t.tab AS "tab!", c.n AS "n!"
-           FROM unnest(ARRAY['unparsed', 'unmapped', 'ambiguous']) AS t(tab)
-           CROSS JOIN LATERAL (SELECT count(*) AS n FROM (
-               SELECT 1 FROM inbound_message m
-               LEFT JOIN LATERAL (SELECT book_from AS d FROM mail_source WHERE owner_id = pw_uid()) bf ON true
-               WHERE m.owner_id = pw_uid() AND m.dismissed_at IS NULL AND CASE t.tab
-                   WHEN 'unparsed' THEN m.outcome IN ('unparsed', 'error') AND m.booked_at IS NULL
-                   WHEN 'unmapped' THEN m.outcome = 'txn' AND m.booked_at IS NULL AND m.flag IS NULL
+    // Same conditions as `GET /review/bank` for these three tabs (bank_import::review_items); the
+    // drift test compares each count to its list. One pass over the owner's mails, capped at the list's
+    // LIMIT 200 so a tab and the badge show the same number. The booked_at/flag line only narrows
+    // the rows to those any of the three tabs can hold.
+    let q = sqlx::query!(
+        r#"SELECT LEAST(200, count(*) FILTER (WHERE m.outcome IN ('unparsed', 'error') AND m.booked_at IS NULL)) AS "unparsed!",
+                  LEAST(200, count(*) FILTER (WHERE m.outcome = 'txn' AND m.booked_at IS NULL AND m.flag IS NULL
                                         AND m.wait_reason IN ('unmapped', 'currency_mismatch')
-                                        AND NOT COALESCE((m.occurred_at AT TIME ZONE $1)::date < bf.d, false)
-                   WHEN 'ambiguous' THEN m.outcome = 'txn' AND ((m.booked_at IS NULL AND m.wait_reason IN
+                                        AND NOT COALESCE((m.occurred_at AT TIME ZONE $1)::date < bf.d, false))) AS "unmapped!",
+                  LEAST(200, count(*) FILTER (WHERE m.outcome = 'txn' AND ((m.booked_at IS NULL AND m.wait_reason IN
                                         ('ambiguous_accounts', 'ambiguous_mirror', 'unpaired_transfer')
-                                        AND NOT COALESCE((m.occurred_at AT TIME ZONE $1)::date < bf.d, false)) OR m.flag IS NOT NULL)
-                   END
-               LIMIT 200) capped) c"#,
+                                        AND NOT COALESCE((m.occurred_at AT TIME ZONE $1)::date < bf.d, false)) OR m.flag IS NOT NULL))) AS "decide!"
+           FROM inbound_message m
+           LEFT JOIN LATERAL (SELECT book_from AS d FROM mail_source WHERE owner_id = pw_uid()) bf ON true
+           WHERE m.owner_id = pw_uid() AND m.dismissed_at IS NULL AND (m.booked_at IS NULL OR m.flag IS NOT NULL)"#,
         tz
     )
-    .fetch_all(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
-    let queue = |tab: &str| queues.iter().find(|q| q.tab == tab).map_or(0, |q| q.n);
-    let (unparsed, unmapped, decide) = (queue("unparsed"), queue("unmapped"), queue("ambiguous"));
+    let (unparsed, unmapped, decide) = (q.unparsed, q.unmapped, q.decide);
     let to_review = e.all;
     let unread = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM notification WHERE read_at IS NULL AND dismissed_at IS NULL"#
@@ -178,11 +174,12 @@ pub async fn summary(
     tx.commit().await?;
     let now = OffsetDateTime::now_utc();
     let s = summarize(&entries, from_day, to_day, tz, now);
-    // The newest entry ends the span; the 400-day cap is the most `GET /entries` accepts.
+    // The newest entry ends the span. `GET /entries` refuses more than 400 days of real time and a
+    // fall-back clock change adds an hour to 400 local days, so stay well under.
     let (other_from, other_to) = match e.first.zip(e.last) {
         Some((first, last)) => {
             let newest = local_date(last, tz);
-            let oldest = local_date(first, tz).max(newest - time::Duration::days(399));
+            let oldest = local_date(first, tz).max(newest - time::Duration::days(397));
             (
                 Some(oldest.to_string()),
                 Some((newest + time::Duration::days(1)).to_string()),
@@ -759,6 +756,114 @@ mod tests {
         // another user's mails never count
         let s = cookie(&app, "stranger@x.io").await;
         assert_eq!(get(&app, &s, "month=2026-10").await.1["review"]["badge"], 0);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn review_bank_counts_match_the_lists_for_every_mail_shape(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        let source = sqlx::query_scalar!(
+            "INSERT INTO mail_source (owner_id, address, since, book_from) VALUES (pw_uid(), 'm@x.io', '2026-01-01', '2026-09-01') RETURNING id"
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        // every combination of the columns the three queues look at; some are impossible in real data,
+        // which only makes the comparison stricter
+        sqlx::query!(
+            "INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, outcome, wait_reason, flag, booked_at, dismissed_at, occurred_at)
+             SELECT pw_uid(), $1, row_number() OVER (), now(), o, w, f,
+                    CASE WHEN b THEN now() END, CASE WHEN d THEN now() END, a
+             FROM unnest(ARRAY['txn', 'unparsed', 'error', 'ignored']) o,
+                  unnest(ARRAY[NULL, 'unmapped', 'currency_mismatch', 'ambiguous_accounts', 'ambiguous_mirror', 'unpaired_transfer']::text[]) w,
+                  unnest(ARRAY[NULL, 'posible_duplicado']::text[]) f,
+                  unnest(ARRAY[false, true]) b, unnest(ARRAY[false, true]) d,
+                  unnest(ARRAY['2026-10-05T12:00:00Z', '2026-08-01T12:00:00Z']::timestamptz[]) a",
+            source
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let app = crate::app(st, "/nonexistent");
+        let a = cookie(&app, "owner@x.io").await;
+        let r = get(&app, &a, "month=2026-10").await.1["review"].clone();
+        for (field, tab) in [
+            ("unparsed", "unparsed"),
+            ("unmapped", "unmapped"),
+            ("decide", "ambiguous"),
+        ] {
+            let (_, l) = testutil::call_as(
+                app.clone(),
+                Method::GET,
+                &format!("/api/review/bank?tab={tab}"),
+                &a,
+                None,
+            )
+            .await;
+            let n = l.as_array().unwrap().len() as i64;
+            assert!(n > 0 && n < 200, "{tab}: {n}");
+            assert_eq!(r[field].as_i64(), Some(n), "{tab}");
+        }
+    }
+
+    /// Show must work for a user in a zone with clock changes, and must reach every entry.
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn show_range_stays_under_the_entries_limit_and_reaches_every_entry(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        sqlx::query!(
+            "UPDATE app_user SET timezone = 'America/New_York' WHERE id = $1",
+            fx.owner
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        // three entries about a year apart, the newest first reached; the spans between them are over 400 days
+        review_entries(
+            &st,
+            fx.owner,
+            &[
+                (fx.acc, "2028-03-15T15:00:00Z", "unreviewed"),
+                (fx.acc, "2027-01-10T15:00:00Z", "unreviewed"),
+                (fx.acc, "2025-11-05T15:00:00Z", "guessed"),
+            ],
+        )
+        .await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let mut query = "month=2026-10".to_owned();
+        let mut seen = 0;
+        for _ in 0..3 {
+            let r = get(&app, &o, &query).await.1["review"].clone();
+            let (from, to) = (
+                r["other_from"].as_str().unwrap().to_owned(),
+                r["other_to"].as_str().unwrap().to_owned(),
+            );
+            query = format!("from={from}&to={to}");
+            // the summary and the list both accept the range, and it holds at least one of the entries
+            let (s, b) = get(&app, &o, &query).await;
+            assert_eq!(s, StatusCode::OK, "{query}: {b}");
+            let (s, l) = testutil::call_as(
+                app.clone(),
+                Method::GET,
+                &format!("/api/entries?{query}"),
+                &o,
+                None,
+            )
+            .await;
+            assert_eq!(s, StatusCode::OK, "{query}: {l}");
+            let now = b["review"]["period"].as_i64().unwrap();
+            assert!(now >= 1, "{query}");
+            seen += now;
+            if b["review"]["other_periods"] == 0 {
+                break;
+            }
+        }
+        assert_eq!(seen, 3);
     }
 
     #[sqlx::test(migrations = "../../migrations")]
