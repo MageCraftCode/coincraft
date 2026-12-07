@@ -57,3 +57,20 @@ test('transfer_stored_four_decimals_saves_unchanged', async ({ page }, info: Tes
 	await expect(form).toHaveCount(0);
 	expect((await stored(page)).sort()).toEqual(before);
 });
+
+// Each amount keeps its four decimals only when it is its own stored text, never the other leg's.
+for (const [label, field, other] of [['sent', 'Amount', '1.3475'], ['received', 'Amount received', '700.005']] as const) {
+	test(`transfer_other_leg_text_is_not_exempt_${label}`, async ({ page }, info: TestInfo) => {
+		await makeUser(page, uniq(`e2e-tdec-${label}-${info.project.name}@example.test`));
+		const a = await account(page, 'E2E A', 'CRC'), b = await account(page, 'E2E B', 'USD');
+		await transfer(page, a.id, b.id, '700.0050', { amount_to: '1.3475' });
+		await page.goto('/expenses');
+		await page.getByRole('button', { name: /E2E A ⇄ E2E B/ }).click();
+		const form = page.getByRole('dialog', { name: 'Edit transfer' });
+		const input = form.getByLabel(field, { exact: true });
+		await input.fill(other);
+		await expect(input).toHaveAttribute('aria-invalid', 'true');
+		await expect(form.getByText('Enter a valid amount.')).toBeVisible();
+		await expect(form.getByRole('button', { name: /^Save/ })).toBeDisabled();
+	});
+}
