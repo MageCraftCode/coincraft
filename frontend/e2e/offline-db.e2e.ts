@@ -24,7 +24,9 @@ test('revoking an account invalidates an all-time cached review summary but pres
 	});
 	await page.route('**/__offline_test/db.js', (route) => route.fulfill({ contentType: 'text/javascript', body: dbModule }));
 	await page.route('**/__offline_test/types.js', (route) => route.fulfill({ contentType: 'text/javascript', body: typesModule }));
-	await page.goto('/login');
+	// The login layout asynchronously retires the active offline identity.
+	await page.route('**/__offline_test/fixture', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Offline database fixture</title>' }));
+	await page.goto('/__offline_test/fixture');
 
 	const userId = 'synthetic-local-review';
 	const profile = {
@@ -59,6 +61,7 @@ test('revoking an account invalidates an all-time cached review summary but pres
 					summaryExclude: 'cached-exclude',
 					entries: [],
 					summary: { to_review: 1 },
+					summaryWithPlanned: { to_review: 1, expenses: '50.00' },
 					accounts: [{ id: 'allowed' }, { id: 'revoked' }],
 					categories: [],
 					tags: [],
@@ -112,6 +115,7 @@ test('revoking an account invalidates an all-time cached review summary but pres
 
 	expect(actual.snapshot).toMatchObject({
 		summary: null,
+		summaryWithPlanned: null,
 		summaryExclude: '__access_changed__',
 		entries: [],
 		accounts: [{ id: 'allowed' }]

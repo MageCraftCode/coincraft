@@ -1,5 +1,6 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { crToday, makeUser, uniq } from './helpers';
+import { formatMoney } from '../src/lib/money';
 
 // A rule's pending occurrence shows in the Planned block of Gastos (tap = the rule), and Planning shows descriptions.
 // SHOTS_DIR=<dir> also saves a screenshot per state.
@@ -18,7 +19,7 @@ async function shot(page: Page, name: string) {
 	await page.screenshot({ path: `${DIR}/${name}-${test.info().project.name}.png` });
 }
 
-test('projected_occurrence_in_planned_block_opens_the_rule', async ({ page }, info) => {
+test('show_planned_controls_recurring_rows_and_totals_across_views', async ({ page }, info) => {
 	test.skip(day(1).slice(0, 7) !== crToday().slice(0, 7), 'tomorrow is in the next month: the occurrence is not in this one');
 	await makeUser(page, uniq(`e2e-recur-${info.project.name}@example.test`));
 	const account = await post(page, info, '/accounts', { name: 'E2E CRC', currency: 'CRC', type: 'bank', initial_balance: '0' });
@@ -26,14 +27,24 @@ test('projected_occurrence_in_planned_block_opens_the_rule', async ({ page }, in
 	await post(page, info, '/rules', { account_id: account.id, kind: 'expense', amount: '4790', category_id: category.id, description: 'E2E Cinemax Demo', freq: 'monthly', anchor: day(1) });
 
 	await page.goto('/expenses');
+	const toggle = page.getByRole('button', { name: 'Show planned' });
 	const group = page.getByRole('button', { name: /Planned in/ });
 	await expect(group).toHaveAttribute('aria-expanded', 'true');
 	const row = page.getByRole('button', { name: /E2E Subs.*Monthly.*E2E Cinemax Demo/ });
 	await expect(row).toBeVisible();
 	await shot(page, 'planned-block');
-	// not a real expense: the month's total stays at zero
-	const summary = await (await page.request.get(`/api/summary?month=${crToday().slice(0, 7)}`)).json();
-	expect(Number(summary.expenses)).toBe(0);
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	await toggle.click();
+	await expect(row).toHaveCount(0);
+	await page.goto('/graphs/expenses');
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.getByTestId('movs-total')).toHaveText(formatMoney('0', 'CRC', 'en'));
+	await toggle.click();
+	await expect(page.getByTestId('graph-total')).toHaveText(formatMoney('4790', 'CRC', 'en'));
+	await page.goto('/');
+	await expect(page.locator(`[data-d="${day(1)}"] [data-kind="exp"]`)).toHaveAttribute('data-filled', 'true');
+	await page.goto('/entries');
+	await expect(row).toBeVisible();
 
 	await row.click();
 	const rule = page.getByRole('dialog', { name: 'Recurring entry' });

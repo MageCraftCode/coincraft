@@ -25,6 +25,12 @@ pub struct ViewTag {
     pub name: String,
 }
 
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct RuleProjection {
+    pub freq: crate::recurrence::Freq,
+    pub variable: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct ViewEntry {
     pub id: Uuid,
@@ -64,6 +70,17 @@ pub struct ViewEntry {
     pub installment: Option<ViewInstallment>,
     /// The recurring rule whose occurrence this entry is, and that occurrence's date.
     pub rule: Option<(Uuid, Date)>,
+    pub projection: Option<RuleProjection>,
+}
+
+impl ViewEntry {
+    pub(crate) fn is_planned(&self, now: OffsetDateTime) -> bool {
+        self.projection.is_some() || self.occurred_at > now
+    }
+
+    pub(crate) fn is_income_or_expense(&self) -> bool {
+        matches!(self.kind.as_str(), "expense" | "income")
+    }
 }
 
 /// Where an entry sits in its installment plan; `remaining_after` is computed from the plan's entries.
@@ -315,6 +332,7 @@ pub async fn entries_where(
                 source: r.source,
                 original: r.original_amount.zip(r.original_currency),
                 rule: r.rule_id.zip(r.occurrence_date),
+                projection: None,
                 installment: r
                     .ip_id
                     .zip(r.ip_no)

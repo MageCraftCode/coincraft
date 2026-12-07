@@ -71,7 +71,8 @@ pub(crate) fn cat_key(e: &ViewEntry) -> Option<Uuid> {
 /// `[from, to)` local days feed the totals, categories and tags, while `months` (one row per
 /// period, labelled `YYYY-MM` by its start month) runs from `months_from` to the period of the
 /// last included day (`to` is exclusive), zeros included. `category` narrows
-/// everything but `categories` to that category. `days` is the elapsed part of the range.
+/// everything but `categories` to that category. Actual-only averages use elapsed days;
+/// averages with planned amounts in the total use the full range.
 #[allow(clippy::too_many_arguments)]
 pub fn chart(
     entries: &[ViewEntry],
@@ -84,6 +85,7 @@ pub fn chart(
     tz: &str,
     start_day: u32,
     now: OffsetDateTime,
+    include_planned: bool,
 ) -> Chart {
     let zone = Tz::parse_or_utc(tz);
     let last = to.previous_day().unwrap_or(to);
@@ -99,8 +101,9 @@ pub fn chart(
     let mut cats: HashMap<Option<Uuid>, CatSlice> = HashMap::new();
     let mut tags: HashMap<Option<Uuid>, TagSum> = HashMap::new();
     let (mut total, mut n, mut missing_rate) = (Decimal::ZERO, 0, 0);
+    let mut has_planned = false;
     for e in entries {
-        let (day, amount) = match count(e, &zone, now) {
+        let (day, amount) = match count(e, &zone, now, include_planned) {
             Count::Skip => continue,
             Count::MissingRate => {
                 let day = crate::tz::local_date(e.occurred_at, &zone);
@@ -143,6 +146,7 @@ pub fn chart(
         }
         total += amount;
         n += 1;
+        has_planned |= e.is_planned(now);
         let mut add_tag = |id, name: String| {
             let t = tags.entry(id).or_insert_with(|| TagSum {
                 id,
@@ -160,12 +164,15 @@ pub fn chart(
             add_tag(Some(t.id), t.name.clone());
         }
     }
+    let average_end = if has_planned {
+        to
+    } else {
+        to.min(today.next_day().unwrap_or(today))
+    };
     Chart {
         total,
         count: n,
-        days: (to.min(today.next_day().unwrap_or(today)) - from)
-            .whole_days()
-            .max(1),
+        days: (average_end - from).whole_days().max(1),
         categories: sorted(cats, |c| (c.sum, &c.name)),
         tags: sorted(tags, |t| (t.sum, &t.name)),
         months: months
@@ -207,6 +214,7 @@ pub fn movements(
     asc: bool,
     tz: &str,
     now: OffsetDateTime,
+    include_planned: bool,
 ) -> Movements {
     let zone = Tz::parse_or_utc(tz);
     let mut rows: Vec<(ViewEntry, Decimal)> = Vec::new();
@@ -215,7 +223,7 @@ pub fn movements(
             day,
             expense,
             amount,
-        } = count(&e, &zone, now)
+        } = count(&e, &zone, now, include_planned)
         else {
             continue;
         };
@@ -308,6 +316,7 @@ mod tests {
             original: None,
             installment: None,
             rule: None,
+            projection: None,
             category: cat.map(|n| ViewCategory {
                 id: id(n),
                 name: format!("C{n}"),
@@ -337,6 +346,7 @@ mod tests {
             TZ,
             1,
             NOW,
+            false,
         )
     }
 
@@ -455,6 +465,7 @@ mod tests {
                 TZ,
                 1,
                 now,
+                false,
             )
             .total
         };
@@ -481,6 +492,7 @@ mod tests {
             TZ,
             15,
             NOW,
+            false,
         );
         let m: Vec<_> = ch
             .months
@@ -507,6 +519,7 @@ mod tests {
                 TZ,
                 1,
                 NOW,
+                false,
             )
             .days
         };

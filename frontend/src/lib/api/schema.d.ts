@@ -2921,6 +2921,10 @@ export interface components {
             date: string;
             expenses: string;
             incomes: string;
+            /** @description The portion of expenses attributable to planned items. */
+            planned_expenses?: string | null;
+            /** @description The portion of incomes attributable to planned items. */
+            planned_incomes?: string | null;
         };
         Decision: {
             allow: boolean;
@@ -3060,8 +3064,9 @@ export interface components {
              */
             original_amount?: string | null;
             original_currency?: string | null;
-            /** @description Dated in the future: shown as planned, not counted in balances or totals. */
+            /** @description A future-dated entry or an occurrence that has not been recorded. */
             planned: boolean;
+            projection?: components["schemas"]["RuleProjection"] | null;
             /** @description The creator's reminder, `dd/MM/yy HH:mm` in the caller's timezone. */
             remind_at?: string | null;
             /** @description `remind_at` as `YYYY-MM-DDTHH:MM` in the caller's timezone (the form's value). */
@@ -3127,6 +3132,8 @@ export interface components {
             format: string;
             /** @description Local dates `YYYY-MM-DD`, both inclusive; at most 10 years. */
             from: string;
+            /** @description Include planned incomes and expenses. Omit to export recorded entries regardless of date. */
+            include_planned?: boolean | null;
             /** @description At least one of `expense`, `income`, `transfer`, `adjustment`. */
             kinds: string[];
             /** @description Keep entries having any of these tags (empty = no filter). */
@@ -3250,7 +3257,7 @@ export interface components {
             currency: string;
             /**
              * Format: int64
-             * @description Local days of the range elapsed so far (at least 1), for per-day averages.
+             * @description Local days for per-day averages (at least 1): full range if the total includes plans, elapsed days otherwise.
              */
             days: number;
             /** @description Local dates `YYYY-MM-DD`; `to` is exclusive. */
@@ -3470,6 +3477,7 @@ export interface components {
             /** Format: double */
             longitude: number;
             occurred_at: string;
+            planned: boolean;
             tags: components["schemas"]["TagRef"][];
         };
         LocationIn: {
@@ -4101,6 +4109,10 @@ export interface components {
             match_days?: number | null;
             tag_ids?: string[] | null;
             variable?: boolean | null;
+        };
+        RuleProjection: {
+            freq: components["schemas"]["Freq"];
+            variable: boolean;
         };
         RunReport: {
             entries_created: number;
@@ -6854,6 +6866,8 @@ export interface operations {
             query?: {
                 /** @description `YYYY-MM`: the financial period starting in that month; the current period when absent. */
                 month?: string;
+                /** @description Include planned expenses in period spending. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -6947,6 +6961,8 @@ export interface operations {
             query?: {
                 /** @description `YYYY-MM`: the financial period starting in that month; the current period when absent. */
                 month?: string;
+                /** @description Include planned expenses in period spending. */
+                include_planned?: boolean;
             };
             header?: never;
             path: {
@@ -7212,6 +7228,8 @@ export interface operations {
                 account?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses. When omitted, return recorded entries regardless of date. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -7288,6 +7306,8 @@ export interface operations {
                 account?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses. When omitted, return recorded entries regardless of date. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -7710,6 +7730,8 @@ export interface operations {
                 month?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses and their amounts in totals. */
+                include_planned?: boolean;
                 /** @description Narrow total, tags and months to this category. */
                 category?: string;
             };
@@ -7748,6 +7770,8 @@ export interface operations {
                 month?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses and their amounts in totals. */
+                include_planned?: boolean;
                 category?: string;
                 tag?: string;
                 /** @description `date` (default), `description`, `category`, `tag` or `amount`. */
@@ -8102,6 +8126,8 @@ export interface operations {
                 month?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses with coordinates. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -9425,6 +9451,8 @@ export interface operations {
                 exclude?: string;
                 /** @description Include the estimate (default true). */
                 estimates?: boolean;
+                /** @description Include planned incomes and expenses. Defaults to true for the forecast. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -9955,6 +9983,8 @@ export interface operations {
                 month?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses and their amounts in totals. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;

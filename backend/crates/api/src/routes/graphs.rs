@@ -3,14 +3,14 @@
 
 use crate::{
     AppState,
-    db::as_user,
+    db::as_user_snapshot,
     error::{ApiQuery, AppError},
     graphs::{Kind, Sort, chart, movements},
     money,
     period::{label_of, period_start},
     routes::entries::{EntryOut, parse_exclude, range},
     session::AuthUser,
-    sharing::{self, Filter},
+    sharing::Filter,
     state::local_midnight,
     summary::today,
 };
@@ -30,6 +30,8 @@ pub struct GraphsQuery {
     month: Option<String>,
     /// Comma-separated account ids to leave out.
     exclude: Option<String>,
+    /// Include planned incomes and expenses and their amounts in totals.
+    include_planned: Option<bool>,
     /// Narrow total, tags and months to this category.
     category: Option<Uuid>,
 }
@@ -61,7 +63,7 @@ pub struct GraphsOut {
     /// Of the selected category when given, else of everything.
     pub total: String,
     pub count: i64,
-    /// Local days of the range elapsed so far (at least 1), for per-day averages.
+    /// Local days for per-day averages (at least 1): full range if the total includes plans, elapsed days otherwise.
     pub days: i64,
     /// All categories of the range, by sum descending, then name.
     pub categories: Vec<SliceOut>,
@@ -104,9 +106,10 @@ pub async fn graphs(
         .map(|l| period_start(l, u.month_start_day))
         .ok_or(AppError::Validation("invalid_date"))?;
     let fetch_from = local_midnight(months_from, tz).ok_or(AppError::Validation("invalid_date"))?;
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let now = OffsetDateTime::now_utc();
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
-    let entries = sharing::entries_where(
+    let entries = super::planned_entries::load(
         &mut tx,
         &Filter {
             from: Some(fetch_from.min(from)),
@@ -114,13 +117,14 @@ pub async fn graphs(
             exclude,
             ..Filter::default()
         },
+        now,
+        q.include_planned,
     )
     .await?;
     let currency = sqlx::query_scalar!("SELECT main_currency FROM app_user WHERE id = $1", u.id)
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
-    let now = OffsetDateTime::now_utc();
     let c = chart(
         &entries,
         kind,
@@ -132,6 +136,7 @@ pub async fn graphs(
         tz,
         u.month_start_day,
         now,
+        q.include_planned.unwrap_or(false),
     );
     let slice = |id, name, sum, count| SliceOut {
         id,
@@ -178,6 +183,8 @@ pub struct GraphsEntriesQuery {
     month: Option<String>,
     /// Comma-separated account ids to leave out.
     exclude: Option<String>,
+    /// Include planned incomes and expenses and their amounts in totals.
+    include_planned: Option<bool>,
     category: Option<Uuid>,
     tag: Option<Uuid>,
     /// `date` (default), `description`, `category`, `tag` or `amount`.
@@ -235,9 +242,10 @@ pub async fn graph_entries(
         tz,
         u.month_start_day,
     )?;
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let now = OffsetDateTime::now_utc();
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
-    let entries = sharing::entries_where(
+    let entries = super::planned_entries::load(
         &mut tx,
         &Filter {
             from: Some(from),
@@ -245,13 +253,14 @@ pub async fn graph_entries(
             exclude,
             ..Filter::default()
         },
+        now,
+        q.include_planned,
     )
     .await?;
     let currency = sqlx::query_scalar!("SELECT main_currency FROM app_user WHERE id = $1", u.id)
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
-    let now = OffsetDateTime::now_utc();
     let m = movements(
         entries,
         kind,
@@ -263,6 +272,7 @@ pub async fn graph_entries(
         asc,
         tz,
         now,
+        q.include_planned.unwrap_or(false),
     );
     Ok(Json(GraphsEntriesOut {
         currency,

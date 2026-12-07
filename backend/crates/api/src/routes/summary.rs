@@ -2,12 +2,12 @@
 
 use crate::{
     AppState,
-    db::as_user,
+    db::as_user_snapshot,
     error::{ApiQuery, AppError},
     money,
     routes::entries::{parse_exclude, range},
     session::AuthUser,
-    sharing::{self, Filter},
+    sharing::Filter,
     summary::{summarize, today},
 };
 use axum::{Json, extract::State};
@@ -24,6 +24,8 @@ pub struct SummaryQuery {
     month: Option<String>,
     /// Comma-separated account ids to leave out.
     exclude: Option<String>,
+    /// Include planned incomes and expenses and their amounts in totals.
+    include_planned: Option<bool>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -31,6 +33,12 @@ pub struct DayOut {
     pub date: String,
     pub expenses: String,
     pub incomes: String,
+    /// The portion of expenses attributable to planned items.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned_expenses: Option<String>,
+    /// The portion of incomes attributable to planned items.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned_incomes: Option<String>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -88,9 +96,10 @@ pub async fn summary(
         u.month_start_day,
     )?;
     let (from_day, to_day) = (local_date(from, tz), local_date(to, tz));
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let now = OffsetDateTime::now_utc();
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
-    let entries = sharing::entries_where(
+    let entries = super::planned_entries::load(
         &mut tx,
         &Filter {
             from: Some(from),
@@ -98,6 +107,8 @@ pub async fn summary(
             exclude,
             ..Filter::default()
         },
+        now,
+        q.include_planned,
     )
     .await?;
     let to_review =
@@ -113,8 +124,14 @@ pub async fn summary(
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
-    let now = OffsetDateTime::now_utc();
-    let s = summarize(&entries, from_day, to_day, tz, now);
+    let s = summarize(
+        &entries,
+        from_day,
+        to_day,
+        tz,
+        now,
+        q.include_planned.unwrap_or(false),
+    );
     Ok(Json(SummaryOut {
         currency,
         from: from_day.to_string(),
@@ -130,6 +147,10 @@ pub async fn summary(
                 date: d.date.to_string(),
                 expenses: money::fmt2(d.expenses),
                 incomes: money::fmt2(d.incomes),
+                planned_expenses: (!d.planned_expenses.is_zero())
+                    .then(|| money::fmt2(d.planned_expenses)),
+                planned_incomes: (!d.planned_incomes.is_zero())
+                    .then(|| money::fmt2(d.planned_incomes)),
             })
             .collect(),
         categories: s

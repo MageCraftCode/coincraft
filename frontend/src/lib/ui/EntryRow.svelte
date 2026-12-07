@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeftRight, CircleAlert, Paperclip, Sparkles, Users } from '@lucide/svelte';
+	import { ArrowLeftRight, CalendarClock, CircleAlert, Paperclip, Sparkles, Users } from '@lucide/svelte';
 	import type { Schemas } from '#lib/api.ts';
 	import { iconFor } from '#lib/categoryIcons.ts';
 	import { i18n, t } from '#lib/i18n.svelte.ts';
@@ -13,20 +13,24 @@
 	const foreignCurrency = $derived(entry.currency !== entry.main_currency);
 	const foreign = $derived(foreignCurrency && entry.amount_main != null);
 	const time = $derived(entry.time_known ? entry.when.split(' ')[1] : '');
+	const freq = $derived(entry.projection?.freq);
 </script>
 
-<button type="button" class="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface2 focus-visible:ring-2 focus-visible:ring-acc" onclick={() => onopen(entry)}>
+<button type="button" disabled={!!entry.projection && !entry.rule_id} class="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-surface2 focus-visible:ring-2 focus-visible:ring-acc" onclick={() => onopen(entry)}>
 	<span class="grid size-10 shrink-0 place-items-center rounded-full text-white" style="background:{isTransfer ? '#64748b' : (category?.color ?? '#64748b')}"><Icon class="size-5" aria-hidden="true" /></span>
 	<span class="min-w-0 flex-1">
 		<span class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
 			<span class="text-[15px] font-semibold">{name}</span>
+			{#if entry.planned}<span class="inline-flex items-center gap-1 rounded-full bg-budf/15 px-2 py-0.5 text-xs font-medium text-bud"><CalendarClock class="size-3.5" aria-hidden="true" />{t('planning.planned')}</span>{/if}
+			{#if freq}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{t(freq === 'weekly' ? 'entry.repeat_weekly' : freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly')}</span>{/if}
+			{#if entry.projection?.variable}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{t('lists.variable')}</span>{/if}
 			<InstallmentChip {entry} />
 			{#each entry.tags as tag (tag.id)}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{tag.name}</span>{/each}
 			{#if attachment}<span class="inline-flex text-muted"><Paperclip class="size-4" aria-hidden="true" /><span class="sr-only">{t('lists.attachment')}</span></span>{/if}
 			{#if entry.shared}<span class="inline-flex text-muted"><Users class="size-4" aria-hidden="true" /><span class="sr-only">{t('entries.shared')}</span></span>{/if}
 		</span>
 		{#if entry.description}<span class="block truncate text-sm text-muted">{entry.description}</span>{/if}
-		{#if time}<span class="num block text-xs text-muted">{time}</span>{/if}
+		{#if entry.planned || time}<span class="num block text-xs text-muted">{entry.planned ? entry.when : time}</span>{/if}
 		{#if entry.review_state !== 'none'}
 			<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-budf/15 px-2 py-0.5 text-xs font-medium text-bud">
 				{#if entry.review_state === 'guessed'}<Sparkles class="size-3.5" aria-hidden="true" />{t('lists.guessed')}{:else}<CircleAlert class="size-3.5" aria-hidden="true" />{t('lists.to_review')}{/if}

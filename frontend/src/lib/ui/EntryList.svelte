@@ -7,7 +7,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import EntryForm from '#lib/EntryForm.svelte';
 	import { ApiError, client, codeOf, ok, type Schemas } from '#lib/api.ts';
-	import { groupByDay, listed, matches, matchesAny, permille } from '#lib/entries.ts';
+	import { groupByDay, listed, matches, permille } from '#lib/entries.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { formatMoney, unsigned } from '#lib/money.ts';
 	import { me } from '#lib/me.svelte.ts';
@@ -21,18 +21,17 @@
 	import DayGroup from './DayGroup.svelte';
 	import Donut from './Donut.svelte';
 	import EntryRow from './EntryRow.svelte';
-	import ProjectedRow from './ProjectedRow.svelte';
 	import RuleDialog from './RuleDialog.svelte';
 	import Shell from './Shell.svelte';
 	import TransferForm from './TransferForm.svelte';
 	import Tabs from './Tabs.svelte';
 
 	// `home` turns the list into the Resumen page: its own main column, with the list in the desktop right panel.
-	let { kind, home }: { kind: 'expense' | 'income'; home?: Snippet<[{ recent: Schemas['EntryOut'][]; categories: Schemas['CategoryOut'][]; open: (e: Schemas['EntryOut']) => void; loading: boolean; error: string; retry: () => void }]> } = $props();
+	let { kind, home }: { kind: 'expense' | 'income' | 'all'; home?: Snippet<[{ recent: Schemas['EntryOut'][]; categories: Schemas['CategoryOut'][]; open: (e: Schemas['EntryOut']) => void; loading: boolean; error: string; retry: () => void }]> } = $props();
 	const expense = $derived(kind === 'expense');
+	const mixed = $derived(kind === 'all');
 	const desktop = new MediaQuery('min-width: 1024px');
 	let entries = $state<Schemas['EntryOut'][]>([]),
-		projected = $state<Schemas['ProjectedOut'][]>([]),
 		rule = $state<Schemas['RuleOut'] | null>(null),
 		categories = $state<Schemas['CategoryOut'][]>([]),
 		accounts = $state<Schemas['AccountOut'][]>([]),
@@ -53,26 +52,25 @@
 	const plainCount = $derived(all.filter((e) => e.kind !== 'transfer').length); // transfers are listed but are not expenses or incomes
 	const shown = $derived(all.filter((e) => matches(e, query)));
 	const planned = $derived(shown.filter((e) => e.planned));
-	// Rule occurrences the job has not created yet: planned rows of their own kind, never counted in totals.
-	const projectedShown = $derived(projected.filter((p) => p.kind === kind && matchesAny(query, [catById.get(p.category_id ?? '')?.name, p.description, p.amount])));
 	const dated = $derived(shown.filter((e) => !e.planned));
 	const data = $derived(summary.data);
 	const total = $derived(data ? (expense ? data.expenses : data.incomes) : '0');
 	const money = (v: string) => formatMoney(unsigned(v), data?.currency ?? 'CRC', i18n.lang);
 	// The backend sends no name for the uncategorised bucket.
 	const catName = (c: { id?: string | null; name: string }) => (c.id ? c.name : t('entries.no_category'));
-	const cats = $derived((data?.categories ?? []).filter((c) => c.kind === kind));
+	const cats = $derived((data?.categories ?? []).filter((c) => mixed || c.kind === kind));
 	const colors = $derived.by(() => {
 		const list = sliceColors(cats.map((c) => ({ id: c.id })));
 		return new Map(cats.map((c, i) => [c.id ?? null, list[i]]));
 	});
 	const colorOf = (id: string | null | undefined) => colors.get(id ?? null) ?? sliceColors([{ id }])[0];
-	const catKey = (id: string | null | undefined) => id ?? 'none';
-	const catEntries = (id: string | null | undefined) => shown.filter((e) => e.kind !== 'transfer' && catKey(e.category?.id) === catKey(id));
-	const pct = (sum: string) => permille(sum, total) / 10;
-	const visibleCats = $derived(cats.filter((c) => !query.trim() || catEntries(c.id).length));
+	const catKey = ({ id, kind }: Schemas['CategorySum']) => `${kind}:${id ?? 'none'}`;
+	const catEntries = (c: Schemas['CategorySum']) => shown.filter((e) => e.kind === c.kind && (e.category?.id ?? null) === (c.id ?? null));
+	const pct = (c: Schemas['CategorySum']) => permille(c.sum, c.kind === 'expense' ? data?.expenses ?? '0' : data?.incomes ?? '0') / 10;
+	const visibleCats = $derived(cats.filter((c) => !query.trim() || catEntries(c).length));
 	const groups = $derived(data ? groupByDay(dated, data.days, kind, data.today, i18n.lang) : []);
-	const donutLabel = $derived(t(expense ? 'lists.donut_expenses' : 'lists.donut_incomes', { items: cats.slice(0, 5).map((c) => `${catName(c)} ${Math.round(pct(c.sum))}%`).join(', ') }));
+	const recent = $derived([...planned.slice(0, 2), ...(data ? groups.flatMap((g) => g.items) : dated)].slice(0, 5));
+	const donutLabel = $derived(t(expense ? 'lists.donut_expenses' : 'lists.donut_incomes', { items: cats.slice(0, 5).map((c) => `${catName(c)} ${Math.round(pct(c))}%`).join(', ') }));
 	const count = $derived(t(expense ? 'lists.expenses_count' : 'lists.incomes_count', { n: String(plainCount) }));
 
 	let latest = 0,
@@ -83,7 +81,6 @@
 		latest++;
 		latestReferences++;
 		entries = [];
-		projected = [];
 		categories = [];
 		accounts = [];
 		error = '';
@@ -104,10 +101,9 @@
 		if (!period.month && !period.from) return;
 		const mine = ++latest;
 		try {
-			const [list, proj] = await Promise.all([ok(client.GET('/entries', { params: { query: rangeQuery() } })), ok(client.GET('/entries/projected', { params: { query: rangeQuery() } })).catch(() => [])]);
+			const list = await ok(client.GET('/entries', { params: { query: rangeQuery() } }));
 			if (mine !== latest) return; // a slower older range must not overwrite the current one
 			entries = list;
-			projected = proj;
 			error = '';
 		} catch (err) {
 			if (mine !== latest) return;
@@ -118,7 +114,6 @@
 					if (cached) {
 						const excluded = new Set(period.excluded);
 						entries = cached.entries.filter((entry) => !excluded.has(entry.account_id));
-						projected = [];
 						categories = cached.categories;
 						accounts = cached.accounts;
 						error = '';
@@ -143,7 +138,6 @@
 		else if (loadedQuery && loadedQuery !== queryKey) {
 			latest++;
 			entries = [];
-			projected = [];
 			error = '';
 			loading = true;
 		}
@@ -206,6 +200,10 @@
 	};
 	// "From ⇄ To": this leg's account and the pair leg's, which can be missing (one-sided transfer) when the other account is not visible.
 	function openEntry(e: Schemas['EntryOut']) {
+		if (e.projection) {
+			if (e.rule_id) void openRule(e.rule_id);
+			return;
+		}
 		if (e.kind !== 'transfer') return void (selected = e);
 		const pair = entries.find((x) => x.id === e.transfer_pair_id);
 		const [out, inn] = e.amount.startsWith('-') ? [e, pair] : [pair, e];
@@ -266,13 +264,13 @@
 			{:else}<ul class="mx-2 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">{#each shown as e (e.id)}{@render row(e)}{/each}</ul>{/if}
 		{:else if !data && summary.error}<p class="p-4 text-muted">{summary.error === 'offline_not_downloaded' ? t('offline.not_downloaded') : errorText(summary.error)}</p>
 		{:else if loading || !data}<Loader size="lg" label={t('common.loading')} />
-		{:else if query.trim() && !shown.length && !projectedShown.length}<p class="p-4 text-muted">{t('lists.no_results', { q: query.trim() })}</p>
-		{:else if !all.length && !projectedShown.length}<p class="p-4 text-muted">{t('lists.empty')}</p>
+		{:else if query.trim() && !shown.length}<p class="p-4 text-muted">{t('lists.no_results', { q: query.trim() })}</p>
+		{:else if !all.length}<p class="p-4 text-muted">{t('lists.empty')}</p>
 		{:else if tab === 'date'}
-			{#if planned.length || projectedShown.length}
+			{#if planned.length}
 				<section class="mx-2 mt-3 overflow-hidden rounded-xl border border-line bg-surface">
 					<button type="button" aria-expanded={plannedOpen} class="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-semibold" onclick={() => (plannedOpen = !plannedOpen)}><span class="flex-1">{t('lists.planned_in', { range: rangeText(i18n.lang) })}</span>{#if plannedOpen}<ChevronUp class="size-4 text-muted" aria-hidden="true" />{:else}<ChevronDown class="size-4 text-muted" aria-hidden="true" />{/if}</button>
-					{#if plannedOpen}<ul class="divide-y divide-line/60">{#each planned as e (e.id)}{@render row(e)}{/each}{#each projectedShown as p (`${p.rule_id}-${p.date}`)}<li><ProjectedRow item={p} category={catById.get(p.category_id ?? '')} onopen={openRule} /></li>{/each}</ul>{/if}
+					{#if plannedOpen}<ul class="divide-y divide-line/60">{#each planned as e (e.id)}{@render row(e)}{/each}</ul>{/if}
 				</section>
 			{/if}
 			{#each groups as g (g.date)}
@@ -282,22 +280,22 @@
 			{/each}
 		{:else}
 			<ul class="mx-2 mt-4 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">
-				{#each visibleCats as c (catKey(c.id))}
-					{@const key = catKey(c.id)}
+				{#each visibleCats as c (catKey(c))}
+					{@const key = catKey(c)}
 					{@const Chevron = open.has(key) ? ChevronUp : ChevronDown}
 					<li>
 						<button type="button" aria-expanded={open.has(key)} class="flex w-full items-center gap-3 px-4 py-3 text-left" onclick={() => toggle(key)}>
 							<span class="size-3 shrink-0 rounded-full" style="background:{colorOf(c.id)}"></span>
 							<span class="min-w-0 flex-1">
-								<span class="flex justify-between gap-2"><span class="text-[15px] font-semibold">{catName(c)}</span><span class="num font-semibold {expense ? 'text-exp' : 'text-inc'}">{money(c.sum)}</span></span>
+								<span class="flex justify-between gap-2"><span class="text-[15px] font-semibold">{catName(c)}</span><span class="num font-semibold {c.kind === 'expense' ? 'text-exp' : 'text-inc'}">{money(c.sum)}</span></span>
 								<span class="mt-1.5 flex items-center gap-2">
-									<span class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface2"><span class="block h-full rounded-full" style="width:{pct(c.sum)}%;background:{colorOf(c.id)}"></span></span>
-									<span class="num w-14 text-right text-xs text-muted">{Math.round(pct(c.sum))} % · {c.count}</span>
+									<span class="h-1.5 flex-1 overflow-hidden rounded-full bg-surface2"><span class="block h-full rounded-full" style="width:{pct(c)}%;background:{colorOf(c.id)}"></span></span>
+									<span class="num w-14 text-right text-xs text-muted">{Math.round(pct(c))} % · {c.count}</span>
 								</span>
 							</span>
 							<Chevron class="size-4 text-muted" aria-hidden="true" />
 						</button>
-						{#if open.has(key)}<ul class="divide-y divide-line/60 bg-bg/50">{#each catEntries(c.id) as e (e.id)}{@render row(e)}{/each}</ul>{/if}
+						{#if open.has(key)}<ul class="divide-y divide-line/60 bg-bg/50">{#each catEntries(c) as e (e.id)}{@render row(e)}{/each}</ul>{/if}
 					</li>
 				{/each}
 			</ul>
@@ -310,9 +308,22 @@
 	<button type="button" class="grid size-11 place-items-center rounded-lg text-muted" aria-label={t('header.search')} aria-expanded={searching} onclick={() => ((searching = !searching), searching || (query = ''))}><Search class="size-5" aria-hidden="true" /></button>
 {/snippet}
 
-<Shell title={t(home ? 'nav.overview' : expense ? 'nav.expenses' : 'nav.incomes')} fab={kind} period {search} onwrite={reload}>
+{#snippet rightSidebar()}{@render list()}{/snippet}
+
+<Shell title={t(home ? 'nav.overview' : mixed ? 'nav.movements' : expense ? 'nav.expenses' : 'nav.incomes')} fab={kind === 'income' ? 'income' : 'expense'} period {search} right={desktop.current && (!mixed || home) ? rightSidebar : undefined} onwrite={reload}>
 	{#if home}
-		{@render home({ recent: data ? groups.flatMap((g) => g.items).slice(0, 5) : dated.slice(0, 5), categories, open: openEntry, loading, error, retry: loadEntries })}
+		{@render home({ recent, categories, open: openEntry, loading, error, retry: loadEntries })}
+	{:else if mixed}
+		<div class="mx-auto max-w-4xl">
+			{#if data}
+				<dl class="grid grid-cols-3 gap-2 px-4 py-3 text-sm lg:px-8 lg:py-5">
+					<div><dt class="text-muted">{t('nav.incomes')}</dt><dd class="num font-semibold text-inc">{money(data.incomes)}</dd></div>
+					<div><dt class="text-muted">{t('nav.expenses')}</dt><dd class="num font-semibold text-exp">{money(data.expenses)}</dd></div>
+					<div><dt class="text-muted">{t('resumen.net')}</dt><dd class="num font-semibold">{formatMoney(data.left, data.currency, i18n.lang)}</dd></div>
+				</dl>
+			{/if}
+			{@render list()}
+		</div>
 	{:else if desktop.current}
 		<div class="max-w-2xl p-8">
 			{#if data}
@@ -321,8 +332,8 @@
 						<div><p class="num text-xl font-semibold">{money(total)}</p><p class="text-xs text-muted">{count}</p></div>
 					</Donut>
 					<ul class="space-y-2 text-sm">
-						{#each cats.slice(0, 6) as c (catKey(c.id))}
-							<li class="flex items-center gap-2"><span class="size-3 rounded-full" style="background:{colorOf(c.id)}"></span><span class="w-36 truncate text-muted">{catName(c)}</span><span class="num">{Math.round(pct(c.sum))} %</span></li>
+						{#each cats.slice(0, 6) as c (catKey(c))}
+							<li class="flex items-center gap-2"><span class="size-3 rounded-full" style="background:{colorOf(c.id)}"></span><span class="w-36 truncate text-muted">{catName(c)}</span><span class="num">{Math.round(pct(c))} %</span></li>
 						{/each}
 					</ul>
 				</div>
@@ -339,7 +350,6 @@
 		{/if}
 		{@render list()}
 	{/if}
-	{#snippet right()}{#if desktop.current}{@render list()}{/if}{/snippet}
 </Shell>
 
 {#if selected}
