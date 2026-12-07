@@ -17,6 +17,8 @@
 		onfocus
 	}: { label: string; value: string; currency: string; line: string; tone: string; small?: boolean; caret?: boolean; invalid: boolean; readonly: boolean; inputmode: 'decimal' | 'none'; maxlength: number; onfocus?: () => void } = $props();
 	const display = $derived(keypadParts(value, i18n.lang));
+	// Text width in em: the symbol and a gap, the integer part, and the decimals at two thirds of the size; 0.62 em per glyph is a tabular digit with a little margin.
+	const em = $derived((currencySymbol(currency).length * 1.05 + 0.3 + (display.int.length + (display.sep.length + display.dec.length) * 0.667) * 0.62).toFixed(2));
 	// The caret is invisible and the input is wider than the number: a click must never leave typing in front of it.
 	const toEnd = (e: Event) => {
 		const input = e.currentTarget as HTMLInputElement;
@@ -25,13 +27,14 @@
 </script>
 
 <div data-testid="amount-row" class="flex items-end justify-between gap-3 {line}">
-	<span class="relative flex min-w-0 flex-1 items-end self-stretch">
+	<span class="relative flex min-w-0 flex-1 items-end self-stretch [container-type:inline-size]">
 		<!-- The input holds the raw keypad buffer; the span after it is its formatted face.
 		     It covers from the panel edge (its padding: 1rem, 1.25rem on desktop) to 5 px before the pill, over the whole row. -->
 		<input aria-label={label} aria-invalid={invalid} {inputmode} autocomplete="off" {maxlength} {readonly} {onfocus} onclick={toEnd} class="peer num absolute -left-4 top-0 w-[calc(100%+1rem+7px)] min-w-0 bg-transparent text-transparent caret-transparent !outline-none lg:-left-5 lg:w-[calc(100%+1.25rem+7px)] {small ? 'h-[calc(100%+0.375rem)]' : 'h-[calc(100%+0.5rem)]'}" bind:value />
-		<span class="flex min-w-0 items-baseline gap-2 font-semibold peer-focus:rounded peer-focus:outline peer-focus:outline-2 peer-focus:outline-acct {small ? 'text-3xl' : 'text-4xl'} {tone}">
+		<!-- Full size when it fits, else 100cqw / (the text width in em) down to 1rem; the line height stays that of the full size so the row never jumps. -->
+		<span style="--em:{em}" class="flex min-w-0 items-baseline gap-2 font-semibold peer-focus:rounded peer-focus:outline peer-focus:outline-2 peer-focus:outline-acct {small ? 'text-[clamp(1rem,calc(100cqw/var(--em)),1.875rem)] leading-9 h-9' : 'text-[clamp(1rem,calc(100cqw/var(--em)),2.25rem)] leading-10 h-10'} {tone}">
 			<span class="num" aria-hidden="true">{currencySymbol(currency)}</span>
-			<span class="num truncate" aria-hidden="true">{display.int}{#if display.sep}<span class="{small ? 'text-xl' : 'text-2xl'} {value.includes(',') || value.includes('.') ? '' : 'opacity-50'}">{display.sep}{display.dec}</span>{/if}</span>
+			<span class="num min-w-0 [overflow-wrap:anywhere]" aria-hidden="true">{display.int}{#if display.sep}<span class="text-[0.667em] {value.includes(',') || value.includes('.') ? '' : 'opacity-50'}">{display.sep}{display.dec}</span>{/if}</span>
 			{#if caret}<span class="h-8 w-0.5 self-center bg-acct" aria-hidden="true"></span>{/if}
 		</span>
 	</span>

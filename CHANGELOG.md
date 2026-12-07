@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Large amounts are no longer cut off with an ellipsis in the transfer, expense and income forms: the amount shrinks to fit its field (down to 16 px) while short amounts keep their size.
 - The transfer form no longer accepts an amount with more than two decimals (one keypad tap on `700.00` gave `700.005`): Save is disabled with the same invalid-amount message as the expense form, and a stored four-decimal amount that is not edited still saves unchanged.
 - The iPhone Home Screen app can enable push even when other devices are registered. Notification settings show progress and recovery steps when setup is blocked or cannot finish.
 - The pre-push leak check no longer blocks updating a branch because of commits already published on the remote through another branch (a merged-in release, GitHub merge commits); it scans only commits not on any remote-tracking ref, as for new branches. It relies on the local tracking refs, so `git fetch` first.
