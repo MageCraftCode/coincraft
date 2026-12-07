@@ -523,6 +523,8 @@ mod tests {
         );
         let ahead = |n: i64| today.saturating_add(time::Duration::days(n));
         assert!(first < today && ahead(6) < after);
+        // The fixture's 1000 expense (2026-10-15) must stay outside the tested period, whatever today is.
+        assert!(crate::testutil::day("2026-10-15") < first);
 
         let saving = request(
             &app,

@@ -155,11 +155,14 @@ export async function cachedSnapshot(userId: string, query: RangeQuery): Promise
 	const now = Date.now();
 	return {
 		...snapshot,
-		entries: snapshot.entries.filter((entry) => {
-			const date = entry.occurred_local.slice(0, 10);
-			const hidden = query.include_planned === false && isPlannedNow(entry, now);
-			return !hidden && date >= bounds.from && date < bounds.to;
-		}),
+		// The cached totals below stay the download-time snapshot; only the rows follow the clock.
+		entries: snapshot.entries
+			.map((entry) => ({ ...entry, planned: isPlannedNow(entry, now) }))
+			.filter((entry) => {
+				const date = entry.occurred_local.slice(0, 10);
+				const hidden = query.include_planned === false && entry.planned && (entry.kind === 'expense' || entry.kind === 'income');
+				return !hidden && date >= bounds.from && date < bounds.to;
+			}),
 		summary: exactCoverage && snapshot.summaryExclude === requestedExclude ? summary : null
 	};
 }
