@@ -130,7 +130,8 @@
 	}
 	const writable = (entry: Schemas['EntryOut']) => accounts.some((a) => a.id === entry.account_id && a.access !== 'view');
 	// The entries you can act on come first; view-only ones follow under their own heading.
-	const reviewed = $derived(entries.filter((entry) => entry.review_state !== 'none').sort((a, b) => Number(writable(b)) - Number(writable(a))));
+	const pending = (list: Schemas['EntryOut'][]) => list.filter((entry) => entry.review_state !== 'none').sort((a, b) => Number(writable(b)) - Number(writable(a)));
+	const reviewed = $derived(pending(entries));
 	const dateOrTime = (entry: Schemas['EntryOut']) => entry.time_known ? entry.when : entry.when.split(' ')[0];
 	const money = (entry: Schemas['EntryOut']) => formatMoney(unsigned(entry.amount), entry.currency, i18n.lang);
 	const kindLabel = (entry: Schemas['EntryOut']) => entry.kind === 'transfer' ? t('lists.transfer') : t(entry.kind === 'expense' ? 'review.kind_expense' : 'review.kind_income');
@@ -194,7 +195,7 @@
 			categories = cats;
 			accounts = listedAccounts;
 			categoryIds = Object.fromEntries(all.map((entry) => [entry.id, entry.category?.id ?? '']));
-			selected = all.find((entry) => entry.id === selected?.id) ?? all.find((entry) => entry.review_state !== 'none');
+			selected = all.find((entry) => entry.id === selected?.id) ?? pending(all)[0];
 			error = '';
 		} catch (err) {
 			if (mine === latest) error = errorText(codeOf(err));
@@ -229,7 +230,7 @@
 				body: { review_state: 'none', ...(categoryId !== (entry.category?.id ?? '') ? { category_id: categoryId || null } : {}), ...(teaches(entry) && always[entry.id] !== false ? { apply_always: true } : {}) }
 			}));
 			entries = entries.filter((item) => item.id !== entry.id);
-			selected = entries.find((item) => item.id !== entry.id && item.review_state !== 'none');
+			selected = reviewed.find((item) => item.id !== entry.id);
 			await Promise.all([loadSummary(), loadBank()]);
 		} catch (err) {
 			actionError = errorText(codeOf(err));
@@ -447,7 +448,7 @@
 			{#if more?.hidden}
 				<p class="mx-2 flex min-h-11 items-center justify-between gap-3 px-2 text-sm text-muted" data-testid="review-hidden">
 					<span>{t(more.hidden === 1 ? 'review.hidden_one' : 'review.hidden', { n: String(more.hidden) })}</span>
-					<button type="button" class="{bigBtn} shrink-0 text-acct hover:bg-surface2" aria-label="{t('review.show')}: {t(more.hidden === 1 ? 'review.hidden_one' : 'review.hidden', { n: String(more.hidden) })}" onclick={() => panelRequest.n++}>{t('review.show')}</button>
+					<button type="button" class="{bigBtn} shrink-0 text-acct hover:bg-surface2" aria-label="{t('review.show')}: {t(more.hidden === 1 ? 'review.hidden_one' : 'review.hidden', { n: String(more.hidden) })}" onclick={() => { panelRequest.n++; tab = 'revisar'; }}>{t('review.show')}</button>
 				</p>
 			{/if}
 			{#if source && (source.state === 'active' || source.state === 'paused')}

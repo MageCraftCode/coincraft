@@ -139,7 +139,9 @@ test('hidden_account_is_a_line_not_a_badge_and_show_opens_the_panel_without_chan
 	await expect(page.getByTestId('review-elsewhere')).toHaveCount(0);
 	await expect(await openReviewNav(page, info)).toHaveText(/^\s*Review\s*$/);
 	if (isMobile(info)) await page.keyboard.press('Escape');
+	await page.getByRole('tab', { name: /^Not understood/ }).click();
 	await line.getByRole('button', { name: /^Show/ }).click();
+	await expect(page.getByRole('tab', { name: /^To review/ })).toHaveAttribute('aria-selected', 'true');
 	const panel = page.getByRole('dialog', { name: 'Period and accounts' });
 	await expect(panel).toBeVisible();
 	const stored = async () => ((await (await page.request.get('/api/me')).json()) as { hidden_accounts: string[] }).hidden_accounts;
@@ -203,4 +205,24 @@ test('lines_show_on_every_tab_and_show_returns_to_to_review', async ({ page }, i
 	await line.getByRole('button', { name: /^Show/ }).click();
 	await expect(page.getByRole('tab', { name: /^To review · 1/ })).toHaveAttribute('aria-selected', 'true');
 	await expect(page.getByRole('listitem').filter({ hasText: 'E2E far away' })).toBeVisible();
+});
+
+test('detail_opens_on_an_entry_you_can_act_on_before_a_view_only_one', async ({ page }, info) => {
+	const owner = await makeUser(page, uniq(`e2e-review-sel-owner-${info.project.name}@example.test`));
+	const viewer = await makeUser(page, uniq(`e2e-review-sel-viewer-${info.project.name}@example.test`));
+	await page.request.post('/api/auth/login', { data: owner, headers: { origin: origin(info) } });
+	const shared = (await call(page, info, 'post', '/api/accounts', { name: 'E2E Shared view', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	const category = (await call(page, info, 'post', '/api/categories', { name: 'E2E Food', kind: 'expense' })) as { id: string };
+	const early = (await call(page, info, 'post', '/api/entries', { kind: 'expense', amount: '10', account_id: shared.id, category_id: category.id, occurred_at: crAt('08:00'), description: 'E2E early view-only', idempotency_key: crypto.randomUUID() })) as { id: string };
+	await call(page, info, 'patch', `/api/entries/${early.id}`, { review_state: 'guessed' });
+	await call(page, info, 'put', `/api/accounts/${shared.id}/shares`, { email: viewer.email, permission: 'view' });
+	await page.request.post('/api/auth/login', { data: viewer, headers: { origin: origin(info) } });
+	const own = (await call(page, info, 'post', '/api/accounts', { name: 'E2E Own', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	const mine = (await call(page, info, 'post', '/api/categories', { name: 'E2E Mine', kind: 'expense' })) as { id: string };
+	const late = (await call(page, info, 'post', '/api/entries', { kind: 'expense', amount: '10', account_id: own.id, category_id: mine.id, occurred_at: crAt('09:00'), description: 'E2E late own', idempotency_key: crypto.randomUUID() })) as { id: string };
+	await call(page, info, 'patch', `/api/entries/${late.id}`, { review_state: 'guessed' });
+	await page.goto('/review');
+	const items = page.getByRole('listitem').filter({ hasText: /E2E (late own|early view-only)/ });
+	await expect(items.first()).toContainText('E2E late own');
+	if (!isMobile(info)) await expect(page.getByRole('complementary').last().getByText('Detail · E2E late own')).toBeVisible();
 });
