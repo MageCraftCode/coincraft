@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.account_id, r.to_account_id, r.kind, r.amount, r.currency, r.description, r.variable,\n                  r.freq, r.interval, r.anchor, r.end_date, r.created_at, r.done_through,\n                  r.category_id, (SELECT c.name FROM category c WHERE c.id = r.category_id) AS \"category?\",\n                  (SELECT e.amount FROM entry e WHERE e.rule_id = r.id\n                   ORDER BY e.occurrence_date DESC LIMIT 1) AS \"latest?\"\n           FROM recurrence_rule r\n           WHERE ($1::uuid[] IS NULL OR NOT (r.account_id = ANY($1) AND COALESCE(r.to_account_id = ANY($1), true)))\n             AND ($2::uuid IS NULL OR r.account_id = $2 OR r.to_account_id = $2)",
+  "query": "SELECT r.id, r.account_id, r.to_account_id, r.kind, r.amount, r.currency, r.description, r.variable,\n                  r.freq, r.interval, r.anchor, r.end_date, r.created_at, r.done_through, u.timezone,\n                  r.category_id, (SELECT c.name FROM category c WHERE c.id = r.category_id) AS \"category?\",\n                  (SELECT e.amount FROM entry e WHERE e.rule_id = r.id\n                   ORDER BY e.occurrence_date DESC LIMIT 1) AS \"latest?\"\n           FROM recurrence_rule r\n           JOIN account a ON a.id = r.account_id\n           JOIN app_user u ON u.id = a.owner_id\n           WHERE ($1::uuid[] IS NULL OR NOT (r.account_id = ANY($1) AND COALESCE(r.to_account_id = ANY($1), true)))\n             AND ($2::uuid IS NULL OR r.account_id = $2 OR r.to_account_id = $2)",
   "describe": {
     "columns": [
       {
@@ -159,6 +159,17 @@
       },
       {
         "ordinal": 14,
+        "name": "timezone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "timezone"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
         "name": "category_id",
         "type_info": "Uuid",
         "origin": {
@@ -169,13 +180,13 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "category?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "latest?",
         "type_info": "Numeric",
         "origin": "Expression"
@@ -202,10 +213,11 @@
       true,
       false,
       true,
+      false,
       true,
       null,
       null
     ]
   },
-  "hash": "64ed4505d71f48f5d641c2c9b37e64d77ba8fc9b83a92ab3bfc1a46997f5711c"
+  "hash": "1a805933b10e89afeca6e4c62aa867b726ff3afcdb964d1af62a2c419d0a8680"
 }

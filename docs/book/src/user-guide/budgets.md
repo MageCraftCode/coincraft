@@ -6,9 +6,9 @@
 
 ## Pending recurring charges in the lists
 
-The Expenses and Incomes pages (and the all-movements list) show the recurring charges that are due in the month but have not been created yet in a **Planned** block at the top of the list, expanded by default. Each row has the category, a chip with the frequency (Monthly, Weekly or Yearly), a **Variable** chip when the rule's amount follows its latest occurrence, the description, the date and the amount.
+With **Show planned** on, the Expenses, Incomes, and All movements pages show future-dated movements and upcoming recurring occurrences in a **Planned** block. Items appear by scheduled date within the selected period. Recurring rows show the frequency and a **Variable** chip when the amount follows the most recent occurrence.
 
-Planned rows are a preview, not entries: they do **not** count in the month's totals, balances, budgets or graphs until the day arrives and the real entry is created. **Tap one** to open the recurring-entry dialog: edit the rule (changes apply to this and the future occurrences, entries already created stay as they are) or **Delete recurring entry** (future occurrences disappear, created entries stay).
+Planned amounts contribute to the displayed period totals, budgets, graphs, Planning, and exports while the toggle is on. Turn it off for totals based on recorded activity. Account balances reflect activity booked to the account. Once an occurrence is recorded and due, the recorded movement appears in either view and the preview disappears. Tap a recurring preview to edit or delete its rule.
 
 ![The Planned block above the month's expenses, with a monthly recurring charge](../images/planned-block.png)
 

@@ -14,7 +14,7 @@ test('menu_order', async ({ page }) => {
 	const nav = page.getByRole('navigation', { name: 'Principal' });
 	// Resumen, Gastos and Ingresos carry the period totals under their label.
 	await expect(nav.getByRole('link')).toHaveText(
-		['Resumen', 'Gastos', 'Gráficos de gastos', 'Ingresos', 'Gráficos de ingresos', 'Presupuestos', 'Planificación', 'Revisión', 'Ubicaciones', 'Exportar', 'Importar datos'].map((label) => new RegExp(`^\\s*${label}`))
+		['Resumen', 'Todos los movimientos', 'Gastos', 'Gráficos de gastos', 'Ingresos', 'Gráficos de ingresos', 'Presupuestos', 'Planificación', 'Revisión', 'Ubicaciones', 'Exportar', 'Importar datos'].map((label) => new RegExp(`^\\s*${label}`))
 	);
 	const below = page.getByRole('complementary').locator('xpath=.//nav/following-sibling::div');
 	await expect(below.getByRole('link', { name: 'Configuración' })).toBeVisible();

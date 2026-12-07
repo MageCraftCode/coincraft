@@ -9,8 +9,10 @@
 	let { days, today, currency }: { days: Schemas['DayOut'][]; today: string; currency: string } = $props();
 	const H = 200;
 	const past = (d: Schemas['DayOut']) => d.date <= today;
+	const hasPlanned = (d: Schemas['DayOut']) => d.planned_expenses != null || d.planned_incomes != null;
+	const hasAmounts = (d: Schemas['DayOut']) => past(d) || hasPlanned(d);
 	// Number() only sizes the bars; every amount shown comes from the backend's decimal strings.
-	const scale = $derived(dayScale(days.filter(past).flatMap((d) => [Number(d.expenses), Number(d.incomes)]), H));
+	const scale = $derived(dayScale(days.flatMap((d) => [Number(d.expenses), Number(d.incomes)]), H));
 	const size = (s: string) => scale.size(Number(s));
 	const fade = (s: string) => scale.fade(Number(s));
 	const over = (s: string) => scale.over(Number(s));
@@ -50,10 +52,10 @@
 	const tipSide = $derived(mid < 50 ? `left:min(calc(${mid}% + 16px), calc(100% - 11rem))` : `right:min(calc(${100 - mid}% + 16px), calc(100% - 11rem))`);
 </script>
 
-{#snippet bar(s: string, kind: 'exp' | 'inc')}
+{#snippet bar(s: string, kind: 'exp' | 'inc', planned: boolean)}
 	<div class="relative flex h-full min-w-[3px] max-w-1.5 flex-1 flex-col items-center justify-end lg:max-w-3">
 		{#if over(s)}<span class="mb-px {kind === 'exp' ? 'text-exp' : 'text-inc'}"><ArrowUp class="size-2.5 lg:size-3" aria-hidden="true" /></span>{/if}
-		<div data-testid="bar" data-kind={kind} data-filled={size(s) > 0} class="w-full rounded-t-full {kind === 'exp' ? 'bg-expf' : 'bg-incf'}" style="height:{size(s)}px;opacity:{fade(s)}"></div>
+		<div data-testid="bar" data-kind={kind} data-filled={size(s) > 0} class="w-full rounded-t-full {kind === 'exp' ? 'bg-expf' : 'bg-incf'}" style="height:{size(s)}px;opacity:{fade(s) * (planned ? 0.5 : 1)}"></div>
 	</div>
 {/snippet}
 
@@ -63,14 +65,15 @@
 		{#each days as d, i (d.date)}
 			{@const ax = axis[i]}
 			{@const day = Number(d.date.slice(8))}
-			{@const isPast = past(d)}
+			{@const isPlannedDay = !past(d) && hasPlanned(d)}
+			{@const amounts = t('resumen.day_amounts', { day: label(d.date), expenses: money(d.expenses), incomes: money(d.incomes) })}
 			<button
 				type="button"
 				data-d={d.date}
 				data-today={d.date === today ? '' : undefined}
 				aria-current={d.date === today ? 'date' : undefined}
 				aria-pressed={d === sel}
-				aria-label={isPast ? t('resumen.day_amounts', { day: label(d.date), expenses: money(d.expenses), incomes: money(d.incomes) }) : `${label(d.date)}: ${t('resumen.no_data')}`}
+				aria-label={hasAmounts(d) ? amounts + (hasPlanned(d) ? ` · ${t('resumen.includes_planned')}` : '') : `${label(d.date)}: ${t('resumen.no_data')}`}
 				tabindex={d === sel ? 0 : -1}
 				class="relative flex min-w-0 flex-1 flex-col items-center justify-end rounded-md {spans ? 'pb-3.5' : ''} {d === sel ? 'bg-surface2' : ''}"
 				style="height:{H + (spans ? 56 : 40)}px"
@@ -79,7 +82,7 @@
 				{#if ax.divider}<span aria-hidden="true" data-testid="month-divider" class="absolute inset-y-0 -left-px border-l border-dashed border-line"></span>{/if}
 				{#if d.date === today}<span class="absolute inset-y-0 left-1/2 w-px bg-ink/50"></span>{/if}
 				<span class="flex w-full items-end justify-center gap-px" style="height:{H + 14}px">
-					{@render bar(isPast ? d.expenses : '0', 'exp')}{@render bar(isPast ? d.incomes : '0', 'inc')}
+					{@render bar(d.expenses, 'exp', isPlannedDay)}{@render bar(d.incomes, 'inc', isPlannedDay)}
 				</span>
 				<span class="num mt-1 text-[10px] {d.date === today ? 'font-bold text-ink' : 'text-muted'} {ax.label || d.date === today ? '' : 'max-sm:invisible'}">{day}</span>
 				{#if ax.tag}<span aria-hidden="true" class="absolute bottom-0 left-1/2 -translate-x-1/2 text-[10px] font-bold leading-none text-muted">{ax.tag}</span>{/if}
@@ -88,7 +91,8 @@
 	</div>
 	<div role="status" aria-live="off" class="pointer-events-none absolute top-1 z-10 w-44 space-y-1.5 rounded-lg border border-line bg-bg p-3 text-xs shadow-lg shadow-black/40" style={tipSide}>
 		<p class="text-sm font-semibold">{label(sel.date)}</p>
-		{#if sel.date > today}<p class="text-muted">{t('resumen.no_data')}</p>{:else}
+		{#if !hasAmounts(sel)}<p class="text-muted">{t('resumen.no_data')}</p>{:else}
+		{#if hasPlanned(sel)}<p class="text-muted">{t('resumen.includes_planned')}</p>{/if}
 		<div class="flex items-center justify-between gap-4"><span class="inline-flex items-center gap-1.5 text-muted"><span class="size-2.5 rounded-full bg-expf"></span>{t('resumen.expenses')}</span><span class="num font-semibold text-exp">{money(sel.expenses)}</span></div>
 		<div class="flex items-center justify-between gap-4"><span class="inline-flex items-center gap-1.5 text-muted"><span class="size-2.5 rounded-full bg-incf"></span>{t('resumen.income')}</span><span class="num font-semibold text-inc">{money(sel.incomes)}</span></div>
 		<div class="border-t border-line/70 pt-1.5"><div class="flex items-center justify-between gap-4"><span class="text-muted">{t('resumen.net')}</span><span class="num font-semibold {net.startsWith('-') ? 'text-exp' : 'text-inc'}">{net.startsWith('-') ? '−' : '+'}{money(unsigned(net))}</span></div></div>

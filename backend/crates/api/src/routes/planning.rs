@@ -4,7 +4,7 @@
 
 use crate::{
     AppState,
-    db::as_user,
+    db::as_user_snapshot,
     error::{ApiQuery, AppError},
     money,
     period::{label_of, period_bounds, period_start},
@@ -39,6 +39,8 @@ pub struct PlanningQuery {
     exclude: Option<String>,
     /// Include the estimate (default true).
     estimates: Option<bool>,
+    /// Include planned incomes and expenses. Defaults to true for the forecast.
+    include_planned: Option<bool>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -165,11 +167,17 @@ pub async fn planning(
         return Err(bad);
     }
     let horizon = today + Duration::days(60);
+    let window_start = period_start(from, sd);
+    let window_end = period_start(add_months(last, 1).ok_or(bad_date())?, sd);
+    let in_upcoming = |day: Date, flow: bool| {
+        if q.include_planned.is_some() && flow {
+            window_start <= day && day < window_end
+        } else {
+            day <= horizon
+        }
+    };
     // Last day we need: the window's, or the 60-day upcoming list's.
-    let end = add_months(last, 1)
-        .and_then(|l| period_start(l, sd).previous_day())
-        .ok_or(bad_date())?
-        .max(horizon);
+    let end = window_end.previous_day().ok_or(bad_date())?.max(horizon);
     let window_lo = from.min(current);
     let est_from = period_start(add_months(current, -6).ok_or(AppError::Internal)?, sd);
     let (Some(fetch_from), Some(fetch_to)) = (
@@ -179,7 +187,8 @@ pub async fn planning(
         return Err(bad_date());
     };
 
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let include_planned = q.include_planned.unwrap_or(true);
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
     let entries = sharing::entries_where(
         &mut tx,
@@ -238,15 +247,8 @@ pub async fn planning(
     )
     .fetch_all(&mut *tx)
     .await?;
-    let occs = rule_occurrences(
-        &mut tx,
-        tz,
-        exclude.as_deref(),
-        None,
-        local_date(fetch_from, tz),
-        end,
-    )
-    .await?;
+    let occs =
+        occurrences_in_range(&mut tx, exclude.as_deref(), None, fetch_from, fetch_to).await?;
     let rates = sharing::load_rates(&mut tx, sharing::cr_date(now), sharing::cr_date(now)).await?;
     tx.commit().await?;
 
@@ -258,9 +260,12 @@ pub async fn planning(
     let by_id: HashMap<Uuid, &crate::sharing::ViewEntry> =
         entries.iter().map(|e| (e.id, e)).collect();
     for e in &entries {
-        let planned = e.occurred_at > now;
+        let planned = e.is_planned(now);
+        if !include_planned && planned && e.is_income_or_expense() {
+            continue;
+        }
         // MAX_UTC: a planned entry counts in its month, converted at the latest rate.
-        let at = if planned {
+        let at = if planned && include_planned {
             time::PrimitiveDateTime::MAX.assume_utc()
         } else {
             now
@@ -269,7 +274,7 @@ pub async fn planning(
             day,
             expense,
             amount,
-        } = count(e, &zone, at)
+        } = count(e, &zone, at, false)
         {
             let a = agg.entry(label_of(day, sd)).or_default();
             let k = if expense { EXPENSE } else { INCOME };
@@ -289,7 +294,7 @@ pub async fn planning(
             // A leg into a switched-off account is counted above as an expense or income, which already
             // moves the balance.
             if planned
-                && !e.pair_excluded
+                && (!e.pair_excluded || !include_planned)
                 && let Some(v) = e.amount_main
             {
                 agg.entry(label_of(date, sd)).or_default().transfer += v;
@@ -334,7 +339,7 @@ pub async fn planning(
         }
         let date = local_date(e.occurred_at, tz);
         let state = match (planned, e.review_state.as_str()) {
-            (true, _) if date <= horizon => "planned",
+            (true, _) if in_upcoming(date, e.is_income_or_expense()) => "planned",
             (false, "unreviewed") if rule_entries.contains(&e.id) => "to_confirm",
             _ => continue,
         };
@@ -384,6 +389,9 @@ pub async fn planning(
     }
     let included = |id: Uuid| !exclude.as_ref().is_some_and(|x| x.contains(&id));
     for o in &occs {
+        if !include_planned && o.to_account_id.is_none() {
+            continue;
+        }
         let expense = o.kind == "expense";
         let Some(main_amount) = money::convert(
             o.amount,
@@ -395,7 +403,8 @@ pub async fn planning(
         .map(round2) else {
             continue;
         };
-        let a = agg.entry(label_of(o.day, sd)).or_default();
+        let day = local_date(o.scheduled_at, tz);
+        let a = agg.entry(label_of(day, sd)).or_default();
         let mut currency_to = None;
         let mut amount_to = None;
         if let Some(to) = o.to_account_id {
@@ -403,7 +412,7 @@ pub async fn planning(
             // transfer; that already moves the balance. Both sides included: nothing counts.
             let (from_in, to_in) = (included(o.account_id), included(to));
             if from_in {
-                if to_in {
+                if to_in || !include_planned {
                     a.transfer -= main_amount;
                 } else {
                     a.planned[EXPENSE] += main_amount;
@@ -431,7 +440,7 @@ pub async fn planning(
                     )
                 });
                 if to_in && let Some(v) = in_main {
-                    if from_in {
+                    if from_in || !include_planned {
                         a.transfer += round2(v);
                     } else {
                         a.planned[INCOME] += round2(v);
@@ -441,11 +450,11 @@ pub async fn planning(
         } else {
             a.planned[if expense { EXPENSE } else { INCOME }] += main_amount;
         }
-        if o.day <= horizon {
+        if in_upcoming(day, o.to_account_id.is_none()) {
             upcoming.push(UpcomingOut {
                 entry_id: None,
                 rule_id: Some(o.rule_id),
-                date: o.day.to_string(),
+                date: day.to_string(),
                 kind: o.kind.clone(),
                 amount: money::fmt2(o.amount),
                 currency: o.currency.clone(),
@@ -476,7 +485,7 @@ pub async fn planning(
         current,
         start_balance,
         &agg,
-        q.estimates.unwrap_or(true),
+        include_planned && q.estimates.unwrap_or(true),
     );
     Ok(Json(PlanningOut {
         currency: main,
@@ -508,6 +517,7 @@ pub(crate) struct Occurrence {
     /// The receiving account of a transfer rule.
     pub to_account_id: Option<Uuid>,
     pub day: Date,
+    pub scheduled_at: OffsetDateTime,
     pub kind: String,
     /// Positive; a variable rule uses the amount of its latest occurrence.
     pub amount: Decimal,
@@ -519,11 +529,27 @@ pub(crate) struct Occurrence {
     pub variable: bool,
 }
 
+/// A viewer's bounds are instants, while rules recur on dates in their account owner's zone.
+pub(super) async fn occurrences_in_range(
+    tx: &mut sqlx::PgConnection,
+    exclude: Option<&[Uuid]>,
+    account: Option<Uuid>,
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+) -> Result<Vec<Occurrence>, AppError> {
+    let start = from.date().previous_day().unwrap_or(Date::MIN);
+    let end = to.date().next_day().unwrap_or(Date::MAX);
+    Ok(rule_occurrences(tx, exclude, account, start, end)
+        .await?
+        .into_iter()
+        .filter(|o| from <= o.scheduled_at && o.scheduled_at < to)
+        .collect())
+}
+
 /// Dates of the visible rules (RLS) from `from` to `end` (inclusive, local) whose entry does not exist
 /// yet, in rule order. Never creates entries: the job does that on the day (ON CONFLICT rule_id, date).
 pub(crate) async fn rule_occurrences(
     tx: &mut sqlx::PgConnection,
-    tz: &str,
     exclude: Option<&[Uuid]>,
     account: Option<Uuid>,
     from: Date,
@@ -531,8 +557,9 @@ pub(crate) async fn rule_occurrences(
 ) -> Result<Vec<Occurrence>, AppError> {
     let made: HashSet<(Uuid, Date)> = sqlx::query!(
         "SELECT rule_id AS \"rule_id!\", occurrence_date AS \"day!\" FROM entry
-         WHERE rule_id IS NOT NULL AND occurrence_date >= $1",
-        from
+         WHERE rule_id IS NOT NULL AND occurrence_date BETWEEN $1 AND $2",
+        from,
+        end
     )
     .fetch_all(&mut *tx)
     .await?
@@ -541,11 +568,13 @@ pub(crate) async fn rule_occurrences(
     .collect();
     let rules = sqlx::query!(
         r#"SELECT r.id, r.account_id, r.to_account_id, r.kind, r.amount, r.currency, r.description, r.variable,
-                  r.freq, r.interval, r.anchor, r.end_date, r.created_at, r.done_through,
+                  r.freq, r.interval, r.anchor, r.end_date, r.created_at, r.done_through, u.timezone,
                   r.category_id, (SELECT c.name FROM category c WHERE c.id = r.category_id) AS "category?",
                   (SELECT e.amount FROM entry e WHERE e.rule_id = r.id
                    ORDER BY e.occurrence_date DESC LIMIT 1) AS "latest?"
            FROM recurrence_rule r
+           JOIN account a ON a.id = r.account_id
+           JOIN app_user u ON u.id = a.owner_id
            WHERE ($1::uuid[] IS NULL OR NOT (r.account_id = ANY($1) AND COALESCE(r.to_account_id = ANY($1), true)))
              AND ($2::uuid IS NULL OR r.account_id = $2 OR r.to_account_id = $2)"#,
         exclude,
@@ -559,7 +588,10 @@ pub(crate) async fn rule_occurrences(
             continue;
         };
         // Same start as the job: dates up to done_through exist (or were deleted on purpose).
-        let mut start = r.anchor.max(local_date(r.created_at, tz)).max(from);
+        let mut start = r
+            .anchor
+            .max(local_date(r.created_at, &r.timezone))
+            .max(from);
         if let Some(done) = r.done_through {
             start = start.max(done + Duration::days(1));
         }
@@ -568,11 +600,15 @@ pub(crate) async fn rule_occurrences(
             if made.contains(&(r.id, day)) {
                 continue;
             }
+            let Some(scheduled_at) = local_midnight(day, &r.timezone) else {
+                continue;
+            };
             out.push(Occurrence {
                 rule_id: r.id,
                 account_id: r.account_id,
                 to_account_id: r.to_account_id,
                 day,
+                scheduled_at,
                 kind: r.kind.clone(),
                 amount,
                 currency: r.currency.clone(),

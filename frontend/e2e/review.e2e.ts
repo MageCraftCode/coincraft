@@ -226,3 +226,31 @@ test('detail_opens_on_an_entry_you_can_act_on_before_a_view_only_one', async ({ 
 	await expect(items.first()).toContainText('E2E late own');
 	if (!isMobile(info)) await expect(page.getByRole('complementary').last().getByText('Detail · E2E late own')).toBeVisible();
 });
+
+test('show_planned_toggle_changes_what_the_badge_counts', async ({ page }, info) => {
+	const { account, category, entry } = await setup(page, info, 'planned');
+	const food = await category('E2E Food');
+	await entry(account.id, food.id, 'E2E planned later', '2099-01-10');
+	await page.goto('/review');
+	const toggle = page.getByRole('button', { name: 'Show planned' });
+	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	const line = page.getByTestId('review-elsewhere');
+	await expect(line).toContainText('1 more to review in another period');
+	await line.getByRole('button', { name: /^Show/ }).click();
+	await expect(page.getByRole('listitem').filter({ hasText: 'E2E planned later' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'To review · 1' })).toBeVisible();
+	await expect(await openReviewNav(page, info)).toHaveText(/Review\s*1/);
+	if (isMobile(info)) await page.keyboard.press('Escape');
+	// off: the planned entry leaves the list, the tab and the badge, and no line points to it
+	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await expect(page.getByRole('listitem').filter({ hasText: 'E2E planned later' })).toHaveCount(0);
+	await expect(page.getByRole('tab', { name: 'To review · 0' })).toBeVisible();
+	await expect(page.getByTestId('review-elsewhere')).toHaveCount(0);
+	await expect(await openReviewNav(page, info)).toHaveText(/^\s*Review\s*$/);
+	if (isMobile(info)) await page.keyboard.press('Escape');
+	// on again: back
+	await toggle.click();
+	await expect(page.getByRole('tab', { name: 'To review · 1' })).toBeVisible();
+	await expect(await openReviewNav(page, info)).toHaveText(/Review\s*1/);
+});

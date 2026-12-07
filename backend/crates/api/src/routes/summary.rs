@@ -2,12 +2,12 @@
 
 use crate::{
     AppState,
-    db::as_user,
+    db::as_user_snapshot,
     error::{ApiQuery, AppError},
     money,
     routes::entries::{parse_exclude, range},
     session::AuthUser,
-    sharing::{self, Filter},
+    sharing::Filter,
     summary::{summarize, today},
 };
 use axum::{Json, extract::State};
@@ -24,6 +24,8 @@ pub struct SummaryQuery {
     month: Option<String>,
     /// Comma-separated account ids to leave out.
     exclude: Option<String>,
+    /// Include planned incomes and expenses and their amounts in totals.
+    include_planned: Option<bool>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -31,6 +33,12 @@ pub struct DayOut {
     pub date: String,
     pub expenses: String,
     pub incomes: String,
+    /// The portion of expenses attributable to planned items.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned_expenses: Option<String>,
+    /// The portion of incomes attributable to planned items.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planned_incomes: Option<String>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -113,9 +121,10 @@ pub async fn summary(
         u.month_start_day,
     )?;
     let (from_day, to_day) = (local_date(from, tz), local_date(to, tz));
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let now = OffsetDateTime::now_utc();
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let exclude = parse_exclude(&mut tx, q.exclude.as_deref()).await?;
-    let entries = sharing::entries_where(
+    let entries = super::planned_entries::load(
         &mut tx,
         &Filter {
             from: Some(from),
@@ -123,22 +132,30 @@ pub async fn summary(
             exclude: exclude.clone(),
             ..Filter::default()
         },
+        now,
+        q.include_planned,
     )
     .await?;
     let e = sqlx::query!(
         r#"SELECT count(*) AS "all!",
-                  count(*) FILTER (WHERE w AND NOT h AND r) AS "period!",
-                  count(*) FILTER (WHERE w AND NOT h AND NOT r) AS "other!",
-                  count(*) FILTER (WHERE w AND h) AS "hidden!",
-                  min(at) FILTER (WHERE w AND NOT h AND NOT r) AS "first?",
-                  max(at) FILTER (WHERE w AND NOT h AND NOT r) AS "last?"
+                  count(*) FILTER (WHERE w AND keep AND NOT h AND r) AS "period!",
+                  count(*) FILTER (WHERE w AND keep AND NOT h AND NOT r) AS "other!",
+                  count(*) FILTER (WHERE w AND keep AND h) AS "hidden!",
+                  min(at) FILTER (WHERE w AND keep AND NOT h AND NOT r) AS "first?",
+                  max(at) FILTER (WHERE w AND keep AND NOT h AND NOT r) AS "last?"
            FROM (SELECT e.occurred_at AS at, pw_can_write(e.account_id) AS w,
+                        -- what `planned_entries::load` keeps with include_planned=false: no income or expense (or
+                        -- one-sided transfer leg) dated in the future. Recurring previews are never recorded entries.
+                        NOT ($4 AND e.occurred_at > $5 AND (e.kind IN ('expense', 'income')
+                             OR (e.kind = 'transfer' AND NOT EXISTS (SELECT 1 FROM entry p WHERE p.id = e.transfer_pair_id)))) AS keep,
                         COALESCE(e.account_id = ANY($3), false) AS h,
                         e.occurred_at >= $1 AND e.occurred_at < $2 AS r
                  FROM entry e WHERE e.review_state <> 'none') x"#,
         from,
         to,
-        exclude.as_deref()
+        exclude.as_deref(),
+        q.include_planned == Some(false),
+        now
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -146,7 +163,7 @@ pub async fn summary(
     // drift test compares each count to its list. One pass over the owner's mails, capped at the list's
     // LIMIT 200 so a tab and the badge show the same number. The booked_at/flag line only narrows
     // the rows to those any of the three tabs can hold.
-    let q = sqlx::query!(
+    let mail = sqlx::query!(
         r#"SELECT LEAST(200, count(*) FILTER (WHERE m.outcome IN ('unparsed', 'error') AND m.booked_at IS NULL)) AS "unparsed!",
                   LEAST(200, count(*) FILTER (WHERE m.outcome = 'txn' AND m.booked_at IS NULL AND m.flag IS NULL
                                         AND m.wait_reason IN ('unmapped', 'currency_mismatch')
@@ -161,7 +178,7 @@ pub async fn summary(
     )
     .fetch_one(&mut *tx)
     .await?;
-    let (unparsed, unmapped, decide) = (q.unparsed, q.unmapped, q.decide);
+    let (unparsed, unmapped, decide) = (mail.unparsed, mail.unmapped, mail.decide);
     let to_review = e.all;
     let unread = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM notification WHERE read_at IS NULL AND dismissed_at IS NULL"#
@@ -172,8 +189,14 @@ pub async fn summary(
         .fetch_one(&mut *tx)
         .await?;
     tx.commit().await?;
-    let now = OffsetDateTime::now_utc();
-    let s = summarize(&entries, from_day, to_day, tz, now);
+    let s = summarize(
+        &entries,
+        from_day,
+        to_day,
+        tz,
+        now,
+        q.include_planned.unwrap_or(false),
+    );
     // The newest entry ends the span. `GET /entries` refuses more than 400 days of real time and a
     // fall-back clock change adds an hour to 400 local days, so stay well under.
     let (other_from, other_to) = match e.first.zip(e.last) {
@@ -202,6 +225,10 @@ pub async fn summary(
                 date: d.date.to_string(),
                 expenses: money::fmt2(d.expenses),
                 incomes: money::fmt2(d.incomes),
+                planned_expenses: (!d.planned_expenses.is_zero())
+                    .then(|| money::fmt2(d.planned_expenses)),
+                planned_incomes: (!d.planned_incomes.is_zero())
+                    .then(|| money::fmt2(d.planned_incomes)),
             })
             .collect(),
         categories: s
@@ -756,6 +783,91 @@ mod tests {
         // another user's mails never count
         let s = cookie(&app, "stranger@x.io").await;
         assert_eq!(get(&app, &s, "month=2026-10").await.1["review"]["badge"], 0);
+    }
+
+    /// The Review list is `GET /entries` with the Show planned choice: the counts must be what it lists.
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn review_counts_follow_show_planned_like_the_list(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        let hidden = sqlx::query_scalar!(
+            "INSERT INTO account (owner_id, name, currency) VALUES ($1, 'Ahorro', 'CRC') RETURNING id",
+            fx.owner
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "UPDATE app_user SET hidden_accounts = ARRAY[$2]::uuid[] WHERE id = $1",
+            fx.owner,
+            hidden
+        )
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        review_entries(
+            &st,
+            fx.owner,
+            &[
+                // recorded, long past: another period when looking at 2099
+                (fx.acc, "2026-10-10T18:00:00Z", "unreviewed"),
+                // planned (dated after now): this period, hidden account, and one for the other-periods line
+                (fx.acc, "2099-01-10T18:00:00Z", "guessed"),
+                (hidden, "2099-01-10T18:00:00Z", "unreviewed"),
+                (fx.acc, "2098-06-10T18:00:00Z", "unreviewed"),
+            ],
+        )
+        .await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        // a recurring preview is not a recorded entry: never counted, whatever the toggle
+        let (s, _) = testutil::call_as(
+            app.clone(),
+            Method::POST,
+            "/api/rules",
+            &o,
+            Some(
+                json!({"account_id": fx.acc, "kind": "expense", "amount": "500",
+                        "freq": "monthly", "variable": true, "anchor": "2099-01-20"}),
+            ),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED);
+        let counts = |q: &'static str| {
+            let (app, o) = (app.clone(), o.clone());
+            async move {
+                let r = get(&app, &o, q).await.1["review"].clone();
+                let (_, list) =
+                    testutil::call_as(app, Method::GET, &format!("/api/entries?{q}"), &o, None)
+                        .await;
+                let listed = list
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|e| e["review_state"] != "none")
+                    .count() as i64;
+                (
+                    r["period"].as_i64().unwrap(),
+                    r["other_periods"].as_i64().unwrap(),
+                    r["hidden"].as_i64().unwrap(),
+                    listed,
+                )
+            }
+        };
+        // planned shown: the 2099 entry is this period's, the 2098 and 2026 ones are elsewhere, one is hidden
+        assert_eq!(
+            counts("month=2099-01&include_planned=true").await,
+            (1, 2, 1, 1)
+        );
+        // planned off: only the recorded 2026 entry exists as far as Review is concerned
+        assert_eq!(
+            counts("month=2099-01&include_planned=false").await,
+            (0, 1, 0, 0)
+        );
+        // asking for no filter (older clients) behaves like the list: everything recorded counts
+        assert_eq!(counts("month=2099-01").await, (1, 2, 1, 1));
     }
 
     #[sqlx::test(migrations = "../../migrations")]

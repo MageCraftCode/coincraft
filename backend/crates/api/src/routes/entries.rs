@@ -6,12 +6,12 @@
 use super::{installments, rules};
 use crate::{
     AppState,
-    db::as_user,
+    db::{as_user, as_user_snapshot},
     error::{ApiJson, ApiPath, ApiQuery, AppError},
     money::{self, Kind},
     recurrence::Freq,
     session::{AuthUser, Source, WriteUser},
-    sharing::{self, Filter, ViewEntry},
+    sharing::{self, Filter, RuleProjection, ViewEntry},
     state,
 };
 use axum::{Json, extract::State, http::StatusCode};
@@ -52,8 +52,11 @@ pub struct EntryOut {
     /// `amount` in the caller's own default currency; null when no rate applies.
     pub amount_main: Option<String>,
     pub main_currency: String,
-    /// Dated in the future: shown as planned, not counted in balances or totals.
+    /// A future-dated entry or an occurrence that has not been recorded.
     pub planned: bool,
+    /// Set only on a preview of a recurring rule, which has no recorded entry to edit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub projection: Option<RuleProjection>,
     /// `mcp:<token name>` when an agent wrote it.
     pub source: Option<String>,
     /// A card purchase in another currency than the account's: what the bank mail charged (`amount` is what the
@@ -118,6 +121,7 @@ impl EntryOut {
             longitude: lo.to_f64().unwrap_or_default(),
             accuracy_m: v.accuracy_m,
         });
+        let planned = v.is_planned(now);
         EntryOut {
             id: v.id,
             account_id: v.account_id,
@@ -157,7 +161,8 @@ impl EntryOut {
             occurred_local: state::fmt_local_input(v.occurred_at, tz),
             amount_main: v.amount_main.map(money::fmt),
             main_currency: v.main_currency,
-            planned: v.occurred_at > now,
+            planned,
+            projection: v.projection,
             source: v.source,
             original_amount: v.original.as_ref().map(|o| money::fmt(o.0)),
             original_currency: v.original.map(|o| o.1),
@@ -503,6 +508,8 @@ pub struct ListQuery {
     account: Option<Uuid>,
     /// Comma-separated account ids to leave out.
     exclude: Option<String>,
+    /// Include planned incomes and expenses. When omitted, return recorded entries regardless of date.
+    include_planned: Option<bool>,
 }
 
 /// `exclude=<uuid>,<uuid>`; a bad id is a 400. Absent = the caller's switched-off accounts
@@ -588,7 +595,7 @@ pub async fn list(
         &u.timezone,
         u.month_start_day,
     )?;
-    let mut tx = as_user(&st.pool, u.id).await?;
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
     let exclude = default_exclude(&mut tx, &q).await?;
     if let Some(acc) = q.account {
         sqlx::query_scalar!("SELECT pw_account_access($1)", acc)
@@ -603,9 +610,9 @@ pub async fn list(
         exclude,
         ..Filter::default()
     };
-    let v = sharing::entries_where(&mut tx, &f).await?;
-    tx.commit().await?;
     let now = OffsetDateTime::now_utc();
+    let v = super::planned_entries::load(&mut tx, &f, now, q.include_planned).await?;
+    tx.commit().await?;
     Ok(Json(
         v.into_iter()
             .map(|e| EntryOut::new(e, &u.timezone, now))
@@ -654,15 +661,9 @@ pub async fn projected(
             .await?
             .ok_or(AppError::NotFound)?;
     }
-    let occs = super::planning::rule_occurrences(
-        &mut tx,
-        &u.timezone,
-        exclude.as_deref(),
-        q.account,
-        state::local_date(from, &u.timezone),
-        state::local_date(to - time::Duration::nanoseconds(1), &u.timezone),
-    )
-    .await?;
+    let occs =
+        super::planning::occurrences_in_range(&mut tx, exclude.as_deref(), q.account, from, to)
+            .await?;
     tx.commit().await?;
     let mut out: Vec<_> = occs
         .into_iter()
@@ -671,7 +672,7 @@ pub async fn projected(
         .map(|o| ProjectedOut {
             rule_id: o.rule_id,
             account_id: o.account_id,
-            date: o.day.to_string(),
+            date: state::local_date(o.scheduled_at, &u.timezone).to_string(),
             kind: o.kind,
             amount: money::fmt2(o.amount),
             currency: o.currency,

@@ -367,8 +367,8 @@ pub async fn budget_thresholds(
         u.month_start_day as u32,
         now,
         &bs,
-        month,
-        month,
+        month..=month,
+        false,
     )
     .await?;
     let mut made = 0;

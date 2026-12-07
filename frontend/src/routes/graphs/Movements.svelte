@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Busy from '#lib/ui/Busy.svelte';
 	import Loader from '#lib/ui/Loader.svelte';
+	import RuleDialog from '#lib/ui/RuleDialog.svelte';
 	import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Funnel, RotateCcw, X } from '@lucide/svelte';
 	import EntryForm from '#lib/EntryForm.svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
@@ -54,6 +55,7 @@
 		loaded = $state(false),
 		busy = $state(false),
 		error = $state(''),
+		rule = $state<Schemas['RuleOut'] | null>(null),
 		selected = $state<Schemas['EntryOut'] | null>(null);
 	let latest = 0;
 	const expense = $derived(kind === 'expense');
@@ -91,8 +93,18 @@
 		if (s === sort) dir = dir === 'asc' ? 'desc' : 'asc';
 		else [sort, dir] = [s, defaultDir(s)];
 	}
-	const open = (e: Schemas['EntryOut']) => (selected = e);
-	const openable = (e: Schemas['EntryOut']) => e.kind !== 'transfer';
+	async function open(e: Schemas['EntryOut']) {
+		if (!e.projection) {
+			selected = e;
+			return;
+		}
+		try {
+			rule = (await ok(client.GET('/rules'))).find((r) => r.id === e.rule_id) ?? null;
+		} catch (err) {
+			error = errorText(codeOf(err));
+		}
+	}
+	const openable = (e: Schemas['EntryOut']) => e.kind !== 'transfer' && (!e.projection || !!e.rule_id);
 	const clearAll = () => {
 		oncleartag();
 		onclearcategory();
@@ -108,6 +120,9 @@
 {#snippet amountCell(e: Schemas['EntryOut'])}
 	<span class="num font-semibold {expense ? 'text-exp' : 'text-inc'}">{money(e.amount, e.currency)}</span>
 	{#if e.currency !== e.main_currency && e.amount_main != null}<span class="num block text-xs text-muted">≈ {money(e.amount_main, e.main_currency)}</span>{/if}
+{/snippet}
+{#snippet plannedLabel(e: Schemas['EntryOut'])}
+	{#if e.planned}<span class="block text-xs font-medium text-bud">{t('planning.planned')}</span>{/if}
 {/snippet}
 {#snippet dot(e: Schemas['EntryOut'], size: string, icon: string)}
 	{@const c = e.category ? catById.get(e.category.id) : undefined}
@@ -161,6 +176,7 @@
 							<td class="num whitespace-nowrap px-3 py-2.5 text-muted">{e.when}</td>
 							<td class="truncate px-3 py-2.5">
 								{#if openable(e)}<button type="button" class="max-w-full truncate text-left hover:underline focus-visible:ring-2 focus-visible:ring-acc" onclick={() => open(e)}>{e.description || catName(e)}</button>{:else}{e.description || catName(e)}{/if}
+								{@render plannedLabel(e)}
 							</td>
 							<td class="px-3 py-2.5"><span class="inline-flex min-w-0 items-center gap-2">{@render dot(e, 'size-6', 'size-3.5')}<span class="truncate">{catName(e)}</span></span></td>
 							<td class="px-3 py-2.5"><span class="flex flex-wrap gap-1">{@render tagCell(e)}</span></td>
@@ -187,6 +203,7 @@
 						{@render dot(e, 'size-9', 'size-4')}
 						<span class="min-w-0 flex-1">
 							<span class="block truncate text-[15px] font-semibold">{e.description || catName(e)}</span>
+							{@render plannedLabel(e)}
 							<span class="block truncate text-sm text-muted"><span class="num">{e.when}</span> · {catName(e)}</span>
 							{#if e.tags.length}<span class="mt-1 flex flex-wrap gap-1">{@render tagCell(e)}</span>{/if}
 						</span>
@@ -210,4 +227,7 @@
 
 {#if selected}
 	<EntryForm kind={selected.kind === 'income' ? 'income' : 'expense'} entry={selected} onclose={() => (selected = null)} onsaved={onchanged} onattachments={() => {}} />
+{/if}
+{#if rule}
+	<RuleDialog {rule} {categories} onclose={() => (rule = null)} onsaved={() => { rule = null; onchanged(); }} />
 {/if}
