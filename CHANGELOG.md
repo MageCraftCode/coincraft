@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The transfer form no longer accepts an amount with more than two decimals (one keypad tap on `700.00` gave `700.005`): Save is disabled with the same invalid-amount message as the expense form, and a stored four-decimal amount that is not edited still saves unchanged.
 - The iPhone Home Screen app can enable push even when other devices are registered. Notification settings show progress and recovery steps when setup is blocked or cannot finish.
 - The pre-push leak check no longer blocks updating a branch because of commits already published on the remote through another branch (a merged-in release, GitHub merge commits); it scans only commits not on any remote-tracking ref, as for new branches. It relies on the local tracking refs, so `git fetch` first.
 
@@ -36,7 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - With **Show planned** on by default, totals, graphs, budgets, Planning and exports in the app now include future and not-yet-created recurring entries, so numbers can differ from before the upgrade; turn it off in the top bar to see only what has happened.
 - Migration 0059 restricts Review ignore rules to their owners and prevents duplicate rules for the same sender domain and subject.
-- Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command. Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing provider-assigned users to create an account on first sign-in. Already-linked users can sign in when the provider reports a verified email.
+- Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command. Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing provider-assigned users to create an account on first sign-in. Already-linked users can sign in when the provider reports a verified email. Before upgrading, check that the provider's ID token carries `email_verified: true`; users it blocks recover through the provider fix or an operator `coincraft-cli reset-password`, then link again ([details](docs/book/src/install.md#verified-email-requirement)).
 - Existing stacks can keep PostgreSQL 17 and their plain database connection. Moving to PostgreSQL 18 with TLS is optional (dump and restore into a new volume, keeping the old one for rollback): see [Operations](docs/book/src/operations.md#moving-to-postgresql-18-and-tls-optional). New installs run `deploy/setup-db-tls.sh` before the first start, as the [install guide](docs/book/src/install.md#encrypted-database-connection-new-installs-recommended) describes.
 - Existing stacks can enable encrypted pre-upgrade dumps by installing age 1.3.0 or newer and adding `secrets/coincraft_backup_recipient` as described in the [install guide](docs/book/src/install.md#encrypted-database-backups). Keep the private identity off the server. Stacks without a recipient continue to write plaintext dumps.
 
