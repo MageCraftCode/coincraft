@@ -38,8 +38,9 @@
 		repeatInterval = $state(1),
 		repeatEnd = $state('');
 	const key = crypto.randomUUID();
-	// Same rule for both amounts: something positive, not blank or zero.
-	const norm = (v: string) => parseKeypad(v.trim(), 4);
+	// Same rule for both amounts: something positive, not blank or zero, at most 2 decimals as in the expense form;
+	// only the stored text, left untouched, keeps its 4 (it is sent back unchanged, never rounded).
+	const norm = (v: string) => parseKeypad(v.trim(), v === seed.amount || v === seed.amountTo ? 4 : 2);
 	const positive = (v: string) => /[1-9]/.test(norm(v) ?? '0');
 	const invalid = (v: string) => !!v.trim() && norm(v) === null;
 	const account = (id?: string) => accounts.find((a) => a.id === id);
