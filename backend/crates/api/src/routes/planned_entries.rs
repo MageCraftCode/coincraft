@@ -68,6 +68,8 @@ async fn projections(
     let mut ids: Vec<_> = occurrences.iter().map(|(o, _)| o.rule_id).collect();
     ids.sort_unstable();
     ids.dedup();
+    // ORDER BY (a text cast no index provides) keeps a Sort at the plan root: sqlx infers
+    // nullability from the plan, and a Left Join at the root would make `.sqlx` depend on join order.
     let metadata: HashMap<_, _> = sqlx::query!(
         r#"SELECT r.id, a.owner_id = pw_uid() AS "own!",
                   r.created_by IS NOT DISTINCT FROM pw_uid() AS "by_me!",
@@ -83,7 +85,8 @@ async fn projections(
                 AND NOT mc.is_system AND mc.kind = r.kind AND lower(mc.name) = lower(oc.name)
                 AND NOT oc.is_system
            LEFT JOIN category sc ON sc.owner_id = pw_uid() AND sc.is_system AND sc.kind = r.kind
-           WHERE r.id = ANY($1)"#,
+           WHERE r.id = ANY($1)
+           ORDER BY r.id::text"#,
         &ids
     )
     .fetch_all(&mut *tx)

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, a.owner_id = pw_uid() AS \"own!\",\n                  r.created_by IS NOT DISTINCT FROM pw_uid() AS \"by_me!\",\n                  COALESCE(NULLIF(u.display_name, ''), split_part(u.email, '@', 1)) AS \"owner!\",\n                  me.main_currency, r.category_id, oc.name AS \"original?\", oc.is_system AS \"system?\",\n                  mc.id AS \"match_id?\", mc.name AS \"match_name?\", sc.id AS \"shared_id?\"\n           FROM recurrence_rule r\n           JOIN account a ON a.id = r.account_id\n           JOIN app_user u ON u.id = a.owner_id\n           JOIN app_user me ON me.id = pw_uid()\n           LEFT JOIN category oc ON oc.id = r.category_id\n           LEFT JOIN category mc ON a.owner_id <> pw_uid() AND mc.owner_id = pw_uid()\n                AND NOT mc.is_system AND mc.kind = r.kind AND lower(mc.name) = lower(oc.name)\n                AND NOT oc.is_system\n           LEFT JOIN category sc ON sc.owner_id = pw_uid() AND sc.is_system AND sc.kind = r.kind\n           WHERE r.id = ANY($1)",
+  "query": "SELECT r.id, a.owner_id = pw_uid() AS \"own!\",\n                  r.created_by IS NOT DISTINCT FROM pw_uid() AS \"by_me!\",\n                  COALESCE(NULLIF(u.display_name, ''), split_part(u.email, '@', 1)) AS \"owner!\",\n                  me.main_currency, r.category_id, oc.name AS \"original?\", oc.is_system AS \"system?\",\n                  mc.id AS \"match_id?\", mc.name AS \"match_name?\", sc.id AS \"shared_id?\"\n           FROM recurrence_rule r\n           JOIN account a ON a.id = r.account_id\n           JOIN app_user u ON u.id = a.owner_id\n           JOIN app_user me ON me.id = pw_uid()\n           LEFT JOIN category oc ON oc.id = r.category_id\n           LEFT JOIN category mc ON a.owner_id <> pw_uid() AND mc.owner_id = pw_uid()\n                AND NOT mc.is_system AND mc.kind = r.kind AND lower(mc.name) = lower(oc.name)\n                AND NOT oc.is_system\n           LEFT JOIN category sc ON sc.owner_id = pw_uid() AND sc.is_system AND sc.kind = r.kind\n           WHERE r.id = ANY($1)\n           ORDER BY r.id::text",
   "describe": {
     "columns": [
       {
@@ -122,12 +122,12 @@
       null,
       false,
       true,
-      true,
-      true,
-      true,
-      true,
-      true
+      false,
+      false,
+      false,
+      false,
+      false
     ]
   },
-  "hash": "f7fa34bcacab9de3ad1520954cbf58ca18a3527914354836702f38465e985f24"
+  "hash": "b45273af2367c51efde4834adcc0dd56e641688aea5170e7fbeee26f2c6f9ad5"
 }
