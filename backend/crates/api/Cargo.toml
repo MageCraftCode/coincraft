@@ -29,7 +29,7 @@ rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", 
 rust_xlsxwriter = { version = "0.102", default-features = false }
 rust_decimal = { version = "1", features = ["serde-arbitrary-precision"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1.0.154", features = ["arbitrary_precision", "raw_value"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "raw_value"] }
 sha2 = "0.11"
 sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs", "postgres", "macros", "migrate", "uuid", "time", "rust_decimal"] }
 tokio = { version = "1.53.3", features = ["full"] }
