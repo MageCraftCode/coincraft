@@ -3,6 +3,7 @@ import { currentSessionEpoch, isCurrentSession } from '../connectivity.svelte.ts
 import { localInputNow } from '../date.ts';
 import { labelOf, periodBounds, rollingLabels } from '../periodMath.ts';
 import { activateOnlineProfile, activeOfflineProfile, beginRefresh, clearActiveOfflineUser, clearOfflineUser, disableOffline, enableOffline, failRefresh, offlinePreference, offlineProfileFor, offlineRevision, publishSnapshots, purgeOfflineSnapshots, readCoverage, readSnapshot, reconcileCachedAccounts } from './db.ts';
+import { isPlannedNow } from './time.ts';
 import { clearOfflineState, offlineState, setOfflineState } from './state.svelte.ts';
 import { offlineAccount, offlineCategory, offlineEntry, offlineProfile, offlineTag, snapshotKey, type CachedOfflineSnapshot, type OfflineCoverage, type OfflinePreference, type OfflineProfile, type OfflineSnapshot } from './types.ts';
 
@@ -151,11 +152,12 @@ export async function cachedSnapshot(userId: string, query: RangeQuery): Promise
 	const requestedExclude = query.exclude ?? profile.hidden_accounts.join(',');
 	const exactCoverage = snapshot.from === bounds.from && snapshot.to === bounds.to;
 	const summary = query.include_planned ? snapshot.summaryWithPlanned ?? null : snapshot.summary;
+	const now = Date.now();
 	return {
 		...snapshot,
 		entries: snapshot.entries.filter((entry) => {
 			const date = entry.occurred_local.slice(0, 10);
-			const hidden = query.include_planned === false && entry.planned && (entry.kind === 'expense' || entry.kind === 'income');
+			const hidden = query.include_planned === false && isPlannedNow(entry, now);
 			return !hidden && date >= bounds.from && date < bounds.to;
 		}),
 		summary: exactCoverage && snapshot.summaryExclude === requestedExclude ? summary : null

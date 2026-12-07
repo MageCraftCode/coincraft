@@ -24,3 +24,8 @@ export function offlineTimestamp(value: string, timezone: string, language: Lang
 	);
 	return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
+
+/** A planned income or expense: a rule preview, or dated after `now`. Judged at read time, not by the flag saved at download. */
+export function isPlannedNow(entry: { kind: string; occurred_at: string; projection?: unknown }, now: number): boolean {
+	return (entry.kind === 'expense' || entry.kind === 'income') && (Boolean(entry.projection) || Date.parse(entry.occurred_at) > now);
+}
