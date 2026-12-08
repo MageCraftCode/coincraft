@@ -215,6 +215,48 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "../../migrations")]
+    async fn only_an_enabled_admin_reads_events_and_the_check_runs_once_per_query(pool: PgPool) {
+        let st = state(pool);
+        let admin = make_user(&st, "admin@x.io", PW, true).await;
+        let off = make_user(&st, "off@x.io", PW, true).await;
+        let user = make_user(&st, "u@x.io", PW, false).await;
+        let mut tx = crate::db::as_user(&st.pool, admin).await.unwrap();
+        let hit = sqlx::query("UPDATE app_user SET disabled = true WHERE id = $1")
+            .bind(off)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(hit.rows_affected(), 1);
+        tx.commit().await.unwrap();
+        for _ in 0..3 {
+            record(&st.pool, Event::new(Kind::SignOut)).await.unwrap();
+        }
+        for (who, want) in [(admin, 3), (off, 0), (user, 0)] {
+            let mut tx = crate::db::as_user(&st.pool, who).await.unwrap();
+            let n: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_event")
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap();
+            assert_eq!(n, want, "{who}");
+        }
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_event")
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0, "no user set");
+        // A bare pw_is_admin() in the policy is re-run for every row; the sub-select makes it an InitPlan.
+        let mut tx = crate::db::as_user(&st.pool, admin).await.unwrap();
+        let plan: Vec<String> =
+            sqlx::query_scalar("EXPLAIN (COSTS OFF) SELECT count(*) FROM audit_event")
+                .fetch_all(&mut *tx)
+                .await
+                .unwrap();
+        let plan = plan.join("\n");
+        assert!(plan.contains("InitPlan"), "{plan}");
+        assert!(!plan.contains("Filter: pw_is_admin()"), "{plan}");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
     async fn the_app_role_can_append_but_never_change_or_delete(pool: PgPool) {
         let st = state(pool);
         record(&st.pool, Event::new(Kind::SignOut)).await.unwrap();
