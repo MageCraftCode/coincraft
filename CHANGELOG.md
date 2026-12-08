@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - The Review badge counts what you can act on: "To review" in the selected period (accounts not hidden, accounts you can edit) plus "Not understood", "Unassigned account" and "To decide". It no longer counts entries in other periods, in hidden accounts or in view-only shared accounts. Instead of `In this period · Total`, the "To review" tab says how many more are in other periods or in hidden accounts, each with a Show button. `GET /api/summary` gets a `review` object; `to_review` is unchanged. (#22) Un-hiding an account from the panel right after the page loaded now also refreshes the Review list, not only the badge.
+- The activity log no longer slows down as events pile up: its access check ran once per event and now runs once per query (a count over 150,000 events went from about 1 s to 10 ms).
 - Offline, **Show planned** off no longer hides entries whose date has passed since the download, and they stop showing as planned.
 - The transfer form no longer accepts an amount with more than two decimals (one keypad tap on `700.00` gave `700.005`): Save is disabled with the same invalid-amount message as the expense form, and a stored four-decimal amount that is not edited still saves unchanged.
 - The iPhone Home Screen app can enable push even when other devices are registered. Notification settings show progress and recovery steps when setup is blocked or cannot finish.
@@ -38,6 +39,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
+- Migration 0060 changes the activity log's read policy to evaluate the administrator check once per query. Access is unchanged.
 - With **Show planned** on (the default), period totals and what is left, graphs, how much of each budget is used, Planning and exports made in the app include entries with a future date and recurring ones not yet created, so the numbers can change without any change in your data. Turn it off in the top bar to see only what has happened. Account balances and budget alerts keep counting only what has happened. API and MCP clients that do not send the parameter get the same numbers as before.
 - Migration 0059 restricts Review ignore rules to their owners and prevents duplicate rules for the same sender domain and subject.
 - Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command. Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing provider-assigned users to create an account on first sign-in. Already-linked users can sign in when the provider reports a verified email. Before upgrading, check that the provider's ID token carries `email_verified: true`; users it blocks recover through the provider fix or an operator `coincraft-cli reset-password`, then link again ([details](docs/book/src/install.md#verified-email-requirement)).
