@@ -64,6 +64,9 @@ function read(): Stored {
  */
 export const period: Stored & { excluded: string[]; excludedFailed: boolean } = $state({ ...read(), excluded: [], excludedFailed: false });
 let synced = false;
+// Bumped when the set changes after a load may have gone out without `exclude`: `synced` is not reactive, so
+// such a load would otherwise never learn of the change. Not bumped by the first /me answer (it equals what that load got).
+const exclusion = $state({ version: 0 });
 let confirmed: string[] = []; // the set the server is known to hold: where a refused toggle goes back to
 let earlyListed: string[] | null = null;
 const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to, includePlanned: period.includePlanned }));
@@ -130,9 +133,12 @@ export const excludedSnapshot = (): number => (saveExcluded.busy() ? -1 : edits)
 /** The server's set, from `GET /me`. */
 export function loadExcluded(ids: string[], asOf = excludedSnapshot()): void {
 	if (asOf === edits) {
-		if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
+		if (ids.join() !== period.excluded.join()) {
+			period.excluded = ids; // same set: no refetch
+			if (synced) exclusion.version++; // changed on another device
+		}
 		confirmed = ids;
-	}
+	} else exclusion.version++; // the user edited before /me answered: loads that went out without `exclude` must repeat with it
 	synced = true;
 	const l = earlyListed;
 	earlyListed = null; // once: a later /me refresh must not prune with a stale account list
@@ -149,7 +155,10 @@ const saveExcluded = orderSaver(
 		period.excludedFailed = false;
 	},
 	async (isCurrent) => {
-		if (isCurrent()) period.excluded = confirmed;
+		if (isCurrent()) {
+			period.excluded = confirmed;
+			exclusion.version++;
+		}
 	},
 	() => (period.excludedFailed = true)
 );
@@ -157,6 +166,7 @@ const saveExcluded = orderSaver(
 /** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
 export function setExcluded(ids: string[]): void {
 	edits++;
+	exclusion.version++;
 	period.excluded = ids;
 	period.excludedFailed = false;
 	saveExcluded(ids);
@@ -177,7 +187,10 @@ export function toggleAccount(id: string): void {
 }
 
 /** `exclude` for a query; an explicit empty one overrides the server's stored set. */
-export const excludeQuery = (): { exclude?: string } => (synced ? { exclude: period.excluded.join(',') } : {});
+export const excludeQuery = (): { exclude?: string } => {
+	void exclusion.version; // a load that ran before /me answered still depends on later changes
+	return synced ? { exclude: period.excluded.join(',') } : {};
+};
 
 /** Bounds of the viewed range as local dates, `to` exclusive. */
 export function bounds(): { from: string; to: string } {

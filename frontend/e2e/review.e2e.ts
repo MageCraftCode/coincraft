@@ -254,3 +254,30 @@ test('show_planned_toggle_changes_what_the_badge_counts', async ({ page }, info)
 	await expect(page.getByRole('tab', { name: 'To review · 1' })).toBeVisible();
 	await expect(await openReviewNav(page, info)).toHaveText(/Review\s*1/);
 });
+
+test('unhiding_after_a_slow_me_refreshes_badge_tab_and_list', async ({ page }, info) => {
+	const { account, category, entry } = await setup(page, info, 'slow-me');
+	const other = (await call(page, info, 'post', '/api/accounts', { name: 'E2E Review B', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	const food = await category('E2E Food');
+	await entry(account.id, food.id, 'E2E in A');
+	await entry(other.id, food.id, 'E2E in B');
+	await call(page, info, 'patch', '/api/me', { hidden_accounts: [other.id] });
+	await page.goto('/review'); // stores the period, so the next load starts before /me answers
+	await expect(page.getByTestId('review-hidden')).toBeVisible();
+	// the list and the summary load while GET /me is held back
+	await page.route('**/api/me', async (route) => {
+		if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500));
+		await route.continue();
+	});
+	const answered = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/me');
+	await page.reload();
+	await expect(page.getByTestId('review-hidden')).toBeVisible();
+	await answered;
+	await page.getByTestId('review-hidden').getByRole('button', { name: /^Show/ }).click();
+	await page.getByRole('dialog', { name: 'Period and accounts' }).getByRole('switch', { name: 'Include E2E Review B' }).click();
+	await expect(page.getByRole('listitem').filter({ hasText: 'E2E in B' })).toBeVisible();
+	await expect(page.getByRole('tab', { name: 'To review · 2' })).toBeVisible();
+	await expect(page.getByTestId('review-hidden')).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(await openReviewNav(page, info)).toHaveText(/Review\s*2/);
+});
