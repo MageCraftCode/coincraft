@@ -205,6 +205,69 @@ for (const otherDevice of [false, true]) {
 	});
 }
 
+// Browser push stub whose permission starts 'denied' and can be flipped from the page (window.__perm), like the system settings would.
+const stubPushWithPermission = (page: Page) =>
+	page.addInitScript(({ endpoint, p256dh, auth }) => {
+		Object.defineProperty(navigator, 'standalone', { value: true });
+		const w = window as unknown as { __perm: NotificationPermission };
+		w.__perm = 'denied';
+		Object.defineProperty(Notification, 'permission', { get: () => w.__perm });
+		Notification.requestPermission = async () => w.__perm;
+		const decode = (value: string) => Uint8Array.from(atob(value.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0)).buffer;
+		let subscription: object | null = null;
+		const registration = {
+			pushManager: {
+				getSubscription: async () => subscription,
+				subscribe: async () => (subscription = { endpoint, getKey: (name: string) => decode(name === 'p256dh' ? p256dh : auth) })
+			}
+		};
+		Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve(registration) });
+		Object.defineProperty(navigator.serviceWorker, 'getRegistration', { value: async () => registration });
+	}, pushFixture());
+
+test('push drops the blocked warning once the permission is allowed and enabling is retried', async ({ page }) => {
+	await user(page, 'push-unblock');
+	await stubPushWithPermission(page);
+	await open(page);
+	const push = card(page, 'Notificaciones push');
+	await expect(push.getByRole('alert')).toContainText('bloqueadas las notificaciones');
+	await page.evaluate(() => ((window as unknown as { __perm: string }).__perm = 'granted'));
+	await push.getByRole('button', { name: 'Volver a activar' }).click();
+	await expect(push.getByText('Este dispositivo', { exact: true })).toBeVisible();
+	await expect(push.getByRole('alert')).toHaveCount(0);
+});
+
+test('push drops the blocked warning when the page becomes visible after allowing', async ({ page }) => {
+	await user(page, 'push-visible');
+	await stubPushWithPermission(page);
+	await open(page);
+	const push = card(page, 'Notificaciones push');
+	await expect(push.getByRole('alert')).toContainText('bloqueadas las notificaciones');
+	await page.evaluate(() => {
+		(window as unknown as { __perm: string }).__perm = 'granted';
+		document.dispatchEvent(new Event('visibilitychange'));
+	});
+	await expect(push.getByRole('alert')).toHaveCount(0);
+});
+
+test('push does not report a failed enrolment when only the device list reload fails', async ({ page }) => {
+	await user(page, 'push-reload');
+	await stubPushWithPermission(page);
+	await page.addInitScript(() => ((window as unknown as { __perm: string }).__perm = 'granted'));
+	let enrolled = false;
+	await page.route('**/api/me/push-subscriptions', async (route) => {
+		const res = await route.fetch();
+		if (route.request().method() === 'POST') enrolled = true;
+		await route.fulfill({ response: res });
+	});
+	await page.route('**/api/me/channels/push', (route) => (enrolled ? route.fulfill({ status: 500, json: { code: 'internal' } }) : route.continue()));
+	await open(page);
+	const push = card(page, 'Notificaciones push');
+	await push.getByRole('button', { name: 'Activar en este dispositivo' }).click();
+	await expect.poll(() => enrolled).toBe(true);
+	await expect(push.getByText('No se pudo activar el push')).toHaveCount(0);
+});
+
 test('push offers re-enrollment for a stale browser subscription', async ({ page }) => {
 	await user(page, 'push-stale');
 	const { id } = await registerPushDevice(page, 'Suscripción anterior');
