@@ -122,7 +122,7 @@ Then, to end on the newest version (a new host, or recovery from corruption): `e
 What has and has not been tried: the new-host path with the same image for dump and restore was rehearsed on a scratch stack (2026-11-05); the in-place variant (`DROP DATABASE` first), the second `migrate` after a restore of an older dump and a full rollback are derived from how `migrate` works (it applies the pending migrations recorded in the database) and have **not** been rehearsed end to end. Do it once on a scratch stack before you depend on it: to rehearse, use a second stack directory with another `COINCRAFT_PROJECT` (separate volumes), a different `COINCRAFT_PUBLISH` port, and different `COINCRAFT_EDGE_NET`/`COINCRAFT_TUNNEL_NET` names and subnets (the networks are not per project); `docker compose down -v` there wipes its volumes.
 Check afterwards: you can sign in, an attachment downloads intact, and, while signed in, opening `https://coincraft.example.com/api/push/key` in the browser returns the same key as before (proves the KEK matches).
 
-From the repository root, `bash deploy/test-backup.sh` verifies the encrypted dump and restore
+From the repository root, `just test-backup` (or `bash deploy/test-backup.sh`) verifies the encrypted dump and restore
 using `age` and a disposable PostgreSQL 17 container. `just test-db-tls` runs the database TLS tests (disposable PostgreSQL 17 and 18 containers on ports 45100-45999, plus a full fresh install and an existing-style stack; needs Docker, `jq` and `unshare`).
 
 ## Moving to PostgreSQL 18 and TLS (optional)

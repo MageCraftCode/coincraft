@@ -26,6 +26,12 @@ regex = '''\bCR\d{20}\b'''
 paths = ['''backend/crates/bank_mail/tests/fixtures/promerica/''']
 
 [[rules]]
+id = "age-secret-key-pq"
+description = "Post-quantum age identity (the default age rule only covers classic ones)"
+regex = '''AGE-SECRET-KEY-PQ-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}'''
+keywords = ["age-secret-key-pq-1"]
+
+[[rules]]
 id = "cr-phone"
 description = "Costa Rica phone number (+506, or 8 digits next to a phone label)"
 regex = '''(?i)(?:\+506[ -]?[2-8]\d{3}[ -]?\d{4}\b|\b(?:tel|tel[eé]fono|phone|cel|celular|mobile|whatsapp)\b\W{0,5}[5-8]\d{3}[ -]?\d{4}\b)'''

@@ -193,5 +193,9 @@ prune() {
   for d in $(find "$STACK/backups" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*-[0-9]*' | sort -r | tail -n +$((KEEP + 1))); do
     rm -rf "$d" || echo "warning: could not remove $d" >&2
   done
+  # Dumps interrupted by a kill leave .partial.*; the lock is held and this run's dump is already renamed. -type d does not follow symlinks.
+  while IFS= read -r -d '' d; do
+    rm -rf -- "$d" || echo "warning: could not remove $d" >&2
+  done < <(find "$STACK/backups" -mindepth 1 -maxdepth 1 -type d -name '.partial.*' -print0)
 }
 prune || echo "warning: prune did not finish" >&2
