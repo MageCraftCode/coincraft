@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-08
+
 ### Added
 
 - Notification mail is sent from `CoinCraft <your sender address>`, and the SMTP sender and recipient settings accept `Name <address>` as well as a plain address; line breaks in them are rejected.
