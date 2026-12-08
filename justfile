@@ -78,6 +78,10 @@ dev-admin email:
 test-db-tls:
     deploy/test-db-tls.sh
 
+# Encrypted deploy dumps: age plus one disposable PostgreSQL 17 container (docker, age >= 1.3).
+test-backup:
+    deploy/test-backup.sh
+
 # Safe upgrade of the running stack in $COINCRAFT_STACK: build main, dump, migrate, switch, roll back if it fails.
 deploy:
     deploy/deploy.sh

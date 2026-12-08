@@ -20,6 +20,7 @@ done
 pg psql -U coincraft_owner -d coincraft -v ON_ERROR_STOP=1 -c 'CREATE TABLE backup_test (value text);' \
   -c "INSERT INTO backup_test VALUES ('Fictional test record');" >/dev/null
 pg createdb -U coincraft_owner restored
+pg createdb -U coincraft_owner legacy_restored
 
 mkdir "$work/bin"
 identity="$work/off-host-backup-identity"
@@ -65,6 +66,14 @@ new_stack() {
   touch "$COINCRAFT_STACK/compose.yml"
   recipient="$COINCRAFT_STACK/secrets/coincraft_backup_recipient"
 }
+# A private identity string anywhere in the stack directory means a key is stored on the server.
+has_private_key() { grep -rqa 'AGE-SECRET-KEY' "$COINCRAFT_STACK"; }
+assert_no_private_key() {
+  if has_private_key; then
+    echo "A private age key was found in $COINCRAFT_STACK" >&2
+    exit 1
+  fi
+}
 run_deploy() { PATH="$work/bin:$PATH" bash "$deploy" > "$COINCRAFT_STACK/output" 2>&1; }
 expect_failure() {
   if run_deploy; then
@@ -80,14 +89,20 @@ expect_failure() {
 }
 
 new_stack legacy
+assert_no_private_key
 run_deploy
+assert_no_private_key
 grep -q 'writing a plaintext database dump' "$COINCRAFT_STACK/output"
 legacy=("$COINCRAFT_STACK"/backups/*/db.dump)
 pg pg_restore --list < "${legacy[0]}" >/dev/null
+pg pg_restore -U coincraft_owner -d legacy_restored --exit-on-error < "${legacy[0]}"
+test "$(pg psql -U coincraft_owner -d legacy_restored -Atc 'SELECT value FROM backup_test;')" = 'Fictional test record'
 
 new_stack encrypted
 cp "$work/public-recipient" "$recipient"
+assert_no_private_key
 run_deploy
+assert_no_private_key
 encrypted=("$COINCRAFT_STACK"/backups/*/db.dump.age)
 test -s "${encrypted[0]}"
 test -z "$(find "$COINCRAFT_STACK/backups" -name db.dump -print)"
@@ -102,8 +117,21 @@ age -d -i "$identity" -- "${encrypted[0]}" > "$work/restore.dump"
 pg pg_restore -U coincraft_owner -d restored --clean --if-exists --exit-on-error < "$work/restore.dump"
 test "$(pg psql -U coincraft_owner -d restored -Atc 'SELECT value FROM backup_test;')" = 'Fictional test record'
 
+new_stack stale-partial
+mkdir -p "$work/outside" "$COINCRAFT_STACK/backups/1-1" "$COINCRAFT_STACK/backups/.partial.stale"
+touch "$work/outside/keep" "$COINCRAFT_STACK/backups/.partial.stale/db.dump" "$COINCRAFT_STACK/backups/.partial.file"
+ln -s "$work/outside" "$COINCRAFT_STACK/backups/.partial.link"
+run_deploy
+test ! -e "$COINCRAFT_STACK/backups/.partial.stale"
+test -d "$COINCRAFT_STACK/backups/1-1"
+test -f "$work/outside/keep"
+test -f "$COINCRAFT_STACK/backups/.partial.file"
+test -L "$COINCRAFT_STACK/backups/.partial.link"
+test "$(find "$COINCRAFT_STACK/backups" -name db.dump -type f | wc -l)" = 1
+
 new_stack private-key-on-server
 cp "$identity" "$COINCRAFT_STACK/secrets/coincraft_backup_identity"
+has_private_key # the check must be able to fail: this deliberate case is detected
 expect_failure
 grep -q 'Move it off the server' "$COINCRAFT_STACK/output"
 test ! -e "$COINCRAFT_STACK/docker-called"
