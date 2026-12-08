@@ -68,9 +68,12 @@ new_stack() {
 }
 # A private identity string anywhere in the stack directory means a key is stored on the server.
 has_private_key() { grep -rqa 'AGE-SECRET-KEY' "$COINCRAFT_STACK"; }
+# grep exits 1 for "not found" and 2 for a read error: only 1 may pass.
 assert_no_private_key() {
-  if has_private_key; then
-    echo "A private age key was found in $COINCRAFT_STACK" >&2
+  local rc=0
+  has_private_key || rc=$?
+  if [ "$rc" -ne 1 ]; then
+    echo "A private age key was found in (or could not be searched in) $COINCRAFT_STACK, grep status $rc" >&2
     exit 1
   fi
 }

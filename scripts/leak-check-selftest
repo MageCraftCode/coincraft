@@ -43,7 +43,8 @@ for v in "$aws" "$card" "$iban" "$mail" "$ph"; do
 done
 
 # age identities, classic and post-quantum: split so this file holds no literal; the value must not be printed
-body=$(printf 'Q%.0s' $(seq 58)); pq="AGE-SECRET-KEY-""PQ-1$body"; classic="AGE-SECRET-KEY-""1$body"
+# the body uses all 32 bech32 characters (the rule once missed E), padded to 58
+body=$(printf '%s' "QPZRY9X8GF2TVDW0S3JN54KH""CE6MUA7L" "QPZRY9X8GF2TVDW0S3JN54KH""CE6MUA7L" | cut -c1-58); pq="AGE-SECRET-KEY-""PQ-1$body"; classic="AGE-SECRET-KEY-""1$body"
 newrepo; printf 'k %s\n' "$pq" > pq.txt; git add .; git commit -qm t; hit age-secret-key-pq pq.txt
 grep -qF -- "$body" "$d/out" && fail "post-quantum identity printed"
 newrepo; printf 'k %s\n' "$classic" > c.txt; git add .; git commit -qm t; hit age-secret-key c.txt

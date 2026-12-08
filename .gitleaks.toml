@@ -28,7 +28,7 @@ paths = ['''backend/crates/bank_mail/tests/fixtures/promerica/''']
 [[rules]]
 id = "age-secret-key-pq"
 description = "Post-quantum age identity (the default age rule only covers classic ones)"
-regex = '''AGE-SECRET-KEY-PQ-1[023456789ACDFGHJKLMNPQRSTUVWXYZ]{58}'''
+regex = '''AGE-SECRET-KEY-PQ-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}'''
 keywords = ["age-secret-key-pq-1"]
 
 [[rules]]
