@@ -42,6 +42,14 @@ for v in "$aws" "$card" "$iban" "$mail" "$ph"; do
     echo "$out" | grep -qF -- "$v" && fail "value leaked in output"
 done
 
+# age identities, classic and post-quantum: split so this file holds no literal; the value must not be printed
+body=$(printf 'Q%.0s' $(seq 58)); pq="AGE-SECRET-KEY-""PQ-1$body"; classic="AGE-SECRET-KEY-""1$body"
+newrepo; printf 'k %s\n' "$pq" > pq.txt; git add .; git commit -qm t; hit age-secret-key-pq pq.txt
+grep -qF -- "$body" "$d/out" && fail "post-quantum identity printed"
+newrepo; printf 'k %s\n' "$classic" > c.txt; git add .; git commit -qm t; hit age-secret-key c.txt
+grep -qF -- "$body" "$d/out" && fail "classic identity printed"
+newrepo; printf 'only the prefix AGE-SECRET-KEY-PQ-1 is documented\n' > p.md; git add .; git commit -qm t; nohit prefix-only
+
 # review repros: each must still be caught
 newrepo; printf 'a\n++ x\ncard %s\n' "$card" > h.txt; git add h.txt; git commit -qm t; hit card-number h.txt
 newrepo; printf 'card %s\n' "$card" > "é x.txt"; git add .; git commit -qm t; hit card-number "é x.txt"
