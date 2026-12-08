@@ -41,9 +41,15 @@ test('list_follows_bounds', async ({ page }, info) => {
 	await entry('E2E near', '9.935', '-84.091');
 	await entry('E2E far', '10.935', '-85.091');
 	await page.goto('/locations');
-	await page.locator('.leaflet-container').evaluate((node) => (node as HTMLElement & { __map?: { setView: (point: [number, number], zoom: number) => void } }).__map?.setView([9.935, -84.091], 15));
-	await expect(page.getByRole('list', { name: /In this area|En esta área/ })).toContainText('E2E near');
-	await expect(page.getByRole('list', { name: /In this area|En esta área/ })).not.toContainText('E2E far');
+	const list = page.getByRole('list', { name: /In this area|En esta área/ });
+	// The page fits the map to both pins with a zoom animation, and Leaflet silently ignores setView while that runs.
+	// The list already shows both pins when the animation starts (bounds are the target ones), so also wait for its end.
+	await expect(list).toContainText('E2E near');
+	await expect(list).toContainText('E2E far');
+	await expect(page.locator('.leaflet-map-pane')).not.toHaveClass(/leaflet-zoom-anim(?!ated)/);
+	await page.locator('.leaflet-container').evaluate((node) => (node as HTMLElement & { __map: { setView: (point: [number, number], zoom: number) => void } }).__map.setView([9.935, -84.091], 15));
+	await expect(list).toContainText('E2E near');
+	await expect(list).not.toContainText('E2E far');
 });
 
 test('empty_state', async ({ page }) => {

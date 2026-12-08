@@ -323,8 +323,9 @@
 	<header class="flex min-h-16 shrink-0 items-center gap-0 lg:gap-1 border-b border-line bg-bg px-2 lg:px-6">
 		<button bind:this={menuBtn} type="button" class="grid size-11 place-items-center rounded-lg lg:hidden" aria-label={t('nav.open_menu')} aria-expanded={open} onclick={() => toggle(true)}><Menu class="size-6" aria-hidden="true" /></button>
 		<Logo class="mr-1 size-7 shrink-0 lg:mr-0" />
-		<div class="min-w-0 flex-1 lg:mr-6 lg:min-w-48 {showPeriod && !allTime && monthNav ? 'lg:flex-none' : ''}">
-			<h1 bind:this={heading} tabindex="-1" class="truncate text-lg font-semibold leading-tight outline-none">{title}</h1>
+		<!-- With the month navigator the title keeps its natural width, except below 1100 px where the header would overflow: there it may shorten. -->
+		<div class="min-w-0 flex-1 lg:mr-6 lg:min-w-48 {showPeriod && !allTime && monthNav ? 'lg:flex-none lg:max-[1099px]:min-w-40 lg:max-[1099px]:flex-initial' : ''}">
+			<h1 bind:this={heading} {title} tabindex="-1" class="truncate text-lg font-semibold leading-tight outline-none">{title}</h1>
 			{#if showPeriod}<button type="button" class="block max-w-full truncate text-left text-xs text-muted lg:hidden" aria-controls="accounts-panel" aria-expanded={panelOpen} onclick={() => (panelOpen = true)}>{subtitle}</button>{/if}
 		</div>
 		{#if showPeriod && !allTime && monthNav}

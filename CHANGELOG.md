@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Large amounts are no longer cut off with an ellipsis in the transfer, expense and income forms: the amount shrinks to fit its field (down to 16 px) while short amounts keep their size.
 - `just deploy` now removes leftover `backups/.partial.*` directories from an interrupted earlier deploy, after a successful deploy.
 - The Review badge counts what you can act on: "To review" in the selected period (accounts not hidden, accounts you can edit) plus "Not understood", "Unassigned account" and "To decide". It no longer counts entries in other periods, in hidden accounts or in view-only shared accounts. Instead of `In this period · Total`, the "To review" tab says how many more are in other periods or in hidden accounts, each with a Show button. `GET /api/summary` gets a `review` object; `to_review` is unchanged. (#22) Un-hiding an account from the panel right after the page loaded now also refreshes the Review list, not only the badge.
 - The activity log no longer slows down as events pile up: its access check ran once per event and now runs once per query (a count over 150,000 events went from about 1 s to 10 ms).
