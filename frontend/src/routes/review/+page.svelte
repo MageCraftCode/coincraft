@@ -5,7 +5,7 @@
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, t, type Key } from '#lib/i18n.svelte.ts';
 	import { formatMoney, fromUnits, parseKeypad, rate, units, unsigned } from '#lib/money.ts';
-	import { period, rangeQuery } from '#lib/period.svelte.ts';
+	import { panelRequest, period, rangeQuery, setRange } from '#lib/period.svelte.ts';
 	import { loadSummary, summary } from '#lib/summary.svelte.ts';
 	import { iconFor } from '#lib/categoryIcons.ts';
 	import CategoryGrid from '#lib/ui/CategoryGrid.svelte';
@@ -128,8 +128,10 @@
 		if (!confirm(t('rq.discard_all_confirm'))) return;
 		await act('all', () => ok(client.POST('/review/bank/dismiss-ignored')));
 	}
-	const reviewed = $derived(entries.filter((entry) => entry.review_state !== 'none'));
-	const total = $derived(summary.data?.to_review ?? 0);
+	const writable = (entry: Schemas['EntryOut']) => accounts.some((a) => a.id === entry.account_id && a.access !== 'view');
+	// The entries you can act on come first; view-only ones follow under their own heading.
+	const pending = (list: Schemas['EntryOut'][]) => list.filter((entry) => entry.review_state !== 'none').sort((a, b) => Number(writable(b)) - Number(writable(a)));
+	const reviewed = $derived(pending(entries));
 	const dateOrTime = (entry: Schemas['EntryOut']) => entry.time_known ? entry.when : entry.when.split(' ')[0];
 	const money = (entry: Schemas['EntryOut']) => formatMoney(unsigned(entry.amount), entry.currency, i18n.lang);
 	const kindLabel = (entry: Schemas['EntryOut']) => entry.kind === 'transfer' ? t('lists.transfer') : t(entry.kind === 'expense' ? 'review.kind_expense' : 'review.kind_income');
@@ -140,7 +142,10 @@
 		const name = (e?: Schemas['EntryOut']) => accounts.find((a) => a.id === e?.account_id)?.name ?? '?';
 		return `${name(from)} › ${name(to)}`;
 	}
-	const writable = (entry: Schemas['EntryOut']) => accounts.some((a) => a.id === entry.account_id && a.access !== 'view');
+	// What the badge counts: view-only accounts can be listed but not acted on. The server's counts come with the summary (absent in an old cached one).
+	const actionable = $derived(reviewed.filter(writable));
+	const viewOnlyFirst = $derived(reviewed.find((entry) => !writable(entry))?.id);
+	const more = $derived(summary.data?.review);
 	const categoriesFor = (entry: Schemas['EntryOut']) => categories.filter((category) => category.kind === entry.kind && !category.archived && !category.system);
 	const categoryFor = (entry: Schemas['EntryOut']) => categories.find((category) => category.id === (categoryIds[entry.id] || entry.category?.id));
 	const accountFor = (entry: Schemas['EntryOut']) => accounts.find((account) => account.id === entry.account_id);
@@ -190,7 +195,7 @@
 			categories = cats;
 			accounts = listedAccounts;
 			categoryIds = Object.fromEntries(all.map((entry) => [entry.id, entry.category?.id ?? '']));
-			selected = all.find((entry) => entry.id === selected?.id) ?? all.find((entry) => entry.review_state !== 'none');
+			selected = all.find((entry) => entry.id === selected?.id) ?? pending(all)[0];
 			error = '';
 		} catch (err) {
 			if (mine === latest) error = errorText(codeOf(err));
@@ -206,7 +211,7 @@
 		actionError = '';
 		try {
 			await ok(client.PATCH('/bank-import/patterns/{id}', { params: { path: { id: p.id } }, body: { disabled: true } }));
-			await loadBank();
+			await Promise.all([loadBank(), loadSummary()]);
 		} catch (err) {
 			actionError = errorText(codeOf(err));
 		}
@@ -225,7 +230,7 @@
 				body: { review_state: 'none', ...(categoryId !== (entry.category?.id ?? '') ? { category_id: categoryId || null } : {}), ...(teaches(entry) && always[entry.id] !== false ? { apply_always: true } : {}) }
 			}));
 			entries = entries.filter((item) => item.id !== entry.id);
-			selected = entries.find((item) => item.id !== entry.id && item.review_state !== 'none');
+			selected = reviewed.find((item) => item.id !== entry.id);
 			await Promise.all([loadSummary(), loadBank()]);
 		} catch (err) {
 			actionError = errorText(codeOf(err));
@@ -244,7 +249,7 @@
 			? t('rules.private_ignore.disabled')
 			: t(out.moved ? 'rules.private_ignore.moved' : 'rules.private_ignore.saved', { n: String(out.moved) });
 		try {
-			await loadBank();
+			await Promise.all([loadBank(), loadSummary()]); // the moved mails leave the tab and the badge
 		} catch (err) {
 			actionError = errorText(codeOf(err));
 		}
@@ -351,7 +356,7 @@
 	const usesModel = $derived(assistant?.active === 'compatible' ? assistant.endpoint_model : assistant?.model);
 	const formCategories = $derived(categories.filter((c) => c.kind === form.kind && !c.archived && !c.system));
 	const tabs = $derived<[string, string][]>([
-		['revisar', t('rq.tab_review', { n: String(reviewed.length) })],
+		['revisar', t('rq.tab_review', { n: String(actionable.length) })],
 		['sin', t('rq.tab_unparsed', { n: String(queues.unparsed.length) })],
 		['cuenta', t('rq.tab_unmapped', { n: String(queues.unmapped.length) })],
 		['decidir', t('rq.tab_decide', { n: String(queues.ambiguous.length) })],
@@ -434,6 +439,18 @@
 			<Loader size="lg" label={t('common.loading')} />
 		{:else}
 			<div class="sticky top-0 z-10 bg-bg"><Tabs items={tabs} selected={tab} onselect={(k) => (tab = k)} label={t('rq.aria')} /></div>
+			{#if more?.other_periods}
+				<p class="mx-2 mt-2 flex min-h-11 items-center justify-between gap-3 px-2 text-sm text-muted" data-testid="review-elsewhere">
+					<span>{t(more.other_periods === 1 ? 'review.elsewhere_one' : 'review.elsewhere', { n: String(more.other_periods) })}</span>
+					<button type="button" class="{bigBtn} shrink-0 text-acct hover:bg-surface2" aria-label="{t('review.show')}: {t(more.other_periods === 1 ? 'review.elsewhere_one' : 'review.elsewhere', { n: String(more.other_periods) })}" onclick={() => { if (more.other_from && more.other_to) { setRange(more.other_from, more.other_to); tab = 'revisar'; } }}>{t('review.show')}</button>
+				</p>
+			{/if}
+			{#if more?.hidden}
+				<p class="mx-2 flex min-h-11 items-center justify-between gap-3 px-2 text-sm text-muted" data-testid="review-hidden">
+					<span>{t(more.hidden === 1 ? 'review.hidden_one' : 'review.hidden', { n: String(more.hidden) })}</span>
+					<button type="button" class="{bigBtn} shrink-0 text-acct hover:bg-surface2" aria-label="{t('review.show')}: {t(more.hidden === 1 ? 'review.hidden_one' : 'review.hidden', { n: String(more.hidden) })}" onclick={() => { panelRequest.n++; tab = 'revisar'; }}>{t('review.show')}</button>
+				</p>
+			{/if}
 			{#if source && (source.state === 'active' || source.state === 'paused')}
 				<div class="mx-2 mt-3 flex items-center gap-3 rounded-xl border border-line/60 bg-surface p-3 text-sm" data-testid="rq-status">
 					<span class={source.last_error ? 'text-exp' : 'text-inc'}>{#if source.last_error}<CircleAlert class="size-5" aria-hidden="true" />{:else}<CircleCheck class="size-5" aria-hidden="true" />{/if}</span>
@@ -448,13 +465,13 @@
 			{#if notice}<p role="status" class="mx-4 mt-3 text-sm font-medium text-inc" data-testid="rq-notice">{notice}</p>{/if}
 			<div role="tabpanel" id="panel-{tab}" aria-labelledby="tab-{tab}">
 			{#if tab === 'revisar'}
-			<p class="px-4 py-3 text-sm text-muted">{t('review.period_total', { n: String(reviewed.length), total: String(total) })}</p>
-			<h2 class="px-4 pb-1.5 text-sm text-muted">{t('review.heading', { n: String(reviewed.length) })}</h2>
+			<h2 class="px-4 pb-1.5 pt-2 text-sm text-muted">{t('review.heading', { n: String(actionable.length) })}</h2>
 			{#if !reviewed.length}
 				<p class="p-4 text-muted">{t('lists.empty')}</p>
 			{:else}
 				<ul class="mx-2 divide-y divide-line/60 overflow-hidden rounded-xl border border-line/60 bg-surface">
 					{#each reviewed as entry (entry.id)}
+						{#if !writable(entry) && entry.id === viewOnlyFirst}<li class="bg-surface2 px-4 py-2"><h3 class="text-xs font-semibold text-muted">{t('entries.view_only')}</h3></li>{/if}
 						{@const category = categoryFor(entry)}
 						{@const Icon = entry.kind === 'transfer' ? ArrowLeftRight : iconFor(category?.icon)}
 						<li class="py-1">

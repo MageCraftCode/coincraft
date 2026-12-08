@@ -135,10 +135,12 @@ test('exclude_account_updates_totals', async ({ page }, info) => {
 	await page.goto('/expenses');
 	await expect(expensesTotal(page)).toContainText(money('6100', 'CRC'));
 	const p = await openPanel(page);
+	const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && new URL(r.url()).pathname === '/api/me');
 	await p.getByRole('switch', { name: 'Include E2E B' }).click();
 	await expect(p.getByRole('switch', { name: 'Include E2E B' })).toHaveAttribute('aria-checked', 'false');
 	await expect(expensesTotal(page)).toContainText(money('1000', 'CRC'));
 	await expect(page.getByText('E2E from B')).toHaveCount(0);
+	await saved; // a reload before the save lands would read the old set (the page cannot hold a reload back)
 	await page.reload();
 	await expect(expensesTotal(page)).toContainText(money('1000', 'CRC'));
 	await expect(toggleBtn(page)).toContainText('Custom');

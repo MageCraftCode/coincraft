@@ -412,3 +412,18 @@ test('waiting_mails_before_the_start_date_are_reference_only_and_assign_says_wha
 	await expect(dialog).toBeHidden();
 	await expect(page.getByTestId('rq-notice')).toContainText(/Account assigned\. 1 movements created/);
 });
+
+test('badge_counts_the_bank_tabs_and_not_the_ignored_one', async ({ page }) => {
+	// Nothing is mapped: the mails wait in the bank tabs and no entry is booked, so To review is 0.
+	await start(page, 'badge', { address: 'titular+extra@example.com' });
+	await page.goto('/review');
+	const n = async (name: RegExp) => Number(((await page.getByRole('tab', { name }).textContent()) ?? '').split('·')[1]);
+	await expect(page.getByRole('tab', { name: 'To review · 0' })).toBeVisible();
+	const actionable = (await n(/^Not understood/)) + (await n(/^Unassigned account/)) + (await n(/^To decide/));
+	expect(actionable).toBeGreaterThan(0);
+	expect(await n(/^Ignored/)).toBeGreaterThan(0); // present, and left out of the badge
+	// the sidebar is a drawer on a phone
+	if (mobile()) await page.getByRole('button', { name: 'Open menu' }).click();
+	await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /Review/ })).toHaveText(new RegExp(`Review\\s*${actionable}$`));
+	await expect(page.getByTestId('review-elsewhere')).toHaveCount(0);
+});
