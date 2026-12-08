@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { crToday, makeUser, uniq } from './helpers';
+import { crToday, makeUser, planned, uniq } from './helpers';
 import { formatMoney } from '../src/lib/money';
 
 // A rule's pending occurrence shows in the Planned block of Gastos (tap = the rule), and Planning shows descriptions.
@@ -27,19 +27,18 @@ test('show_planned_controls_recurring_rows_and_totals_across_views', async ({ pa
 	await post(page, info, '/rules', { account_id: account.id, kind: 'expense', amount: '4790', category_id: category.id, description: 'E2E Cinemax Demo', freq: 'monthly', anchor: day(1) });
 
 	await page.goto('/expenses');
-	const toggle = page.getByRole('button', { name: 'Show planned' });
 	const group = page.getByRole('button', { name: /Planned in/ });
 	await expect(group).toHaveAttribute('aria-expanded', 'true');
 	const row = page.getByRole('button', { name: /E2E Subs.*Monthly.*E2E Cinemax Demo/ });
 	await expect(row).toBeVisible();
 	await shot(page, 'planned-block');
-	await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-	await toggle.click();
+	await planned(page, 'expect-on');
+	await planned(page, 'flip');
 	await expect(row).toHaveCount(0);
 	await page.goto('/graphs/expenses');
-	await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+	await planned(page, 'expect-off');
 	await expect(page.getByTestId('movs-total')).toHaveText(formatMoney('0', 'CRC', 'en'));
-	await toggle.click();
+	await planned(page, 'flip');
 	await expect(page.getByTestId('graph-total')).toHaveText(formatMoney('4790', 'CRC', 'en'));
 	await page.goto('/');
 	await expect(page.locator(`[data-d="${day(1)}"] [data-kind="exp"]`)).toHaveAttribute('data-filled', 'true');

@@ -343,7 +343,7 @@
 				{#if allTime || !monthNav}<span class="num text-xs text-muted">{allTime ? t('period.all_time') : rangeText(i18n.lang)}</span>{/if}
 			</button>
 		{/if}
-		<button type="button" aria-pressed={period.includePlanned} aria-label={t('header.show_planned')} title={t('header.show_planned')} class="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg lg:px-2 {period.includePlanned ? 'bg-surface2 text-acct' : 'text-muted hover:bg-surface2'}" onclick={togglePlanned}>
+		<button type="button" aria-pressed={period.includePlanned} aria-label={t('header.show_planned')} title={t('header.show_planned')} class="{showPeriod ? 'max-lg:hidden ' : ''}inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg lg:px-2 {period.includePlanned ? 'bg-surface2 text-acct' : 'text-muted hover:bg-surface2'}" onclick={togglePlanned}>
 			<CalendarClock class="size-5" aria-hidden="true" />
 			<span class="hidden text-sm font-semibold xl:inline">{t('header.show_planned')}</span>
 		</button>
