@@ -38,10 +38,11 @@
 		repeatInterval = $state(1),
 		repeatEnd = $state('');
 	const key = crypto.randomUUID();
-	// Same rule for both amounts: something positive, not blank or zero.
-	const norm = (v: string) => parseKeypad(v.trim(), 4);
-	const positive = (v: string) => /[1-9]/.test(norm(v) ?? '0');
-	const invalid = (v: string) => !!v.trim() && norm(v) === null;
+	// Same rule for both amounts: something positive, not blank or zero, at most 2 decimals as in the expense form;
+	// only the stored text, left untouched, keeps its 4 (it is sent back unchanged, never rounded).
+	const norm = (v: string, own: string) => parseKeypad(v.trim(), v === own ? 4 : 2);
+	const positive = (v: string, own: string) => /[1-9]/.test(norm(v, own) ?? '0');
+	const invalid = (v: string, own: string) => !!v.trim() && norm(v, own) === null;
 	const account = (id?: string) => accounts.find((a) => a.id === id);
 	const crossCurrency = $derived(edit ? !!edit.out && !!edit.inn && edit.out.currency !== edit.inn.currency : account(from)?.currency !== account(to)?.currency);
 	const currency = $derived(edit ? ((edit.out ?? edit.inn)?.currency ?? '') : (account(from)?.currency ?? ''));
@@ -56,7 +57,7 @@
 	// The amount the keypad writes into.
 	const target = $derived(dual ? active : 'from');
 	const occurredAt = $derived(`${date}T${time}`);
-	const canSave = $derived(!offlineMode && !busy && (!!edit || (!!from && !!to && from !== to)) && !!date && !!time && positive(amount) && (!dual || positive(amountTo)) && repeatOk);
+	const canSave = $derived(!offlineMode && !busy && (!!edit || (!!from && !!to && from !== to)) && !!date && !!time && positive(amount, seed.amount) && (!dual || positive(amountTo, seed.amountTo)) && repeatOk);
 	// The server deletes both legs through either one, so any leg in an account that is not view-only will do.
 	const deleteLeg = $derived([edit?.out, edit?.inn].find((leg) => !!leg && (account(leg.account_id)?.access ?? 'view') !== 'view'));
 	$effect(() => dialog.showModal());
@@ -73,14 +74,14 @@
 		saving = true;
 		try {
 			if (edit) {
-				const changed = amount === seed.amount ? undefined : norm(amount)!;
+				const changed = amount === seed.amount ? undefined : norm(amount, seed.amount)!;
 				// With the source hidden the one amount shown is the received one; as `amount` it would rewrite the hidden leg.
-				const body = { amount: edit.out ? changed : undefined, amount_to: !edit.out ? changed : crossCurrency && amountTo !== seed.amountTo ? norm(amountTo)! : undefined, description, ...(occurredAt === seed.at ? {} : { occurred_at: occurredAt, time_known: true }) };
+				const body = { amount: edit.out ? changed : undefined, amount_to: !edit.out ? changed : crossCurrency && amountTo !== seed.amountTo ? norm(amountTo, seed.amountTo)! : undefined, description, ...(occurredAt === seed.at ? {} : { occurred_at: occurredAt, time_known: true }) };
 				await ok(client.PATCH('/transfers/{id}', { params: { path: { id: edit.id } }, body }));
 			} else if (repeating) {
 				// The rule's first occurrence is the chosen day; the job writes both legs when it is due.
-				await ok(client.POST('/rules', { body: { account_id: from, to_account_id: to, kind: 'transfer', amount: norm(amount)!, description, freq: repeatFreq, interval: repeatInterval, anchor: date, end_date: repeatEnd || null, idempotency_key: key } }));
-			} else await ok(client.POST('/transfers', { body: { from_account: from, to_account: to, amount: norm(amount)!, amount_to: crossCurrency ? norm(amountTo)! : undefined, occurred_at: occurredAt, description, idempotency_key: key } }));
+				await ok(client.POST('/rules', { body: { account_id: from, to_account_id: to, kind: 'transfer', amount: norm(amount, seed.amount)!, description, freq: repeatFreq, interval: repeatInterval, anchor: date, end_date: repeatEnd || null, idempotency_key: key } }));
+			} else await ok(client.POST('/transfers', { body: { from_account: from, to_account: to, amount: norm(amount, seed.amount)!, amount_to: crossCurrency ? norm(amountTo, seed.amountTo)! : undefined, occurred_at: occurredAt, description, idempotency_key: key } }));
 			await onsaved();
 			dialog.close();
 		} catch (err) {
@@ -112,10 +113,11 @@
 	{@const on = target === side}
 	{@const name = t(side === 'to' ? 'transfer.amount_to' : 'entries.amount')}
 	{@const text = side === 'to' ? amountTo : amount}
+	{@const own = side === 'to' ? seed.amountTo : seed.amount}
 	<div>
 		<p class="text-xs {on ? 'font-semibold text-acct' : 'text-muted'}" aria-hidden="true">{name}</p>
-		<AmountField label={name} bind:value={() => text, (v) => (side === 'to' ? (amountTo = v) : (amount = v))} currency={side === 'to' ? currencyTo : currency} line={on ? 'border-b-2 border-acc pb-1.5' : 'mb-px border-b border-line pb-1.5'} tone={on ? 'text-acct' : 'text-ink'} small caret={on} invalid={invalid(text)} readonly={offlineMode} inputmode={repeating ? 'decimal' : 'none'} maxlength={20} onfocus={() => (active = side)} />
-		{#if invalid(text)}<p class="mt-1 text-xs text-muted">{errorText('invalid_amount')}</p>{/if}
+		<AmountField label={name} bind:value={() => text, (v) => (side === 'to' ? (amountTo = v) : (amount = v))} currency={side === 'to' ? currencyTo : currency} line={on ? 'border-b-2 border-acc pb-1.5' : 'mb-px border-b border-line pb-1.5'} tone={on ? 'text-acct' : 'text-ink'} small caret={on} invalid={invalid(text, own)} readonly={offlineMode} inputmode={repeating ? 'decimal' : 'none'} maxlength={20} onfocus={() => (active = side)} />
+		{#if invalid(text, own)}<p class="mt-1 text-xs text-muted">{errorText('invalid_amount')}</p>{/if}
 	</div>
 {/snippet}
 
@@ -132,8 +134,8 @@
 			<div class="lg:border-r lg:border-line lg:bg-surface">
 				<div class="px-4 pb-2 pt-3 lg:px-5 lg:pt-6">
 					{#if !crossCurrency}
-						<AmountField label={t('entries.amount')} bind:value={amount} {currency} line="border-b-2 border-acc pb-2" tone="text-acct" invalid={invalid(amount)} readonly={offlineMode} inputmode={repeating ? 'decimal' : 'none'} maxlength={20} />
-						<p class="mt-1.5 h-4 text-xs text-muted">{invalid(amount) ? errorText('invalid_amount') : t('entry.transfer_in', { currency })}</p>
+						<AmountField label={t('entries.amount')} bind:value={amount} {currency} line="border-b-2 border-acc pb-2" tone="text-acct" invalid={invalid(amount, seed.amount)} readonly={offlineMode} inputmode={repeating ? 'decimal' : 'none'} maxlength={20} />
+						<p class="mt-1.5 h-4 text-xs text-muted">{invalid(amount, seed.amount) ? errorText('invalid_amount') : t('entry.transfer_in', { currency })}</p>
 					{:else}
 						<div class="space-y-3">
 							{@render amountField('from')}

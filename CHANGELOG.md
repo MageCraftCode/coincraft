@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Notification mail is sent from `CoinCraft <your sender address>`, and the SMTP sender and recipient settings accept `Name <address>` as well as a plain address; line breaks in them are rejected.
 - The **Show planned** top-bar toggle includes scheduled incomes and expenses in movement lists, period totals, graphs, budgets, Planning, and exports. The All movements page lists both incomes and expenses.
 - From Review, create a private rule to ignore future emails with the same sender domain and exact subject, with an option to move matching emails already in the queue.
 - Bank email import for Banco Nacional digital vouchers and Davivienda card purchase authorizations in CRC and USD.
@@ -24,18 +25,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - The Review badge counts what you can act on: "To review" in the selected period (accounts not hidden, accounts you can edit) plus "Not understood", "Unassigned account" and "To decide". It no longer counts entries in other periods, in hidden accounts or in view-only shared accounts. Instead of `In this period · Total`, the "To review" tab says how many more are in other periods or in hidden accounts, each with a Show button. `GET /api/summary` gets a `review` object; `to_review` is unchanged. (#22) Un-hiding an account from the panel right after the page loaded now also refreshes the Review list, not only the badge.
+- Offline, **Show planned** off no longer hides entries whose date has passed since the download, and they stop showing as planned.
+- The transfer form no longer accepts an amount with more than two decimals (one keypad tap on `700.00` gave `700.005`): Save is disabled with the same invalid-amount message as the expense form, and a stored four-decimal amount that is not edited still saves unchanged.
 - The iPhone Home Screen app can enable push even when other devices are registered. Notification settings show progress and recovery steps when setup is blocked or cannot finish.
 - The pre-push leak check no longer blocks updating a branch because of commits already published on the remote through another branch (a merged-in release, GitHub merge commits); it scans only commits not on any remote-tracking ref, as for new branches. It relies on the local tracking refs, so `git fetch` first.
 
 ### Changed
 
+- **Show planned** is on by default. Exports made in the app use the selected period, and `/entries` opens All movements.
 - Contributor rules: how to take, update and close an issue.
 - Issue and pull request templates with acceptance criteria, and the security defaults decision for encrypted dumps and TLS to PostgreSQL ([ADR 0006](docs/adr/0006-security-defaults.md)). Documentation only.
 
 ### Upgrading
 
+- With **Show planned** on (the default), period totals and what is left, graphs, how much of each budget is used, Planning and exports made in the app include entries with a future date and recurring ones not yet created, so the numbers can change without any change in your data. Turn it off in the top bar to see only what has happened. Account balances and budget alerts keep counting only what has happened. API and MCP clients that do not send the parameter get the same numbers as before.
 - Migration 0059 restricts Review ignore rules to their owners and prevents duplicate rules for the same sender domain and subject.
-- Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command. Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing provider-assigned users to create an account on first sign-in. Already-linked users can sign in when the provider reports a verified email.
+- Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command. Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing provider-assigned users to create an account on first sign-in. Already-linked users can sign in when the provider reports a verified email. Before upgrading, check that the provider's ID token carries `email_verified: true`; users it blocks recover through the provider fix or an operator `coincraft-cli reset-password`, then link again ([details](docs/book/src/install.md#verified-email-requirement)).
 - Existing stacks can keep PostgreSQL 17 and their plain database connection. Moving to PostgreSQL 18 with TLS is optional (dump and restore into a new volume, keeping the old one for rollback): see [Operations](docs/book/src/operations.md#moving-to-postgresql-18-and-tls-optional). New installs run `deploy/setup-db-tls.sh` before the first start, as the [install guide](docs/book/src/install.md#encrypted-database-connection-new-installs-recommended) describes.
 - Existing stacks can enable encrypted pre-upgrade dumps by installing age 1.3.0 or newer and adding `secrets/coincraft_backup_recipient` as described in the [install guide](docs/book/src/install.md#encrypted-database-backups). Keep the private identity off the server. Stacks without a recipient continue to write plaintext dumps.
 

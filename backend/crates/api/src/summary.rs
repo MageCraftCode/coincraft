@@ -415,4 +415,114 @@ mod tests {
         let after = summarize(&e, from, to, TZ, at("2026-11-21T00:00:00Z"), false);
         assert_eq!(after.expenses, dd("100"));
     }
+
+    /// One data set through every total that takes the toggle: a past expense, a future expense and
+    /// income, a rule occurrence already recorded plus the next one only as a preview, and a future
+    /// transfer (never a total).
+    #[test]
+    fn planned_toggle_changes_every_total_the_same_way() {
+        let now = at("2026-10-10T12:00:00-06:00");
+        let mut recorded = ve(
+            "expense",
+            dd("-30"),
+            "CRC",
+            None,
+            "2026-10-09T00:00:00-06:00",
+            Some("A"),
+        );
+        recorded.rule = Some((Uuid::from_u128(7), d("2026-10-09")));
+        let mut preview = ve(
+            "expense",
+            dd("-30"),
+            "CRC",
+            None,
+            "2026-10-16T00:00:00-06:00",
+            Some("A"),
+        );
+        preview.rule = Some((Uuid::from_u128(7), d("2026-10-16")));
+        preview.projection = Some(crate::sharing::RuleProjection {
+            freq: crate::recurrence::Freq::Weekly,
+            variable: false,
+        });
+        let transfer = |amount: &str| {
+            let mut t = ve(
+                "transfer",
+                dd(amount),
+                "CRC",
+                None,
+                "2026-10-14T12:00:00-06:00",
+                None,
+            );
+            t.transfer_pair_id = Some(Uuid::from_u128(9));
+            t
+        };
+        let e = [
+            ve(
+                "expense",
+                dd("-100"),
+                "CRC",
+                None,
+                "2026-10-05T12:00:00-06:00",
+                Some("A"),
+            ),
+            ve(
+                "expense",
+                dd("-200"),
+                "CRC",
+                None,
+                "2026-10-15T12:00:00-06:00",
+                Some("A"),
+            ),
+            ve(
+                "income",
+                dd("500"),
+                "CRC",
+                None,
+                "2026-10-12T12:00:00-06:00",
+                None,
+            ),
+            recorded,
+            preview,
+            transfer("-400"),
+            transfer("400"),
+        ];
+        let (from, to) = (d("2026-10-01"), d("2026-11-01"));
+        let a = Uuid::from_u128(u128::from(b'A'));
+        let zone = Tz::parse_or_utc(TZ);
+        // (include_planned, expenses, incomes, planned part of expenses)
+        for (on, expenses, incomes, planned) in
+            [(true, "360", "500", "230"), (false, "130", "0", "0")]
+        {
+            let s = summarize(&e, from, to, TZ, now, on);
+            let planned_days: Decimal = s.days.iter().map(|x| x.planned_expenses).sum();
+            assert_eq!(
+                (s.expenses, s.incomes, planned_days),
+                (dd(expenses), dd(incomes), dd(planned)),
+                "summarize include_planned={on}"
+            );
+            let c = crate::graphs::chart(
+                &e,
+                crate::graphs::Kind::Expense,
+                from,
+                to,
+                from,
+                d("2026-10-10"),
+                None,
+                TZ,
+                1,
+                now,
+                on,
+            );
+            assert_eq!(
+                (c.total, c.count),
+                (dd(expenses), if on { 4 } else { 2 }),
+                "chart {on}"
+            );
+            let spent: Decimal = crate::budgets::spent_by_day(&e, a, None, &zone, now, on)
+                .iter()
+                .map(|x| x.1)
+                .sum();
+            assert_eq!(spent, dd(expenses), "spent_by_day {on}");
+        }
+    }
 }
