@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Notification mail is sent from `CoinCraft <your sender address>`, and the SMTP sender and recipient settings accept `Name <address>` as well as a plain address; line breaks in them are rejected.
 - The **Show planned** top-bar toggle includes scheduled incomes and expenses in movement lists, period totals, graphs, budgets, Planning, and exports. The All movements page lists both incomes and expenses.
 - From Review, create a private rule to ignore future emails with the same sender domain and exact subject, with an option to move matching emails already in the queue.
 - Bank email import for Banco Nacional digital vouchers and Davivienda card purchase authorizations in CRC and USD.

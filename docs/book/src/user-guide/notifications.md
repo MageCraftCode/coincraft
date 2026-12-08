@@ -30,8 +30,8 @@ CoinCraft does not send mail itself: it logs in to an SMTP server you already ha
    | **Port** | `587` (STARTTLS) or `465` (TLS from the first byte). See [TLS](#tls-and-what-does-not-work). |
    | **Username** | The login for that SMTP server; with most providers it is the full email address. |
    | **Password** | An **app password** where the provider offers one (Gmail, iCloud, Fastmail, Yahoo), not your normal password. Stored encrypted and never shown again: the card then reads *Set · updated <date>*; use **Replace** to change it. |
-   | **Sender** | The *From* address. Use the account's own address (or an alias the provider lets it send as); many providers reject or rewrite any other one. |
-   | **Recipient** | Where the notices arrive. Can be the same address as the sender. |
+   | **Sender** | The *From* address, as `me@example.com` or `Name <me@example.com>`. Use the account's own address (or an alias the provider lets it send as); many providers reject or rewrite any other one. Mail always shows the sender name *CoinCraft*, whatever name you type here. |
+   | **Recipient** | Where the notices arrive, as `me@example.com` or `Name <me@example.com>`. Can be the same address as the sender. |
 
 3. Press **Save changes**, then **Test**. A working setup shows *Test sent · <time>* and a test email arrives (check spam the first time). If it fails, the card shows the reason; see [Errors](#errors).
 4. Turn on the switch on the card if it is off, and optionally *Monthly report by email* below.
