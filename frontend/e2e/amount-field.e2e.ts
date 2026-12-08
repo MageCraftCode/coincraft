@@ -47,6 +47,7 @@ async function expectFits(page: Page, field: Locator, expected: string, wraps = 
 		}
 		const own = box.scrollWidth <= box.clientWidth + 0.5 && spans.every((s) => s.scrollWidth <= s.clientWidth + 0.5);
 		const wrapper = box.parentElement!.getBoundingClientRect();
+		const face = wrapper;
 		// A wrapped span still has scrollWidth == clientWidth, so count the lines: the rects of the digits' text.
 		const digits = spans[1];
 		// Rects of the text nodes only (a range over the element would also report the box of the decimals' span), in reading order:
@@ -60,7 +61,11 @@ async function expectFits(page: Page, field: Locator, expected: string, wraps = 
 		const lines = 1 + rects.filter((q, i) => i > 0 && q.left < rects[i - 1].right - 1).length;
 		const rowBox = r.getBoundingClientRect();
 		const textBottom = Math.max(...rects.map((q) => q.bottom));
+		// Vertical centre of the text against the face (the 40/36 px row it sits in), single line only.
+		const textTop = Math.min(...rects.map((q) => q.top));
+		const off = Math.abs((textTop + textBottom) / 2 - (face.top + face.bottom) / 2);
 		return {
+			centred: lines > 1 || off <= 3,
 			own,
 			clippedBy: out,
 			inside: text.right <= wrapper.right + 0.5 && text.left >= wrapper.left - 0.5,
@@ -70,7 +75,7 @@ async function expectFits(page: Page, field: Locator, expected: string, wraps = 
 			shown: (spans[0].textContent! + digits.textContent!).replace(/\s/g, '')
 		};
 	});
-	expect(fits).toEqual({ own: true, clippedBy: [], inside: true, lines: wraps ? expect.any(Number) : 1, above: true, shown: expected });
+	expect(fits).toEqual({ centred: true, own: true, clippedBy: [], inside: true, lines: wraps ? expect.any(Number) : 1, above: true, shown: expected });
 	const [scroll, client] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
 	expect(scroll, `page scroll width at client width ${client}`).toBeLessThanOrEqual(client);
 }
