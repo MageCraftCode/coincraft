@@ -101,7 +101,7 @@ newtree; printf 'x %s\n' "ba""lrog" > "$d/t/docs/ok.md"
 rc=0; LEAK_SOURCE_NAME_FILE="$d/none" "$scan" "$d/t" "$d/deny" >/dev/null 2>&1 || rc=$?; [ $rc = 2 ] || fail "missing source-name file did not fail closed"
 
 # pre-push hook: commits already on the remote (other branch) must not block an update; unpublished ones must
-hook="$(dirname "$chk")/../.githooks/pre-push"; export PUBLISH_DENYLIST="$d/none"
+hook="$root/.githooks/pre-push"; export PUBLISH_DENYLIST="$d/none"
 newrepo; printf 'leak-check mode="staged" *opts:\n    %s {{mode}} {{opts}}\n' "$chk" > justfile; git add justfile; git commit -qm j
 git branch -M main; git init -q --bare "$d/bare"; git remote add origin "$d/bare"; git push -q origin HEAD:main; git fetch -q origin
 git checkout -qb pub; echo 1 > p.txt; git add p.txt; GIT_AUTHOR_EMAIL="$mail" git commit -qm pub; git push -q origin pub; git fetch -q origin
