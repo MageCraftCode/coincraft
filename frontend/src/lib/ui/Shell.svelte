@@ -14,7 +14,7 @@
 	import { me, setFabSide } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { BRAND } from '#lib/brand.ts';
-	import { excludedSnapshot, initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth, togglePlanned } from '#lib/period.svelte.ts';
+	import { excludedSnapshot, initPeriod, loadExcluded, panelRequest, period, rangeLabel, rangeText, shiftMonth, togglePlanned } from '#lib/period.svelte.ts';
 	import { activateServerProfile, preparedOfflineProfile, refreshRollingOffline } from '#lib/offline/repository.ts';
 	import { offlineState } from '#lib/offline/state.svelte.ts';
 	import { onOfflineInvalidation } from '#lib/offline/db.ts';
@@ -149,6 +149,14 @@
 	});
 	// The controls wait for the period: it is set once /me has given the timezone.
 	const showPeriod = $derived((withPeriod || allTime) && !!(period.month || period.from));
+	// A page's "show hidden accounts" button; requests made before this Shell mounted are not replayed.
+	let seenRequest = panelRequest.n;
+	$effect(() => {
+		if (panelRequest.n !== seenRequest) {
+			seenRequest = panelRequest.n;
+			panelOpen = true;
+		}
+	});
 	const offlineMode = $derived(offline || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable');
 	// Only a screen opened while unreachable is replaced: one failed call must not unmount a form and its error.
 	let reached = $state(false);
@@ -306,7 +314,7 @@
 			</div>
 			<button bind:this={closeBtn} type="button" class="grid size-11 place-items-center text-muted lg:hidden" aria-label={t('nav.close_menu')} onclick={() => toggle(false)}><X class="size-5" aria-hidden="true" /></button>
 		</div>
-		<Nav {totals} review={summary.data?.to_review} />
+		<Nav {totals} review={summary.data?.review?.badge} />
 	</aside>
 </div>
 
