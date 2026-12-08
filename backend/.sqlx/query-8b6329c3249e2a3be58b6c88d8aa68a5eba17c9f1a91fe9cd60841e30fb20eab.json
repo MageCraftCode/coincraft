@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"all!\",\n                  count(*) FILTER (WHERE w AND keep AND NOT h AND r) AS \"period!\",\n                  count(*) FILTER (WHERE w AND keep AND NOT h AND NOT r) AS \"other!\",\n                  count(*) FILTER (WHERE w AND keep AND h) AS \"hidden!\",\n                  min(at) FILTER (WHERE w AND keep AND NOT h AND NOT r) AS \"first?\",\n                  max(at) FILTER (WHERE w AND keep AND NOT h AND NOT r) AS \"last?\"\n           FROM (SELECT e.occurred_at AS at, pw_can_write(e.account_id) AS w,\n                        -- what `planned_entries::load` keeps with include_planned=false: no income or expense (or\n                        -- one-sided transfer leg) dated in the future. Recurring previews are never recorded entries.\n                        NOT ($4 AND e.occurred_at > $5 AND (e.kind IN ('expense', 'income')\n                             OR (e.kind = 'transfer' AND NOT EXISTS (SELECT 1 FROM entry p WHERE p.id = e.transfer_pair_id)))) AS keep,\n                        COALESCE(e.account_id = ANY($3), false) AS h,\n                        e.occurred_at >= $1 AND e.occurred_at < $2 AS r\n                 FROM entry e WHERE e.review_state <> 'none') x",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "all!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "period!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "other!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "hidden!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "first?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "last?",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "UuidArray",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8b6329c3249e2a3be58b6c88d8aa68a5eba17c9f1a91fe9cd60841e30fb20eab"
+}

@@ -116,3 +116,26 @@ test('planning_390_no_hscroll', async ({ page }, info) => {
 	await expect(page.getByTestId('planning-chart')).toBeVisible();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test('unhiding_after_a_slow_me_reloads_planning', async ({ page }, info) => {
+	const { account } = await setup(page, info, 'slowme');
+	const other = await call(page, info, '/api/accounts', { name: 'E2E Planning B', currency: 'CRC', type: 'bank', initial_balance: '0' });
+	const rule = (acc: string, description: string) => call(page, info, '/api/rules', { account_id: acc, kind: 'expense', amount: '500', freq: 'monthly', interval: 1, variable: false, anchor: monthDay(1), description });
+	await rule(account.id, 'E2E plan A');
+	await rule(other.id, 'E2E plan B');
+	const hide = await page.request.patch('/api/me', { data: { hidden_accounts: [other.id] }, headers: { origin: origin(info) } });
+	expect(hide.ok()).toBe(true);
+	await page.goto('/planning'); // stores the period, so the next load starts before /me answers
+	await expect(page.getByText('E2E plan A').first()).toBeVisible();
+	await page.route('**/api/me', async (route) => {
+		if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500));
+		await route.continue();
+	});
+	const answered = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === '/api/me');
+	await page.reload();
+	await expect(page.getByText('E2E plan A').first()).toBeVisible();
+	await answered;
+	await page.locator('header button[aria-controls="accounts-panel"]').locator('visible=true').first().click();
+	await page.getByRole('dialog', { name: 'Period and accounts' }).getByRole('switch', { name: 'Include E2E Planning B' }).click();
+	await expect(page.getByText('E2E plan B').first()).toBeVisible();
+});

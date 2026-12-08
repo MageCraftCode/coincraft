@@ -3910,6 +3910,50 @@ export interface components {
             password: string;
             token: string;
         };
+        /**
+         * @description What the user can act on in Review, each item in exactly one place. Entries only count in accounts
+         *     the user may edit; bank-mail queues are capped at 200 like their lists.
+         */
+        ReviewCounts: {
+            /**
+             * Format: int64
+             * @description The sidebar badge: `period` + `unparsed` + `unmapped` + `decide`.
+             */
+            badge: number;
+            /**
+             * Format: int64
+             * @description "To decide" tab.
+             */
+            decide: number;
+            /**
+             * Format: int64
+             * @description Entries to review in hidden accounts, any date.
+             */
+            hidden: number;
+            /** @description Local dates spanning those entries (`other_to` exclusive), at most 398 days ending at the newest. */
+            other_from?: string | null;
+            /**
+             * Format: int64
+             * @description Entries to review in other periods, accounts not hidden.
+             */
+            other_periods: number;
+            other_to?: string | null;
+            /**
+             * Format: int64
+             * @description "To review" tab: this period, accounts not hidden.
+             */
+            period: number;
+            /**
+             * Format: int64
+             * @description "Unassigned account" tab.
+             */
+            unmapped: number;
+            /**
+             * Format: int64
+             * @description "Not understood" tab.
+             */
+            unparsed: number;
+        };
         ReviewEntry: {
             /** Format: uuid */
             account_id: string;
@@ -4281,10 +4325,12 @@ export interface components {
              * @description Entries skipped for lack of an FX rate.
              */
             missing_rate: number;
+            review: components["schemas"]["ReviewCounts"];
             to: string;
             /**
              * Format: int64
-             * @description Visible entries still to review, all time.
+             * @description Visible entries still to review, all time, whoever may edit them. Kept for API clients;
+             *     what the user can act on is `review`.
              */
             to_review: number;
             today: string;

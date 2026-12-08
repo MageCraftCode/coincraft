@@ -11985,6 +11985,69 @@
           }
         }
       },
+      "ReviewCounts": {
+        "type": "object",
+        "description": "What the user can act on in Review, each item in exactly one place. Entries only count in accounts\nthe user may edit; bank-mail queues are capped at 200 like their lists.",
+        "required": [
+          "badge",
+          "period",
+          "unparsed",
+          "unmapped",
+          "decide",
+          "other_periods",
+          "hidden"
+        ],
+        "properties": {
+          "badge": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The sidebar badge: `period` + `unparsed` + `unmapped` + `decide`."
+          },
+          "decide": {
+            "type": "integer",
+            "format": "int64",
+            "description": "\"To decide\" tab."
+          },
+          "hidden": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entries to review in hidden accounts, any date."
+          },
+          "other_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Local dates spanning those entries (`other_to` exclusive), at most 398 days ending at the newest."
+          },
+          "other_periods": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entries to review in other periods, accounts not hidden."
+          },
+          "other_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period": {
+            "type": "integer",
+            "format": "int64",
+            "description": "\"To review\" tab: this period, accounts not hidden."
+          },
+          "unmapped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "\"Unassigned account\" tab."
+          },
+          "unparsed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "\"Not understood\" tab."
+          }
+        }
+      },
       "ReviewEntry": {
         "type": "object",
         "required": [
@@ -13153,6 +13216,7 @@
           "categories",
           "missing_rate",
           "to_review",
+          "review",
           "unread"
         ],
         "properties": {
@@ -13194,13 +13258,16 @@
             "format": "int64",
             "description": "Entries skipped for lack of an FX rate."
           },
+          "review": {
+            "$ref": "#/components/schemas/ReviewCounts"
+          },
           "to": {
             "type": "string"
           },
           "to_review": {
             "type": "integer",
             "format": "int64",
-            "description": "Visible entries still to review, all time."
+            "description": "Visible entries still to review, all time, whoever may edit them. Kept for API clients;\nwhat the user can act on is `review`."
           },
           "today": {
             "type": "string"
