@@ -40,12 +40,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
-Migrations 0058, 0059 and 0060 run on their own at start-up. Rolling back 0059 with its `.down.sql` file deletes the Review ignore rules.
+The app does not migrate by itself. This release has migrations 0058, 0059 and 0060: stop the app (`docker compose stop app`), run `docker compose run --rm migrate`, then `docker compose up -d app`, or use `just deploy`, which does these steps ([upgrade steps](docs/book/src/install.md)). Rolling back 0059 with its `.down.sql` file deletes the Review ignore rules.
 
 - Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command.
 - Migration 0059 restricts Review ignore rules to their owners and prevents duplicate rules for the same sender domain and subject.
 - Migration 0060 changes the activity log's read policy to evaluate the administrator check once per query. Access is unchanged.
-- OIDC: before upgrading, check that the provider's ID token carries `email_verified: true`. Sign-in and linking now need it, including for users who are already linked; a user it blocks recovers through the provider fix or an operator `coincraft-cli reset-password`, then links again ([details](docs/book/src/install.md#verified-email-requirement)). Creating an account on first sign-in is now off: set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing it.
+- OIDC: before upgrading, check that the provider's ID token carries `email_verified: true`. Sign-in and linking now need it, including for users who are already linked; a user it blocks recovers through the provider fix or an operator `coincraft-cli reset-password`, then links again ([details](docs/book/src/install.md#verified-email-requirement)). Creating an account on first sign-in is now off: set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` in your stack's `.env` (and carry the variable over into its `compose.yml`) to keep allowing it.
 - With **Show planned** on (the default), period totals and what is left, graphs, how much of each budget is used, Planning and exports made in the app include entries with a future date and recurring ones not yet created, so the numbers can change without any change in your data. Turn it off in the top bar to see only what has happened. Account balances and budget alerts keep counting only what has happened. API and MCP clients that do not send the parameter get the same numbers as before.
 - Offline copies saved by the previous version have no totals that include planned amounts: refresh them online before going offline.
 - Banco Nacional and Davivienda mails are now read by the built-in reader, so your own pattern for either domain is used only for mails the built-in reader does not read. New purchases arrive with the bank "Banco Nacional" or "Davivienda", which no card is mapped to yet: they wait in "Unassigned account" until you map the card again. Nothing is lost or booked twice.
