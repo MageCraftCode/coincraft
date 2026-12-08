@@ -8,7 +8,7 @@
 
 With **Show planned** on, the Expenses, Incomes, and All movements pages show future-dated movements and upcoming recurring occurrences in a **Planned** block. Items appear by scheduled date within the selected period. Recurring rows show the frequency and a **Variable** chip when the amount follows the most recent occurrence.
 
-Planned amounts contribute to the displayed period totals, budgets, graphs, Planning, and exports while the toggle is on. Turn it off for totals based on recorded activity. Account balances reflect activity booked to the account. Once an occurrence is recorded and due, the recorded movement appears in either view and the preview disappears. Tap a recurring preview to edit or delete its rule.
+Planned amounts contribute to the displayed period totals, budgets, graphs, Planning, and exports while the toggle is on. Turn it off for totals based on recorded activity. A budget can therefore show as over its limit on screen while no notice is sent, because the 80 % and 100 % notices count only what has happened. Account balances reflect activity booked to the account. Once an occurrence is recorded and due, the recorded movement appears in either view and the preview disappears. Tap a recurring preview to edit or delete its rule.
 
 ![The Planned block above the month's expenses, with a monthly recurring charge](../images/planned-block.png)
 

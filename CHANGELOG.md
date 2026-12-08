@@ -24,17 +24,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Offline, **Show planned** off no longer hides entries whose date has passed since the download, and they stop showing as planned.
 - The transfer form no longer accepts an amount with more than two decimals (one keypad tap on `700.00` gave `700.005`): Save is disabled with the same invalid-amount message as the expense form, and a stored four-decimal amount that is not edited still saves unchanged.
 - The iPhone Home Screen app can enable push even when other devices are registered. Notification settings show progress and recovery steps when setup is blocked or cannot finish.
 - The pre-push leak check no longer blocks updating a branch because of commits already published on the remote through another branch (a merged-in release, GitHub merge commits); it scans only commits not on any remote-tracking ref, as for new branches. It relies on the local tracking refs, so `git fetch` first.
 
 ### Changed
 
+- **Show planned** is on by default. Exports made in the app use the selected period, and `/entries` opens All movements.
 - Contributor rules: how to take, update and close an issue.
 - Issue and pull request templates with acceptance criteria, and the security defaults decision for encrypted dumps and TLS to PostgreSQL ([ADR 0006](docs/adr/0006-security-defaults.md)). Documentation only.
 
 ### Upgrading
 
+- With **Show planned** on (the default), period totals and what is left, graphs, how much of each budget is used, Planning and exports made in the app include entries with a future date and recurring ones not yet created, so the numbers can change without any change in your data. Turn it off in the top bar to see only what has happened. Account balances and budget alerts keep counting only what has happened. API and MCP clients that do not send the parameter get the same numbers as before.
 - Migration 0059 restricts Review ignore rules to their owners and prevents duplicate rules for the same sender domain and subject.
 - Migration 0058 adds the narrowly scoped operation used by the deleted OIDC identity command. Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to keep allowing provider-assigned users to create an account on first sign-in. Already-linked users can sign in when the provider reports a verified email. Before upgrading, check that the provider's ID token carries `email_verified: true`; users it blocks recover through the provider fix or an operator `coincraft-cli reset-password`, then link again ([details](docs/book/src/install.md#verified-email-requirement)).
 - Existing stacks can keep PostgreSQL 17 and their plain database connection. Moving to PostgreSQL 18 with TLS is optional (dump and restore into a new volume, keeping the old one for rollback): see [Operations](docs/book/src/operations.md#moving-to-postgresql-18-and-tls-optional). New installs run `deploy/setup-db-tls.sh` before the first start, as the [install guide](docs/book/src/install.md#encrypted-database-connection-new-installs-recommended) describes.

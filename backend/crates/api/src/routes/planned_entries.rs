@@ -494,4 +494,187 @@ mod tests {
             assert!(actual[0]["projection"].is_null());
         }
     }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn toggle_on_off_and_omitted_give_exact_totals_and_never_move_balances(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let owner = login(&app, "owner@x.io").await;
+        let tz = "America/Costa_Rica";
+        let today = local_date(OffsetDateTime::now_utc(), tz);
+        // A financial month that began two days ago (or on the 28th at the latest), so a past entry,
+        // entries up to six days ahead and the rule's next week are all inside it.
+        let start_day = u8::min(today.saturating_sub(time::Duration::days(2)).day(), 28);
+        request(
+            &app,
+            &owner,
+            Method::PATCH,
+            "/api/me",
+            Some(json!({"month_start_day": start_day})),
+        )
+        .await;
+        let label = crate::period::label_of(today, u32::from(start_day));
+        let month = crate::dates::fmt_ym(label);
+        let first = crate::period::period_start(label, u32::from(start_day));
+        let after = crate::period::period_start(
+            crate::tz::add_months(label, 1).unwrap(),
+            u32::from(start_day),
+        );
+        let ahead = |n: i64| today.saturating_add(time::Duration::days(n));
+        assert!(first < today && ahead(6) < after);
+        // The fixture's 1000 expense (2026-10-15) must stay outside the tested period, whatever today is.
+        assert!(crate::testutil::day("2026-10-15") < first);
+
+        let saving = request(
+            &app,
+            &owner,
+            Method::POST,
+            "/api/accounts",
+            Some(json!({"name": "Ahorro", "currency": "CRC"})),
+        )
+        .await;
+        let mut n = 0;
+        for (kind, amount, day) in [
+            ("expense", "100", ahead(-1)),
+            ("expense", "200", ahead(3)),
+            ("income", "500", ahead(2)),
+        ] {
+            n += 1;
+            request(
+                &app,
+                &owner,
+                Method::POST,
+                "/api/entries",
+                Some(json!({
+                    "account_id": fx.acc, "kind": kind, "amount": amount,
+                    "category_id": (kind == "expense").then_some(fx.own_cat),
+                    "occurred_at": format!("{day}T18:00:00Z"), "idempotency_key": format!("k{n}")
+                })),
+            )
+            .await;
+        }
+        request(
+            &app,
+            &owner,
+            Method::POST,
+            "/api/transfers",
+            Some(json!({
+                "from_account": fx.acc, "to_account": saving["id"], "amount": "400",
+                "occurred_at": format!("{}T12:00", ahead(4)), "idempotency_key": "t1"
+            })),
+        )
+        .await;
+        // Weekly 30: yesterday's occurrence is recorded, next week's exists only as a preview.
+        let rule = request(
+            &app,
+            &owner,
+            Method::POST,
+            "/api/rules",
+            Some(json!({
+                "account_id": fx.acc, "kind": "expense", "amount": "30", "freq": "weekly",
+                "anchor": ahead(-1).to_string(), "end_date": ahead(6).to_string(),
+                "category_id": fx.own_cat
+            })),
+        )
+        .await;
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        crate::notify::triggers::make_occurrence(
+            &mut tx,
+            rule["id"].as_str().unwrap().parse().unwrap(),
+            ahead(-1),
+            tz,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        tx.commit().await.unwrap();
+        let budget = request(
+            &app,
+            &owner,
+            Method::POST,
+            "/api/budgets",
+            Some(json!({
+                "name": "Prueba", "category_id": fx.own_cat, "limit": "1000", "start_month": month
+            })),
+        )
+        .await;
+
+        let balances = |accounts: &Value| {
+            accounts
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| (a["name"].as_str().unwrap().to_owned(), a["balance"].clone()))
+                .collect::<Vec<_>>()
+        };
+        let before = balances(&request(&app, &owner, Method::GET, "/api/accounts", None).await);
+        // (query suffix, expenses, incomes, left, export rows)
+        let modes = [
+            ("&include_planned=true", "360.00", "500.00", "140.00", 5),
+            ("&include_planned=false", "130.00", "0.00", "-130.00", 2),
+            // Clients that never send the parameter: the totals of v2026.12.1, the export lists
+            // every recorded entry whatever its date (no previews).
+            ("", "130.00", "0.00", "-130.00", 4),
+        ];
+        for (q, expenses, incomes, left, rows) in modes {
+            let sum = request(
+                &app,
+                &owner,
+                Method::GET,
+                &format!("/api/summary?month={month}{q}"),
+                None,
+            )
+            .await;
+            assert_eq!(
+                (&sum["expenses"], &sum["incomes"], &sum["left"]),
+                (&json!(expenses), &json!(incomes), &json!(left)),
+                "summary{q}"
+            );
+            let graph = request(
+                &app,
+                &owner,
+                Method::GET,
+                &format!("/api/graphs?month={month}&kind=expense{q}"),
+                None,
+            )
+            .await;
+            assert_eq!(graph["total"], expenses, "graphs{q}");
+            let spent = request(
+                &app,
+                &owner,
+                Method::GET,
+                &format!(
+                    "/api/budgets/{}?month={month}{q}",
+                    budget["id"].as_str().unwrap()
+                ),
+                None,
+            )
+            .await;
+            assert_eq!(spent["spent"], expenses, "budget{q}");
+            let export = request(
+                &app,
+                &owner,
+                Method::POST,
+                "/api/exports",
+                Some(json!({
+                    "format": "csv", "kinds": ["income", "expense"], "from": first.to_string(),
+                    "to": after.previous_day().unwrap().to_string(), "attachments": false,
+                    "include_planned": match q { "&include_planned=true" => json!(true),
+                        "&include_planned=false" => json!(false), _ => Value::Null }
+                })),
+            )
+            .await;
+            assert_eq!(export["count"], rows, "export{q}");
+            assert_eq!(
+                balances(&request(&app, &owner, Method::GET, "/api/accounts", None).await),
+                before,
+                "balances{q}"
+            );
+        }
+        // Casa: the fixture's 1000, yesterday's 100 and the recorded 30; nothing from the future.
+        let balance = |name: &str| before.iter().find(|b| b.0 == name).unwrap().1.clone();
+        assert_eq!(balance("Casa"), json!("-1130.0000"));
+        assert_eq!(balance("Ahorro"), json!("0.0000"));
+    }
 }
