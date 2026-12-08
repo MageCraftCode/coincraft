@@ -190,8 +190,10 @@
 		{#if loading && !data}<Loader size="lg" label={t('common.loading')} />{:else if data}
 			{@const here = row(current)}
 			{@const next = row(nextMonth)}
-			<dl class="mt-5 grid grid-cols-3 gap-3">
-				{#each [[t('planning.end_balance', { month: monthName(current) }), here?.balance, ''], [t('planning.month_incomes', { month: monthName(nextMonth) }), next && dec(total(next.incomes)), 'text-inc'], [t('planning.month_expenses', { month: monthName(nextMonth) }), next && dec(total(next.expenses)), 'text-exp']] as [label, value, color] (label)}
+			{@const cards = [[t('planning.end_balance', { month: monthName(current) }), here?.balance, ''], [t('planning.month_incomes', { month: monthName(nextMonth) }), next && dec(total(next.incomes)), 'text-inc'], [t('planning.month_expenses', { month: monthName(nextMonth) }), next && dec(total(next.expenses)), 'text-exp']] as const}
+			<!-- Each card needs room for the longest amount (0.62 em per character at 15 px, 18 px from sm up, plus the padding): auto-fit puts them in columns while they fit and stacks them when not, so no amount is ever cut. -->
+			<dl style="--n:{Math.max(...cards.map(([, value]) => (value ? money(value) : '–').length))}" class="mt-5 grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(var(--n)*0.58rem+1.5rem)),1fr))] sm:[grid-template-columns:repeat(auto-fit,minmax(min(100%,calc(var(--n)*0.7rem+1.5rem)),1fr))]">
+				{#each cards as [label, value, color] (label)}
 					<div class="rounded-xl border border-line bg-surface p-3"><dt class="text-xs text-muted">{label}</dt><dd class="num mt-0.5 whitespace-nowrap text-[15px] font-semibold sm:text-lg {color}">{value ? money(value) : '–'}</dd></div>
 				{/each}
 			</dl>

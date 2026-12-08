@@ -30,6 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The three summary cards of Planning no longer cut large amounts on a phone: they stack when the longest amount does not fit in three columns.
 - Large amounts are no longer cut off with an ellipsis in the transfer, expense and income forms: the amount shrinks to fit its field (down to 16 px) while short amounts keep their size.
 - The transfer form no longer accepts an amount with more than two decimals (one keypad tap on `700.00` gave `700.005`): Save is disabled with the same invalid-amount message as the expense form, and a stored four-decimal amount that is not edited still saves unchanged.
 - The Review badge counts what you can act on: "To review" in the selected period (accounts not hidden, accounts you can edit) plus "Not understood", "Unassigned account" and "To decide". It no longer counts entries in other periods, in hidden accounts or in view-only shared accounts. Instead of `In this period · Total`, the "To review" tab says how many more are in other periods or in hidden accounts, each with a Show button. `GET /api/summary` gets a `review` object; `to_review` is unchanged. Un-hiding an account from the panel right after the page loaded now also refreshes the Review list, not only the badge.
