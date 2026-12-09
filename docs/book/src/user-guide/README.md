@@ -15,7 +15,7 @@ Import data, Settings. On a phone they are in the menu drawer:
 
 The **Overview** shows the money left in the period (incomes minus expenses; this is different from the end-of-month *balance* of your accounts shown in Planning), a **daily chart** (red bars are expenses, green bars incomes; hover or tap a day for its expenses, income and net; an arrow marks a bar that goes off the scale; the line marks today) and the latest entries by date or by category. The period is your [financial month](financial-month.md) unless you pick another.
 
-The **Show planned** toggle in the top bar starts on and remembers your choice in the browser. It uses the selected period's dates to include planned incomes and expenses in movement lists and their totals. Open **All movements** to see both kinds together.
+The **Show planned** toggle starts on and remembers your choice in the browser. It uses the selected period's dates to include planned incomes and expenses in movement lists and their totals. On a phone it is in the **Period and accounts** panel (the calendar button), as the first row above the accounts; on Export it stays in the top bar. On a wider screen it is in the top bar. Open **All movements** to see both kinds together.
 
 ## Sign in with an identity provider
 

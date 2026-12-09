@@ -4,7 +4,7 @@ Open Planning from the main navigation. It forecasts your balance forward from y
 
 ![Planning: balance forecast with planned and estimated months, and the list of upcoming entries](../images/planning.png)
 
-Solid bars show recorded activity. Dashed bars show planned movements and estimates from recent months. Turn off **Include estimates** to keep the scheduled items and show no estimates. Turn off **Show planned** in the top bar to hide planned incomes and expenses and turn off estimates in the forecast. Scheduled transfers still move the forecast balance with the toggle off, because they change where your money is rather than what you spend.
+Solid bars show recorded activity. Dashed bars show planned movements and estimates from recent months. Turn off **Include estimates** to keep the scheduled items and show no estimates. Turn off **Show planned** (top bar, or the **Period and accounts** panel on a phone) to hide planned incomes and expenses and turn off estimates in the forecast. Scheduled transfers still move the forecast balance with the toggle off, because they change where your money is rather than what you spend.
 
 Planning uses your [financial month start](financial-month.md), so its forecast periods line up with the Overview.
 

@@ -1,6 +1,6 @@
 [package]
 name = "bank_mail"
-version = "2026.12.1"
+version = "2026.12.2"
 edition.workspace = true
 publish.workspace = true
 

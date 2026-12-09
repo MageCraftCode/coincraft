@@ -27,6 +27,11 @@
 		myId = $state(pushDeviceId());
 
 	const pushUnavailableHere = pushUnavailable();
+	// Notification.permission is not reactive: re-read it after an attempt and when the page returns from the system settings.
+	let permission = $state<NotificationPermission | undefined>(pushUnavailableHere ? undefined : Notification.permission);
+	const syncPermission = () => {
+		if (!pushUnavailableHere) permission = Notification.permission;
+	};
 
 	const cfg = (k: Kind) => (ch[k]?.config ?? {}) as Record<string, string | number>;
 	function fill(k: Kind) {
@@ -107,18 +112,21 @@
 		pushNote = '';
 		try {
 			const result = await enablePush();
+			syncPermission();
 			if (result !== 'ok') {
 				pushNote = result;
 				return;
 			}
 			myId = pushDeviceId();
 			browserSubscribed = true;
-			await load('push');
 		} catch {
 			pushNote = 'failed';
+			return;
 		} finally {
 			enablingPush = false;
 		}
+		// The device is enrolled: a failed reload is a list error, not a failed enrolment.
+		await run('push', () => load('push'));
 	};
 	const removeDevice = (id: string) =>
 		run('push', async () => {
@@ -139,7 +147,7 @@
 		};
 	});
 	const currentDevice = $derived(browserSubscribed === false ? undefined : devices.find((d) => d.id === myId));
-	const permissionBlocked = $derived(!pushUnavailableHere && Notification.permission === 'denied');
+	const permissionBlocked = $derived(!pushUnavailableHere && permission === 'denied');
 	const pushIssue = $derived(pushUnavailableHere || pushNote || (permissionBlocked ? 'denied' : myId && ch.push && !currentDevice ? 'gone' : ''));
 
 	async function setReport() {
@@ -303,6 +311,8 @@
 		</ol>
 	</details>
 {/snippet}
+
+<svelte:document onvisibilitychange={syncPermission} />
 
 <div class="flex flex-col gap-4">
 	<section class="rounded-xl border border-line/60 bg-surface p-4 lg:p-5">

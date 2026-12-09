@@ -7,7 +7,7 @@
 	import { me } from '#lib/me.svelte.ts';
 	import { connectivity } from '#lib/connectivity.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
-	import { bounds, labelOf, neighbourMonth, period, pruneExcluded, rangeError, rangeLabel, rangeNumeric, setExcluded, setMonth, setRange, shiftMonth, toggleAccount } from '#lib/period.svelte.ts';
+	import { bounds, labelOf, neighbourMonth, period, pruneExcluded, rangeError, rangeLabel, rangeNumeric, setExcluded, setMonth, setRange, shiftMonth, toggleAccount, togglePlanned } from '#lib/period.svelte.ts';
 	import { currentOfflineSnapshot } from '#lib/offline/repository.ts';
 	import { offlineState } from '#lib/offline/state.svelte.ts';
 	import { offlineTimestamp } from '#lib/offline/time.ts';
@@ -128,9 +128,16 @@
 			{/if}
 		</div>
 		<div class="min-h-0 flex-1 overflow-y-auto">
-			{#if !loaded}<div class="p-4"><Loader label={t('common.loading')} /></div>{:else if loadError}<p role="status" class="p-4 text-sm text-muted">{loadError}</p>{:else if !live.length}<p class="p-4 text-sm text-muted">{t('panel.empty')}</p>{/if}
+			<!-- First in the scrolling area, above the loading and error messages, so it never moves while the accounts load. On a phone the top bar has no room for this toggle; from lg up it stays there. It is a setting, not an account, so it sits outside the sortable list. -->
+			<div class="px-2 pt-1 lg:hidden"><div class="flex min-h-14 items-center gap-3 border-b border-line px-2">
+				<span class="flex-1 font-semibold">{t('header.show_planned')}</span>
+				<button type="button" role="switch" aria-checked={period.includePlanned} aria-label={t('header.show_planned')} class="grid h-11 w-12 shrink-0 place-items-center" onclick={togglePlanned}>
+					<span class="relative h-6 w-11 rounded-full {period.includePlanned ? 'bg-incf' : 'border border-line bg-surface2'}"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {period.includePlanned ? 'right-0.5' : 'left-0.5'}"></span></span>
+				</button>
+			</div></div>
+		{#if !loaded}<div class="p-4"><Loader label={t('common.loading')} /></div>{:else if loadError}<p role="status" class="p-4 text-sm text-muted">{loadError}</p>{:else if !live.length}<p class="p-4 text-sm text-muted">{t('panel.empty')}</p>{/if}
 			{#if offlineMode && loaded && !loadError && offlineState.coverage?.lastSuccessfulAt && offlineState.cachedProfile}<p class="px-4 pt-2 text-xs text-muted">{t('offline.accounts_as_of', { date: offlineTimestamp(offlineState.coverage.lastSuccessfulAt, offlineState.cachedProfile.timezone, i18n.lang) })}</p>{/if}
-			<div class="px-2 py-1">
+			<div class="px-2 pb-1 lg:pt-1">
 				{#if live.length}
 					<div class="flex min-h-14 items-center gap-3 border-b border-line px-2">
 						<span class="flex-1 font-semibold">{t('panel.all_accounts')}</span>
