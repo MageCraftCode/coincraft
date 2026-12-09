@@ -78,3 +78,20 @@ test('desktop_keeps_the_button_in_the_bar_and_not_in_the_panel', async ({ page }
 	const panel = await openPanel(page);
 	await expect(panel.getByRole('switch', { name: 'Show planned' })).toBeHidden();
 });
+
+test('phone_switch_does_not_move_while_the_accounts_load', async ({ page }, info) => {
+	test.skip(!phone(info));
+	await seed(page, info, 'loading');
+	await page.route('**/api/accounts', async (route) => {
+		await new Promise((resolve) => setTimeout(resolve, 1500));
+		await route.continue();
+	});
+	await page.goto('/');
+	const panel = await openPanel(page);
+	const row = panel.getByRole('switch', { name: 'Show planned' });
+	await expect(panel.getByText(/Loading/)).toBeVisible();
+	const before = await row.boundingBox();
+	await expect(panel.getByRole('switch', { name: /^Include / }).first()).toBeVisible({ timeout: 10_000 });
+	const after = await row.boundingBox();
+	expect(after!.y, 'the Show planned row moved when the accounts arrived').toBeCloseTo(before!.y, 0);
+});
