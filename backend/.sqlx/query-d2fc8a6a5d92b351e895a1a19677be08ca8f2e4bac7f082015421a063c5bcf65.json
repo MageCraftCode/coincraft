@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bank_pattern (domain, pattern, created_by)\n           SELECT $1, $2, pw_uid() WHERE EXISTS (\n               SELECT 1 FROM inbound_message WHERE owner_id = pw_uid() AND source_id = $3\n                   AND id = $4 AND x_gm_msgid = $5 AND outcome = 'unparsed' AND template IS NULL\n                   AND booked_at IS NULL AND entry_id IS NULL AND dismissed_at IS NULL\n           ) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Jsonb",
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d2fc8a6a5d92b351e895a1a19677be08ca8f2e4bac7f082015421a063c5bcf65"
+}

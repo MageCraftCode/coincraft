@@ -38,10 +38,11 @@ pub async fn migrate(
         .password(owner_pw.trim())
         .disable_statement_logging();
     let mut c = opts.connect().await.map_err(|e| {
+        // The sqlx error names the cause (TLS verification, refused connection) and carries no credentials.
         format!(
             "owner login failed: {}",
             e.as_database_error()
-                .map_or("cannot connect", |d| d.message())
+                .map_or_else(|| e.to_string(), |d| d.message().to_string())
         )
     })?;
     sqlx::migrate!("../../migrations")
@@ -102,6 +103,32 @@ pub async fn reset_password(st: &AppState, email: &str, password: &str) -> Resul
         .ok_or(AppError::NotFound)?;
     crate::routes::admin::replace_password(st, id, &email, password).await?;
     Ok(id)
+}
+
+/// Clears exactly one retained OIDC identity. A retry after success is a no-op.
+pub async fn clear_deleted_oidc_identity(
+    st: &AppState,
+    issuer: &str,
+    subject: &str,
+) -> Result<bool, AppError> {
+    if crate::oidc::issuer_url(issuer.to_owned()).is_none() || !crate::oidc::valid_subject(subject)
+    {
+        return Err(AppError::Validation("invalid_oidc_identity"));
+    }
+    let mut tx = st.pool.begin().await?;
+    let cleared = sqlx::query_scalar!(
+        r#"SELECT oidc_clear_deleted_identity($1, $2) AS "cleared!""#,
+        issuer,
+        subject,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if cleared {
+        use crate::audit::{Event, Kind, record};
+        record(&mut *tx, Event::new(Kind::OidcDeletedIdentityCleared)).await?;
+    }
+    tx.commit().await?;
+    Ok(cleared)
 }
 
 /// The line typed at the prompt must be the normalized email: case and surrounding whitespace

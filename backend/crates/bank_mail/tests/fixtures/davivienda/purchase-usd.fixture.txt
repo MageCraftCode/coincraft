@@ -1,0 +1,21 @@
+From: Davivienda <avisos@davivienda.cr>
+Subject: Davivienda Autorizaciones
+Date: Wed, 12 Nov 2025 18:05:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="synthetic-boundary"
+
+--synthetic-boundary
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>
+<p>Estimado cliente:</p>
+<p>Davivienda le informa de la transacci=C3=B3n realizada en:</p>
+<p><strong>COMERCIO FICTICIO</strong>, el <strong>13/11/2025</strong>, a las
+<strong>23:10</strong>, con la tarjeta <strong>DAVIVIENDA VISA</strong>
+terminada en <strong>*7053,</strong> Autorizaci=C3=B3n
+<strong>#870031, Ref#300000000807,</strong> en <strong>Dolares US</strong>
+por <strong>19.25</strong></p>
+<p>Gracias por su compra.</p>
+</body></html>
+--synthetic-boundary--

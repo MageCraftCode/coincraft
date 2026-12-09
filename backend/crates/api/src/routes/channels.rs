@@ -72,6 +72,29 @@ pub struct DetectOut {
     pub first_name: String,
 }
 
+/// Sender/recipient setting: `addr` or `Name <addr>`, stored as `addr` or `Name <addr>`. Controls are
+/// rejected before trimming so an embedded line break cannot be hidden (header injection).
+fn mail_setting(s: &str) -> Result<String, AppError> {
+    let bad = || AppError::Validation("invalid_email");
+    if s.chars().any(char::is_control) {
+        return Err(bad());
+    }
+    let s = s.trim();
+    let (name, addr) = match s.strip_suffix('>').and_then(|r| r.rsplit_once('<')) {
+        Some((n, a)) => (n.trim(), a),
+        None => ("", s),
+    };
+    let addr = valid_email(addr)?;
+    let out = if name.is_empty() {
+        addr
+    } else {
+        format!("{name} <{addr}>")
+    };
+    // Same parser the sender uses, so anything stored can be sent.
+    out.parse::<lettre::message::Mailbox>().map_err(|_| bad())?;
+    Ok(out)
+}
+
 fn channel(kind: &str) -> Result<Channel, AppError> {
     Channel::parse(kind).ok_or(AppError::NotFound)
 }
@@ -122,7 +145,7 @@ fn validate(c: Channel, config: &Value) -> Result<Value, AppError> {
             }
             Ok(json!({
                 "host": host, "port": port, "username": user,
-                "from": valid_email(text("from"))?, "to": valid_email(text("to"))?,
+                "from": mail_setting(text("from"))?, "to": mail_setting(text("to"))?,
             }))
         }
         _ => Err(bad()),
@@ -467,7 +490,9 @@ pub async fn unsubscribe(
 
 #[cfg(test)]
 mod tests {
+    use super::mail_setting;
     use crate::{
+        error::AppError,
         notify::{Channel, SendError, telegram},
         testutil::{self, call},
     };
@@ -809,6 +834,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn mail_setting_forms() {
+        for (input, want) in [
+            ("a@x.io", "a@x.io"),
+            ("  A@X.io ", "a@x.io"),
+            ("Ana Doe <A@x.io>", "Ana Doe <a@x.io>"),
+            ("<a@x.io>", "a@x.io"),
+        ] {
+            assert_eq!(mail_setting(input).unwrap(), want, "{input:?}");
+        }
+        for bad in [
+            "",
+            "   ",
+            "nope",
+            "Ana <>",
+            "Ana <nope>",
+            "Ana <a@x.io",
+            "a@x.io\n",
+            "a@x.io\r\nBcc: z@x.io",
+            "Ana\nDoe <a@x.io>",
+            "Ana <a@x.io>\r",
+        ] {
+            assert_eq!(
+                mail_setting(bad),
+                Err(AppError::Validation("invalid_email")),
+                "{bad:?}"
+            );
+        }
+    }
+
     #[sqlx::test(migrations = "../../migrations")]
     async fn channel_put_validation(pool: PgPool) {
         let (_, app, _, c, _) = setup(pool).await;
@@ -828,6 +883,11 @@ mod tests {
                 "invalid_username",
             ),
             ("email", email("to", json!("nope")), "invalid_email"),
+            (
+                "email",
+                email("from", json!("a@x.io\r\nBcc: z@x.io")),
+                "invalid_email",
+            ),
             ("email", email("extra", json!(1)), "bad_request"),
             ("telegram", json!({"chat_id": "abc"}), "invalid_chat_id"),
             (

@@ -123,3 +123,22 @@ export async function typeAmount(dialog: Locator, keys: string) {
 
 /** A fixed test email plus a random tag, so repeated runs and retries never collide on the same user. */
 export const uniq = (email: string) => email.replace('@', `-${randomBytes(3).toString('hex')}@`);
+
+/** Show planned: the top bar button from lg up; on a phone the switch in the Period and accounts panel (opened and closed here). */
+export async function planned(page: Page, action: 'flip' | 'expect-on' | 'expect-off') {
+	const on = action === 'expect-on';
+	const name = /^(Show planned|Mostrar planificados)$/;
+	if ((page.viewportSize()?.width ?? 1440) >= 1024) {
+		const button = page.getByRole('button', { name });
+		if (action === 'flip') await button.click();
+		else await expect(button).toHaveAttribute('aria-pressed', String(on));
+		return;
+	}
+	await page.locator('header button[aria-controls="accounts-panel"]').locator('visible=true').first().click();
+	const panel = page.getByRole('dialog', { name: /^(Period and accounts|Período y cuentas)$/ });
+	const toggle = panel.getByRole('switch', { name });
+	if (action === 'flip') await toggle.click();
+	else await expect(toggle).toHaveAttribute('aria-checked', String(on));
+	await page.keyboard.press('Escape');
+	await expect(panel).toHaveCount(0);
+}

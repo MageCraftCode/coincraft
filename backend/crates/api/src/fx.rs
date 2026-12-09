@@ -591,7 +591,7 @@ pub(crate) async fn pinned_client(
     if !allow_private && addrs.iter().any(|a| internal(a.ip())) {
         return Err(Blocked);
     }
-    let mut b = reqwest::Client::builder()
+    let mut b = crate::tls::http_client()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(TIMEOUT)
         .no_proxy();

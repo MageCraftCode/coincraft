@@ -20,7 +20,7 @@
 use crate::anonymize::Map;
 use crate::parse::{
     Format, Hint, Kind, Mail, Outcome, ParsedTxn, classify_mail, decode, labelled, local_dt,
-    parse_money, ws,
+    normalize_subject, parse_money, ws,
 };
 use regex::{Regex, RegexBuilder};
 use rust_decimal::Decimal;
@@ -31,12 +31,16 @@ use std::sync::LazyLock;
 const REGEX_SIZE_LIMIT: usize = 64 * 1024;
 const REGEX_MAX_LEN: usize = 500;
 const TEXT_MAX_LEN: usize = 200;
+pub const PRIVATE_IGNORE_REASON: &str = "private_ignore_rule";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pattern {
     pub domain: String,
     pub subject_regex: String,
+    /// Set only for a private ignore rule taken from a Review message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exact_subject: Option<String>,
     pub money_format: MoneyFormat,
     pub kind: PatternKind,
     /// Required iff `kind` is `ignore`.
@@ -411,12 +415,42 @@ fn claimable_inner(d: &str, allow_bank_domain: bool) -> Result<(), PatternError>
 
 /// Schema invariants, regex limits and the privacy gate. Nothing is stored unless this passes.
 pub fn validate(p: &Pattern, map: &Map) -> Result<(), PatternError> {
+    if p.exact_subject.is_some() {
+        return bad("exact-subject rules are private");
+    }
     validate_inner(p, map, claimable)
 }
 
 /// As `validate`, but an own pattern may claim mail from a listed bank domain.
 pub fn validate_own(p: &Pattern, map: &Map) -> Result<(), PatternError> {
     validate_inner(p, map, claimable_own)
+}
+
+/// Builds a rule from decoded mail when no built-in parser classifies it.
+pub fn review_ignore(mail: &Mail, map: &Map) -> Result<Pattern, PatternError> {
+    if !matches!(classify_mail(mail), Outcome::Unparsed { .. }) {
+        return bad("the message has a built-in template");
+    }
+    let p = Pattern {
+        domain: mail.from_domain.clone(),
+        subject_regex: String::new(),
+        exact_subject: Some(mail.literal_subject.clone()),
+        money_format: MoneyFormat::Us,
+        kind: PatternKind::Ignore,
+        ignore_reason: Some(PRIVATE_IGNORE_REASON.into()),
+        fields: None,
+    };
+    validate_own(&p, map)?;
+    Ok(p)
+}
+
+/// Used to preview and recheck the queue. The caller supplies the body when a built-in might match.
+pub fn matches_review_ignore(p: &Pattern, mail: &Mail) -> bool {
+    matches_exact(p, mail) && matches!(classify_mail(mail), Outcome::Unparsed { .. })
+}
+
+fn matches_exact(p: &Pattern, mail: &Mail) -> bool {
+    p.domain == mail.from_domain && p.exact_subject.as_deref() == Some(&mail.literal_subject)
 }
 
 fn validate_inner(
@@ -429,6 +463,20 @@ fn validate_inner(
     }
     claim(&p.domain)?;
     check_text("domain", &p.domain, map)?;
+    if let Some(subject) = &p.exact_subject {
+        if p.kind != PatternKind::Ignore
+            || !p.subject_regex.is_empty()
+            || p.ignore_reason.as_deref() != Some(PRIVATE_IGNORE_REASON)
+            || p.fields.is_some()
+            || subject.trim().is_empty()
+            || subject.len() > REGEX_MAX_LEN
+            || subject.chars().any(char::is_control)
+        {
+            return bad("invalid exact-subject ignore rule");
+        }
+        check_text("exact_subject", subject, map)?;
+        return check_text("exact_subject", &normalize_subject(subject), map);
+    }
     check_regex("subject_regex", &p.subject_regex, map)?;
     // no catch-all: the subject must pin down at least 3 literal characters and never match the empty subject
     if compile(&p.subject_regex)?.is_match("") || min_literal(&p.subject_regex) < 3 {
@@ -668,6 +716,9 @@ pub fn classify_layers(raw: &[u8], own: &[Pattern], shared: &[Pattern]) -> Outco
     if !matches!(built_in, Outcome::Unparsed { .. }) {
         return built_in;
     }
+    if let Some(p) = own.iter().find(|p| matches_exact(p, &mail)) {
+        return apply(p, &mail);
+    }
     let layers: &[&[Pattern]] = if mail.domain.is_some() {
         &[own]
     } else {
@@ -678,7 +729,8 @@ pub fn classify_layers(raw: &[u8], own: &[Pattern], shared: &[Pattern]) -> Outco
         found = layer
             .iter()
             .filter(|p| {
-                domain_matches(&mail.from_domain, &p.domain)
+                p.exact_subject.is_none()
+                    && domain_matches(&mail.from_domain, &p.domain)
                     && (mail.domain.is_none() || claimable_own(&p.domain).is_ok())
                     && compile(&p.subject_regex).is_ok_and(|r| r.is_match(&mail.subject))
             })
@@ -729,6 +781,7 @@ mod tests {
         Mail {
             from_domain: "banco.example".into(),
             domain: None,
+            literal_subject: "Compra aprobada".into(),
             subject: "Compra aprobada".into(),
             text: String::new(),
             html: Some(html.into()),
@@ -930,6 +983,71 @@ mod tests {
     }
 
     #[test]
+    fn review_ignore_uses_the_literal_domain_and_decoded_subject() {
+        let subject = "Aviso [Cuenta]+ (edición)";
+        let raw = eml("banco.example", subject, "");
+        let p = review_ignore(&decode(&raw).unwrap(), &Map::default()).unwrap();
+        let rules = std::slice::from_ref(&p);
+        assert!(matches!(
+            classify_with(&raw, rules),
+            Outcome::Ignored { .. }
+        ));
+        for (domain, other_subject) in [
+            ("alerta.banco.example", subject),
+            ("otro.example", subject),
+            ("banco.example", "Aviso [Cuenta] (edición)"),
+            ("banco.example", "Aviso [cuenta]+ (edición)"),
+            ("banco.example", "Aviso [Cuenta]+ (edicio\u{301}n)"),
+        ] {
+            assert!(matches!(
+                classify_with(&eml(domain, other_subject, ""), rules),
+                Outcome::Unparsed { .. }
+            ));
+        }
+        assert!(validate(&p, &Map::default()).is_err());
+        for unsafe_subject in [
+            "Aviso folio 1234",
+            "Aviso para Demo Persona",
+            "Aviso para Demo Persona\u{301}",
+        ] {
+            let map = Map {
+                names: vec!["Demo".into()],
+                ..Default::default()
+            };
+            assert!(
+                review_ignore(
+                    &decode(&eml("banco.example", unsafe_subject, "")).unwrap(),
+                    &map
+                )
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn a_builtin_purchase_wins_even_with_the_same_literal_subject() {
+        let purchase = include_bytes!("../tests/fixtures/bncr/purchase-crc.fixture.txt");
+        let mail = decode(purchase).unwrap();
+        let raw = eml(
+            &mail.from_domain,
+            &mail.literal_subject,
+            "<p>Aviso de mantenimiento</p>",
+        );
+        let p = review_ignore(&decode(&raw).unwrap(), &Map::default()).unwrap();
+        let rules = std::slice::from_ref(&p);
+        assert!(matches!(
+            classify_with(&raw, rules),
+            Outcome::Ignored { .. }
+        ));
+        assert_eq!(
+            txn(classify_with(purchase, rules)).template,
+            "bncr.purchase"
+        );
+        assert!(!matches_review_ignore(&p, &mail));
+        assert!(review_ignore(&mail, &Map::default()).is_err());
+    }
+
+    #[test]
     fn classify_with_routes_and_built_in_wins() {
         let p = pat(BASE);
         let t = txn(classify_with(
@@ -996,7 +1114,7 @@ mod tests {
 
     #[test]
     fn registrable_subdomain_of_other_bank_allowed() {
-        let p = pat(&BASE.replace("banco.example", "bncr.fi.cr"));
+        let p = pat(&BASE.replace("banco.example", "lafise.com"));
         validate(&p, &map()).unwrap();
     }
 

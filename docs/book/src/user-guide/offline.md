@@ -18,6 +18,8 @@ A download reads several server endpoints over an interval; it is not one server
 
 Offline mode is read-only. You can browse downloaded entries and use local search and filters. A total is shown only when CoinCraft has an exact saved summary for the requested period; for a partial date range or filters without an exact summary, it displays entries without estimating a total. A period that is not covered is reported as unavailable.
 
+New downloads save totals for both **Show planned** settings. Offline, the rows follow the clock (an entry whose date has passed since the download stops being planned), but the totals stay as they were at download. Refresh an older download online to get its recurring previews and totals with planned amounts.
+
 Creating or changing entries, transfers, accounts, budgets, or other data requires the server. Offline changes are not queued or saved for later.
 
 ## Privacy and freshness

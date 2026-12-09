@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH queue AS (\n               SELECT id, x_gm_msgid, internal_date,\n                      outcome = 'unparsed' AND template IS NULL AND booked_at IS NULL\n                          AND entry_id IS NULL AND dismissed_at IS NULL AS eligible\n               FROM inbound_message WHERE owner_id = pw_uid() AND source_id = $1\n           )\n           SELECT id AS \"id!\", x_gm_msgid AS \"x_gm_msgid!\", internal_date AS \"internal_date!\",\n                  eligible AS \"eligible!\" FROM queue\n           WHERE id = $2 OR (eligible AND ($3::uuid[] IS NULL OR id = ANY($3)))\n           ORDER BY internal_date DESC, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "x_gm_msgid!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "x_gm_msgid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "internal_date!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "inbound_message",
+            "name": "internal_date"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "eligible!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "1f1ec951d1b95095eb14978de884bb9b4eede4423174f4c46381f1aed8e12e6e"
+}

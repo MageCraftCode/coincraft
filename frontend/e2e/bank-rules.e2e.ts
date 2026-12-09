@@ -20,10 +20,13 @@ test('default_rules_are_visible_overridable_and_fixed_ones_locked', async ({ pag
 	await activeSource(page, 'main');
 	const status = page.getByRole('status').filter({ hasText: 'rules ·' });
 	await expect(status).toContainText('0 modified');
-	// BAC is open first; Promerica and DAVIbank are collapsed
+	// BAC is open first; the other banks are collapsed.
 	const bac = page.locator('details', { has: page.getByText('BAC', { exact: true }) });
 	await expect(bac).toHaveJSProperty('open', true);
 	await expect(page.getByText('Card purchase').first()).toBeVisible();
+	for (const bank of ['Banco Nacional', 'Davivienda']) {
+		await expect(page.getByRole('button', { name: bank, exact: true })).toBeVisible();
+	}
 
 	// a category rule: pick one, it shows Modified and persists
 	const select = page.getByLabel('Default category of Card purchase').first();

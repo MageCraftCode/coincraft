@@ -249,7 +249,7 @@ async fn call(cfg: &Cfg, p: &Provider, system: &str, user: &str) -> Result<Strin
     };
     let body = serde_json::to_vec(&body).map_err(|_| LlmError::Unavailable)?;
     tracing::info!(provider = kind, request_bytes = body.len(), "llm request");
-    let client = reqwest::Client::builder()
+    let client = crate::tls::http_client()
         .timeout(cfg.timeout)
         .redirect(reqwest::redirect::Policy::none())
         .build()

@@ -22,7 +22,7 @@
 
 CoinCraft tracks expenses, incomes, transfers, budgets and plans, with per-account sharing for a household. The backend is Rust (axum + sqlx) on PostgreSQL 17 with row-level security, the frontend is a SvelteKit SPA. It can also import bank notification emails, run an optional AI assistant and expose an MCP server for agents.
 
-**Status:** Pre-release (2026.12.1) · single maintainer · built from source ([CHANGELOG](CHANGELOG.md)).
+**Status:** Pre-release (2026.12.2) · single maintainer · built from source ([CHANGELOG](CHANGELOG.md)).
 
 > **Security and data.** CoinCraft stores financial data. Run it only on a server you trust and behind HTTPS. Secrets are Docker secret files, never environment variables or the repository. Back up PostgreSQL regularly: see [Backups](docs/book/src/operations.md#backups).
 
@@ -32,7 +32,7 @@ CoinCraft tracks expenses, incomes, transfers, budgets and plans, with per-accou
 - **Sharing**: share an account with a chosen permission, enforced in queries and by row-level security ([Sharing](docs/book/src/user-guide/sharing.md)).
 - **Budgets and planning**: budgets, recurring charges, planned entries, 0 % installments ([Budgets](docs/book/src/user-guide/budgets.md), [Planning](docs/book/src/user-guide/planning.md), [Installments](docs/book/src/user-guide/installments.md), [Financial month](docs/book/src/user-guide/financial-month.md)).
 - **Graphs**: donut charts by category, daily and monthly totals ([Graphs and export](docs/book/src/user-guide/graphs-export.md)).
-- **Bank email import**: read-only IMAP, BAC, Promerica and DAVIbank parsers, review queue ([Bank-mail import](docs/book/src/user-guide/bank-mail.md), [Review](docs/book/src/user-guide/review.md)).
+- **Bank email import**: read-only IMAP, BAC, Banco Nacional, Davivienda, DAVIbank / Scotiabank and Promerica parsers, review queue ([Bank-mail import](docs/book/src/user-guide/bank-mail.md), [Review](docs/book/src/user-guide/review.md)).
 - **Import and export**: import from the previous finance app, export to CSV or XLSX ([Import](docs/book/src/user-guide/import.md)).
 - **Notifications**: in-app, email, Web Push and Telegram ([Notifications](docs/book/src/user-guide/notifications.md)).
 - **AI assistant and agents**: assistant for new email formats, MCP server, scoped API tokens ([AI assistant](docs/book/src/user-guide/assistant.md), [Agents (MCP)](docs/book/src/user-guide/agents-mcp.md), [API tokens](docs/book/src/user-guide/api-tokens.md)).
@@ -125,7 +125,7 @@ The documentation is an mdBook in `docs/book` (`just docs` builds it; needs `mdb
 
 ## Disclaimer
 
-- CoinCraft is not affiliated with or endorsed by BAC, Promerica, DAVIbank, BCCR or Hacienda.
+- CoinCraft is not affiliated with or endorsed by BAC, Banco Nacional, Davivienda, DAVIbank, Promerica, BCCR or Hacienda.
 - Bank import only reads notification emails (read-only IMAP). It never logs into online banking.
 - It is provided as is, without warranty, under the AGPL.
 - You are responsible for your data and your backups.

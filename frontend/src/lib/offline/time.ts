@@ -24,3 +24,8 @@ export function offlineTimestamp(value: string, timezone: string, language: Lang
 	);
 	return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
 }
+
+/** Planned as the server decides it: a rule preview, or dated after `now`. Judged at read time, not by the flag saved at download. */
+export function isPlannedNow(entry: { occurred_at: string; projection?: unknown }, now: number): boolean {
+	return Boolean(entry.projection) || Date.parse(entry.occurred_at) > now;
+}

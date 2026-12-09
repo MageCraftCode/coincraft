@@ -42,6 +42,52 @@ uids differently: if the app logs that it cannot read a secret, adjust ownership
 **Copy `coincraft_kek` and `coincraft_pepper` to a password manager now**, and never keep them next
 to database dumps. See [Security](security.md).
 
+### Encrypted database backups
+
+Install the verified release below on the deploy host and on the separate machine you trust to
+generate and store the backup key. CoinCraft requires `age` 1.3.0 or newer for post-quantum backups.
+This example installs the pinned [age v1.4.0 release](https://github.com/FiloSottile/age/releases/tag/v1.4.0)
+for Linux on x86-64 or ARM64. It verifies the archive before extracting or installing it.
+```sh
+(
+set -eu
+case $(uname -m) in
+    x86_64) arch=amd64; checksum=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd ;;
+    aarch64) arch=arm64; checksum=2d6f8a8c3eb30f365103993601a71fce71e57eeccf6a4c43c42192f899eab436 ;;
+    *) echo 'Use the matching asset from the age v1.4.0 release.' >&2; exit 1 ;;
+esac
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+cd "$scratch"
+archive=age-v1.4.0-linux-$arch.tar.gz
+curl --fail --location --output "$archive" "https://github.com/FiloSottile/age/releases/download/v1.4.0/$archive"
+printf '%s  %s\n' "$checksum" "$archive" | sha256sum -c -
+tar -xzf "$archive"
+sudo install -m 0755 age/age age/age-keygen /usr/local/bin/
+)
+```
+
+On the separate machine, generate the post-quantum identity and write its single-line public
+recipient. Run these commands only when provisioning a new key.
+```sh
+umask 077
+age-keygen -pq -o coincraft_backup_identity &&
+    age-keygen -y coincraft_backup_identity > coincraft_backup_recipient
+```
+Copy only `coincraft_backup_recipient` to `<stack>/secrets/coincraft_backup_recipient` on the deploy
+host. Its one line starts with `age1pq1`. Keep `coincraft_backup_identity` off the server and separate
+from the dumps, for example in a password manager. Use it only to restore, and retain it for as long
+as you keep any dump encrypted with it. See [Backups](operations.md#backups) for recovery and disk
+encryption guidance.
+
+### Encrypted database connection (new installs, recommended)
+
+New installs run PostgreSQL 18 with TLS, the hybrid post-quantum key exchange `X25519MLKEM768` and a backend that verifies the server certificate ([ADR 0006](https://github.com/MageCraftCode/coincraft/blob/main/docs/adr/0006-security-defaults.md)). Do this once, **before the first `docker compose up`** (the script asks Compose for the project name, so `.env`, `COMPOSE_PROJECT_NAME` and `COINCRAFT_PROJECT` all count; if you use `docker compose -p NAME`, set `COMPOSE_PROJECT_NAME` for the script instead. It refuses when a `pgdata` volume of that project exists, and when Docker cannot be queried, so it cannot switch the image of existing data. It needs `jq`):
+```sh
+~/src/coincraft/deploy/setup-db-tls.sh ~/coincraft-stack
+```
+It generates a CA and a server certificate with the name `db` (valid ten years), writes them to `secrets/` (`coincraft_db_ca`, `coincraft_db_tls_cert`, `coincraft_db_tls_key`, the key mode 600), copies `compose.secure.yml` next to `compose.yml` and adds `COMPOSE_FILE=compose.yml:compose.secure.yml` to `.env`. The CA key exists only for the length of the script, in a RAM-backed directory (`/dev/shm` or `XDG_RUNTIME_DIR`; the script stops if there is none), and is deleted: it is not kept on the host (a SIGKILL during the script can leave it in that RAM directory until reboot). The PostgreSQL 18 server accepts TCP connections only over TLS (`hostssl`): a plaintext client is rejected. Every `docker compose` command then uses PostgreSQL 18 (data in the new volume `pgdata18`), `ssl=on`, TLS 1.3 and `sslmode=verify-full` with that CA. Skip it and you get the previous setup (PostgreSQL 17, plain connection inside the compose network). The certificates expire after ten years and nothing warns you (check with `openssl x509 -enddate -noout -in secrets/coincraft_db_tls_cert`). To replace expiring or leaked certificates: `deploy/setup-db-tls.sh --certs-only ~/coincraft-stack`, then `docker compose restart db app`. [Security](security.md#database-connection) explains the `sslmode` values. An existing install can move to this setup optionally: [Operations](operations.md#moving-to-postgresql-18-and-tls-optional).
+
 ## 4. Database and migrations
 ```sh
 docker compose up -d db --wait
@@ -56,7 +102,7 @@ folding of accented capitals, so never use a `C` locale.
 
 An external or managed Postgres is not a tested setup: migrations create roles (including a
 BYPASSRLS helper role), so the owner must be a superuser-equivalent. The supported path is the
-bundled `postgres:17`.
+bundled PostgreSQL (18 with the TLS overlay above, 17 without it).
 
 A fresh database also receives two unused roles from early migrations (their names start with the project's old working name). They hold no privileges; ignore them.
 
@@ -108,6 +154,7 @@ coincraft.example.com {
 }
 ```
 Caddy gets the certificate automatically and appends the visitor to `X-Forwarded-For`.
+Caddy 2.10 and later also offers the hybrid post-quantum key exchange `X25519MLKEM768` to browsers by default (see its 2.10.0 release notes), so the proxy side of the connection needs no setting; on older Caddy, or on nginx, check your TLS library's documentation. CoinCraft's own outbound connections offer it too ([ADR 0005](https://github.com/MageCraftCode/coincraft/blob/main/docs/adr/0005-outbound-tls-aws-lc-rs.md)).
 
 ### nginx
 ```nginx
@@ -222,9 +269,10 @@ Optional next steps, in this order:
 
 ## Optional OpenID Connect sign-in
 
-OpenID Connect (OIDC) is off by default. The person managing the deployment enables it in
-the stack's `.env` and controls who may join through application assignment at the
-identity provider. Keep a local CoinCraft administrator password for provider outages.
+OpenID Connect (OIDC) and first-sign-in account creation are both off by default.
+The person managing the deployment enables them in the stack's `.env`. Control
+provider access through application assignment at the identity provider. Keep a
+local CoinCraft administrator password for provider outages.
 
 ### Register CoinCraft with your identity provider
 
@@ -232,26 +280,32 @@ identity provider. Keep a local CoinCraft administrator password for provider ou
    and allow the `openid` and `email` scopes.
 2. Register the exact callback URL. For `https://coincraft.example.com`, it is
    `https://coincraft.example.com/api/auth/oidc/callback`.
-3. Set access to the users or groups you want to admit. If everyone at the provider can
-   access the application, everyone with a provider-verified email can create a CoinCraft
-   account on first sign-in.
+3. Set access to the users or groups you want to admit. With account creation enabled,
+   anyone assigned to the provider application and holding a provider-verified email can
+   create a CoinCraft account on first sign-in.
 4. Save the issuer, client ID and client secret. Include the `email` and `email_verified`
-   claims in the ID token. New accounts require `email_verified: true`. For users who
+   claims in the ID token. Sign-in and linking require `email_verified: true`. For users who
    sign in only through OIDC, the provider must support fresh authentication
    (`prompt=login`, `max_age=0`) and return `auth_time`.
 
 ### Enable OIDC in CoinCraft
 
-If you're updating an existing stack, apply migrations 0056 and 0057 as part of the
+If you're updating an existing stack, apply migrations 0056 through 0058 as part of the
 [normal upgrade](#upgrades). Set the following variables in the stack's `.env` file.
 Use the issuer exactly as published by the provider, including any trailing slash.
 
 ```dotenv
 COINCRAFT_OIDC_ENABLED=1
+COINCRAFT_OIDC_ALLOW_PROVISIONING=0
 COINCRAFT_OIDC_ISSUER=https://id.example.com/application/o/coincraft/
 COINCRAFT_OIDC_ORIGIN=https://coincraft.example.com
 COINCRAFT_OIDC_CLIENT_ID=coincraft
 ```
+
+Set `COINCRAFT_OIDC_ALLOW_PROVISIONING=1` to allow the provider to create accounts.
+With it off, invite new users to create a local account and link their provider
+from Settings. Existing linked accounts can still sign in. CoinCraft records OIDC
+account creation in the activity log.
 
 Store the client secret in `./secrets/coincraft_oidc_client_secret` with the same
 permissions as the [other app secrets](#3-secrets). Add the following entries to
@@ -274,6 +328,9 @@ Set `COINCRAFT_OIDC_CA_FILE=/etc/coincraft/oidc-ca.pem` in `.env`.
 Run `docker compose up -d --wait app` from the stack directory. Open the configured HTTPS
 origin and check that **Sign in with your identity provider** appears. Keep the callback's
 query string out of reverse-proxy access logs because it carries an authorization code.
+CoinCraft accepts up to 20 OIDC sign-in starts per client IP in a one-minute window.
+Configure [client IP and rate limiting](#client-ip-and-rate-limiting) for your proxy
+so users' requests are counted by their own address.
 See [Sign in with an identity provider](user-guide/README.md#sign-in-with-an-identity-provider)
 for the account flows users see.
 
@@ -315,6 +372,30 @@ Clear the verification attribute when the Authentik email changes. After saving 
 attribute, start a fresh CoinCraft sign-in so Authentik issues a new ID token.
 [Authentik email verification](https://docs.goauthentik.io/add-secure-apps/providers/oauth2/verify-email-address/).
 
+### Verified email requirement
+
+Sign-in and linking, including for accounts that are already linked, need the ID token to
+carry the JSON boolean `"email_verified": true` together with `email`. Before upgrading,
+sign in once through the provider and decode that ID token (or use the provider's
+token-preview tool) to check. Some providers omit the claim or report `false` by default;
+see [Authentik setup](#authentik-setup) for one example.
+
+Without it, the user sees "Verify your email address with your identity provider before
+continuing." and cannot sign in or link. Fix the claim at the provider, then start a fresh
+sign-in from CoinCraft's login page. Users with a local password can sign in with it
+meanwhile. For a user who has none, a deployment administrator sets one:
+
+```sh
+read -rsp 'New password: ' PW; echo      # bash
+printf '%s\n' "$PW" | docker compose exec -T app coincraft-cli reset-password --email user@example.com
+unset PW
+```
+
+This replaces the password, signs the user out everywhere, revokes their API tokens and
+removes their provider link; two-factor stays. Give the user the password. After they
+sign in with it, they link the provider again in **Settings → Security → Identity
+provider**, which also needs the verified email.
+
 ### Disable access
 
 Removing a provider assignment stops future provider sign-ins. To revoke both login
@@ -324,7 +405,9 @@ and recreate the app to turn off provider sign-in. A CoinCraft admin can issue a
 password reset link to restore local access. A password change or reset removes the
 existing provider link. Adding a first password to an OIDC-only account preserves it.
 CoinCraft retains a hash of a linked identity when its account is deleted, so the still-assigned
-provider identity cannot create a new account automatically.
+provider identity cannot link or create a new account. A deployment administrator can
+[clear the retained record](operations.md#allow-a-deleted-oidc-identity-to-link-again)
+to let the identity link again.
 
 ## Upgrades
 Take a [backup](operations.md#backups) first. Tag every build so you can roll back:
@@ -343,7 +426,14 @@ docker compose up -d app
 ```
 `up -d app` recreates the container because the `latest` tag now points at a new image. Downtime is the few seconds of the restart; the old app keeps running during `migrate`; migrations are not guaranteed to be compatible with the old binary, so when the release notes or `git diff` show a new migration, stop the app first (`docker compose stop app`). Read the [Changelog](changelog.md) first (its *Upgrading* notes say what to do per release; when you skip several releases, read every entry in between). To see exactly what a pull contains before building: `git log OLD..NEW --oneline` and `git diff --stat OLD..NEW -- backend/migrations deploy .env.example`. A new file under `backend/migrations` means a migration (`docker compose run --rm migrate`, always before `up -d app`); changes to `deploy/compose.yml` or `.env.example` mean carrying over variables.
 
-**Or run `just deploy`.** From a clean `main` checkout, with `COINCRAFT_STACK` set to the stack directory (in the repo's gitignored `.env` or the shell), it does the steps above in one go: builds the image from the committed `HEAD` (not the working tree), tags the image being replaced as `pre-<timestamp>`, takes a database dump into `<stack>/backups/<timestamp>/`, stops the app, runs `migrate`, starts the app and waits for its healthcheck. If that fails before any migration ran, it puts the previous image back; if a migration ran, it leaves the app stopped and prints the dump path, because an older binary on a newer schema is unsafe and a [restore](operations.md#restore) is your decision. It refuses to run on another branch, with uncommitted changes, with a pinned `COINCRAFT_IMAGE` in the stack's `.env`, or while another deploy holds the lock. It does not back up attachments, sync your stack's `compose.yml` or `.env` with the repo, pull or tag anything, or touch the proxy. Variables: `COINCRAFT_STACK` (required), `COINCRAFT_IMAGE_REPO` (default `coincraft`), `COINCRAFT_DEPLOY_KEEP` (default 5: rollback images and dumps kept; older ones are pruned after a successful deploy).
+**Or run `just deploy`.** From a clean `main` checkout, with `COINCRAFT_STACK` set to the stack directory (in the repo's gitignored `.env` or the shell), it does the steps above in one go: builds the image from the committed `HEAD`, takes a database dump into `<stack>/backups/<timestamp>/`, tags the image being replaced as `pre-<timestamp>`, stops the app, runs `migrate`, starts the app and waits for its healthcheck. If that fails before any migration ran, it puts the previous image back; if a migration ran, it leaves the app stopped and prints the dump path, because an older binary on a newer schema is unsafe and a [restore](operations.md#restore) is your decision. It refuses to run on another branch, with uncommitted changes, with a pinned `COINCRAFT_IMAGE` in the stack's `.env`, or while another deploy holds the lock. It does not back up attachments, sync your stack's `compose.yml` or `.env` with the repo, pull or tag anything, or touch the proxy. Variables: `COINCRAFT_STACK` (required), `COINCRAFT_IMAGE_REPO` (default `coincraft`), `COINCRAFT_DEPLOY_KEEP` (default 5: rollback images and dumps kept; older ones are pruned after a successful deploy, together with leftover `backups/.partial.*` directories from an interrupted deploy).
+
+With `secrets/coincraft_backup_recipient` present, the database must already be running. The deploy
+streams its dump to `db.dump.age` and stops before switching the app or running migrations if the
+dump or encryption fails. Existing installs warn and write `db.dump` until you provision the public recipient
+in [Encrypted database backups](#encrypted-database-backups). Older dumps keep their original
+format. If you tested an earlier version with `secrets/coincraft_backup_identity` on the host,
+move that identity to secure off-server storage for recovery of its older dumps before deploying.
 
 **Which version am I running?** The version and commit are shown in `/api/health` and in Settings. The tag of your image says the same: `docker compose images app` prints it (`v2026.12.0`, or `v2026.12.0-4-g1a2b3c4` for a build after that release; a bare commit id comes from a clone without tags). Find the entry in the [Changelog](changelog.md) (`CHANGELOG.md` at the repository root) with that version; a commit id maps through `git describe --tags <id>` in your clone. Quote the image tag when you report an issue.
 

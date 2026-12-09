@@ -1,8 +1,13 @@
 #!/bin/sh
 # Commits synthetic bad files in throwaway repos and asserts each rule fires, no value leaks, clean passes.
 set -eu
-chk="$(cd "$(dirname "$0")" && pwd)/leak-check"
+root="$(cd "$(dirname "$0")/.." && pwd)"
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+mkdir "$d/scripts"
+cp "$root/scripts/leak-check" "$root/scripts/denylist-scan" "$d/scripts/"
+cp "$root/.gitleaks.toml" "$d/"
+printf 'source-name:CLAUDE.md\n' > "$d/.leak-allow-staged"
+chk="$d/scripts/leak-check"
 fail() { echo "selftest FAIL: $1" >&2; exit 1; }
 newrepo() { rm -rf "$d/r"; mkdir "$d/r"; cd "$d/r"; git init -q .; git config user.email t@example.com; git config user.name t
     echo hello > ok.txt; git add ok.txt; git commit -qm clean; }
@@ -37,6 +42,15 @@ for v in "$aws" "$card" "$iban" "$mail" "$ph"; do
     echo "$out" | grep -qF -- "$v" && fail "value leaked in output"
 done
 
+# age identities, classic and post-quantum: split so this file holds no literal; the value must not be printed
+# the body uses all 32 bech32 characters (the rule once missed E), padded to 58
+body=$(printf '%s' "QPZRY9X8GF2TVDW0S3JN54KH""CE6MUA7L" "QPZRY9X8GF2TVDW0S3JN54KH""CE6MUA7L" | cut -c1-58); pq="AGE-SECRET-KEY-""PQ-1$body"; classic="AGE-SECRET-KEY-""1$body"
+newrepo; printf 'k %s\n' "$pq" > pq.txt; git add .; git commit -qm t; hit age-secret-key-pq pq.txt
+grep -qF -- "$body" "$d/out" && fail "post-quantum identity printed"
+newrepo; printf 'k %s\n' "$classic" > c.txt; git add .; git commit -qm t; hit age-secret-key c.txt
+grep -qF -- "$body" "$d/out" && fail "classic identity printed"
+newrepo; printf 'only the prefix AGE-SECRET-KEY-PQ-1 is documented\n' > p.md; git add .; git commit -qm t; nohit prefix-only
+
 # review repros: each must still be caught
 newrepo; printf 'a\n++ x\ncard %s\n' "$card" > h.txt; git add h.txt; git commit -qm t; hit card-number h.txt
 newrepo; printf 'card %s\n' "$card" > "é x.txt"; git add .; git commit -qm t; hit card-number "é x.txt"
@@ -51,6 +65,8 @@ newrepo; ln -s ok.txt l; git add l; git commit -qm link; rm l; printf 'card %s\n
 newrepo; printf 'm %s\n' "$mail" > pnpm-lock.yaml; git add .; git commit -qm t; hit email pnpm-lock.yaml
 newrepo; printf 'm %s # gitleaks'':allow\n' "$mail" > a.txt; git add .; git commit -qm t; hit email a.txt; hit gitleaks-allow a.txt
 newrepo; echo 1 > .ENV; git add -f .; git commit -qm t; hit forbidden-path .ENV
+newrepo; touch db.dump.age coincraft_backup_identity; git add .; git commit -qm t
+hit forbidden-path db.dump.age; hit forbidden-path coincraft_backup_identity
 newrepo; printf 'PK\000\001' > a.xlsx; git add .; git commit -qm t; hit forbidden-path a.xlsx; hit binary-file a.xlsx
 newrepo; printf '\000\001\002' > a.bin; git add .; git commit -qm t; hit binary-file a.bin
 newrepo; echo 1 > b.txt; git add .; GIT_AUTHOR_EMAIL="$mail" git commit -qm t; hit author-email commit-metadata
@@ -84,5 +100,17 @@ newtree; printf 'x %s\n' "ba""lrog" > "$d/t/docs/ok.md"
 "$scan" "$d/t" "$d/deny" >/dev/null 2>&1 && fail "other denylist pattern passed in a scoped file"
 : > "$d/empty"; LEAK_SOURCE_NAME_FILE="$d/empty" "$scan" "$d/t" "$d/deny" >/dev/null 2>&1 && fail "empty source-name file did not fail closed"
 rc=0; LEAK_SOURCE_NAME_FILE="$d/none" "$scan" "$d/t" "$d/deny" >/dev/null 2>&1 || rc=$?; [ $rc = 2 ] || fail "missing source-name file did not fail closed"
+
+# pre-push hook: commits already on the remote (other branch) must not block an update; unpublished ones must
+hook="$root/.githooks/pre-push"; export PUBLISH_DENYLIST="$d/none"
+newrepo; printf 'leak-check mode="staged" *opts:\n    %s {{mode}} {{opts}}\n' "$chk" > justfile; git add justfile; git commit -qm j
+git branch -M main; git init -q --bare "$d/bare"; git remote add origin "$d/bare"; git push -q origin HEAD:main; git fetch -q origin
+git checkout -qb pub; echo 1 > p.txt; git add p.txt; GIT_AUTHOR_EMAIL="$mail" git commit -qm pub; git push -q origin pub; git fetch -q origin
+git checkout -qb feat main; echo 2 > f.txt; git add f.txt; git commit -qm feat; git push -q origin feat; git fetch -q origin
+git merge -q --no-edit pub; z=0000000000000000000000000000000000000000
+push() { printf 'refs/heads/feat %s refs/heads/feat %s\n' "$(git rev-parse HEAD)" "$(git rev-parse origin/feat)" | "$hook" origin url >/dev/null 2>&1; }
+push || fail "hook blocked an already-published commit"
+echo 3 > g.txt; git add g.txt; GIT_AUTHOR_EMAIL="$mail" git commit -qm unpub
+push && fail "hook passed an unpublished flagged commit"
 
 echo "selftest OK"

@@ -1,7 +1,7 @@
 # Bank-mail import
 
 CoinCraft reads your bank's notification emails (read-only, over IMAP) and turns them into entries.
-Supported banks: **BAC**, **Promerica**, **DAVIbank / Scotiabank Costa Rica**.
+Supported banks: **BAC**, **Banco Nacional**, **Davivienda**, **DAVIbank / Scotiabank Costa Rica**, and **Promerica**. Banco Nacional digital vouchers and Davivienda authorization emails support card purchases in CRC and USD.
 
 **Gmail only, for now.** The server connects to Gmail's IMAP server with your address and a Google *app password* (an application-specific password; the wizard links to Google's instructions). There is no field for another host, so Fastmail, iCloud, Outlook or your own IMAP server cannot be used today. Before the wizard: Google only offers app passwords when **2-Step Verification** is on for the account, and accounts run by an organization (Workspace) or enrolled in Advanced Protection may not offer them at all; IMAP access must also be allowed in Gmail. CoinCraft opens the folder by its English name, `[Gmail]/All Mail`, which Gmail localizes for other display languages: if the connection test succeeds but nothing is ever found, set Gmail's display language to English (a known limitation). It reads that folder, so **the Gmail account must be the one that receives the bank alerts**: if your bank writes to another address, set up automatic forwarding from it to the Gmail account first. CoinCraft only opens the folder read-only and fetches with `BODY.PEEK`, so it does not set the read flag or change or move mail. The app password itself, however, is **not** limited to reading: it gives IMAP access to the whole Google mailbox. The safer setup is a dedicated Gmail account that only receives forwarded bank alerts.
 
@@ -21,6 +21,12 @@ An account can also carry its own **last 4 digits** (card or IBAN) and a **bank*
 SINPE, transfer, account-movement and card-payment emails are no longer read automatically. They appear in Review under **Not understood** (*Sin entender* in Spanish), where you can create the movement by hand.
 
 To read another kind of email automatically, build your own pattern from the bank's domain. For example, choose two or three salary-deposit emails from that domain, start **Add support for this bank** in the AI assistant, and review the proposed pattern. A salary email can identify **Empresa Ficticia S.A.** as the employer and **JOHN DOE** as the account holder. Save the pattern after checking its fields. An own pattern on a bank domain is **PRIVATE**: never shared, whether you are an administrator or not. It reads **ONLY** mails that no built-in template reads.
+
+## Ignore recurring notices
+
+In **Review → Not understood**, choose **Always ignore emails like this** on a recurring notice. Review the sender domain, exact subject and matching emails in your queue. To move those emails to **Ignored** as well, select **Move these emails to Ignored too** before saving. Built-in parsers still handle recognized emails first.
+
+Turn off the rule under **Settings → Bank import → Private ignore rules** to stop applying it to future emails.
 
 ## Pattern rules
 

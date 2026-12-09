@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import Busy from '#lib/ui/Busy.svelte';
 	import Loader from '#lib/ui/Loader.svelte';
 	import { Pencil, PiggyBank, Plus, RotateCcw, Trash2, X } from '@lucide/svelte';
@@ -8,7 +9,7 @@
 	import { fallbackColors } from '#lib/palette.ts';
 	import { localInputNow } from '#lib/date.ts';
 	import { me } from '#lib/me.svelte.ts';
-	import { bounds, currentLabel, datesBetween, period, rangeLabel, setMonth, spanText } from '#lib/period.svelte.ts';
+	import { bounds, currentLabel, datesBetween, period, plannedQuery, rangeLabel, setMonth, spanText } from '#lib/period.svelte.ts';
 	import DailyBars from '#lib/ui/DailyBars.svelte';
 	import Shell from '#lib/ui/Shell.svelte';
 
@@ -23,7 +24,7 @@
 	let currency = $state('CRC');
 	let name = $state(''), categoryId = $state(''), limit = $state(''), carry = $state(true), override = $state(''), accountIds = $state<string[]>([]), allAccounts = $state(true);
 	let hint = $state<Schemas['HintOut'] | null>(null);
-	let latest = 0, latestHint = 0, shownMonth = '', today = $state('');
+	let latest = 0, latestHint = 0, shownMonth = '', shownPlanned = period.includePlanned, today = $state('');
 
 	const month = $derived(period.month ?? '');
 	const money = (amount: string) => formatMoney(amount, currency, i18n.lang);
@@ -43,7 +44,7 @@
 		const mine = ++latest;
 		loading = true;
 		try {
-			const [items, cats, listedAccounts, profile] = await Promise.all([ok(client.GET('/budgets', { params: { query: { month } } })), ok(client.GET('/categories', { params: { query: { kind: 'expense' } } })), ok(client.GET('/accounts')), ok(client.GET('/me'))]);
+			const [items, cats, listedAccounts, profile] = await Promise.all([ok(client.GET('/budgets', { params: { query: { month, ...plannedQuery() } } })), ok(client.GET('/categories', { params: { query: { kind: 'expense' } } })), ok(client.GET('/accounts')), ok(client.GET('/me'))]);
 			if (mine !== latest) return;
 			budgets = items; categories = cats.filter((category) => !category.archived); accounts = listedAccounts.filter((account) => !account.archived); currency = profile.main_currency; today = localInputNow(profile.timezone).slice(0, 10); error = '';
 		} catch (err) { if (mine === latest) error = errorText(codeOf(err)); }
@@ -51,7 +52,7 @@
 	}
 	async function showDetail(budget: Schemas['BudgetOut']) {
 		selected = budget; view = 'detail'; const mine = ++latest; loading = true;
-		try { const data = await ok(client.GET('/budgets/{id}', { params: { path: { id: budget.id }, query: { month } } })); if (mine !== latest) return; detail = data; override = data.carry; error = ''; }
+		try { const data = await ok(client.GET('/budgets/{id}', { params: { path: { id: budget.id }, query: { month, ...plannedQuery() } } })); if (mine !== latest) return; detail = data; override = data.carry; error = ''; }
 		catch (err) { if (mine === latest) error = errorText(codeOf(err)); }
 		finally { if (mine === latest) loading = false; }
 	}
@@ -79,7 +80,21 @@
 		try { await ok(client.DELETE('/budgets/{id}', { params: { path: { id: detail.id } } })); detail = null; selected = null; view = 'list'; await load(); }
 		catch (err) { error = errorText(codeOf(err)); } finally { saving = false; }
 	}
-	$effect(() => { if (!month && me.email) setMonth(currentLabel(me.timezone, me.monthStartDay)); if (month && month !== shownMonth) { shownMonth = month; detail = null; selected = null; view = 'list'; void load(); } });
+	$effect(() => {
+		const includePlanned = period.includePlanned;
+		if (!month && me.email) setMonth(currentLabel(me.timezone, me.monthStartDay));
+		if (month && month !== shownMonth) {
+			shownMonth = month;
+			detail = null; selected = null; view = 'list';
+			void untrack(load);
+		} else if (month && includePlanned !== shownPlanned) {
+			untrack(() => {
+				if (view === 'detail' && selected) { detail = null; void showDetail(selected); }
+				else void load();
+			});
+		}
+		shownPlanned = includePlanned;
+	});
 </script>
 
 <Shell title={t('nav.budgets')} period>

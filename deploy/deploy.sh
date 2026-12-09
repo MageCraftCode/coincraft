@@ -40,6 +40,34 @@ migration_version() { dc exec -T db psql -U coincraft_owner -d coincraft -Atc 's
 image_id() { docker image inspect --format '{{.Id}}' "$1" 2>/dev/null || true; }
 short() { local s=${1#sha256:}; echo "${s:0:12}"; }
 
+backup_recipient_file="$STACK/secrets/coincraft_backup_recipient"
+legacy_identity="$STACK/secrets/coincraft_backup_identity"
+backup_recipient=""
+dump_name=db.dump
+if [ -d "$STACK/secrets" ] && [ ! -x "$STACK/secrets" ]; then
+  echo "Cannot check for a backup recipient in $STACK/secrets. Nothing was switched." >&2
+  exit 1
+fi
+if [ -e "$legacy_identity" ] || [ -L "$legacy_identity" ]; then
+  echo "A private backup identity is present at $legacy_identity. Move it off the server and configure a post-quantum public recipient. Nothing was switched." >&2
+  exit 1
+fi
+if [ -e "$backup_recipient_file" ] || [ -L "$backup_recipient_file" ]; then
+  if [ ! -f "$backup_recipient_file" ] || ! mapfile -t recipients < "$backup_recipient_file" ||
+    [ "${#recipients[@]}" -ne 1 ] || [[ ! ${recipients[0]} =~ ^age1pq1[0-9a-z]+$ ]]; then
+    echo "Expected one post-quantum age recipient (age1pq1...) in $backup_recipient_file. Generate it with age-keygen -pq off the server. Nothing was switched." >&2
+    exit 1
+  fi
+  if ! age_version=$(age --version 2>/dev/null) ||
+    [[ ! $age_version =~ ^v?([0-9]{1,8})\.([0-9]{1,8})\.[0-9]+(\+[0-9A-Za-z.-]+)?$ ]] ||
+    (( 10#${BASH_REMATCH[1]} < 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} < 3) )); then
+    echo "age 1.3.0 or newer is required to encrypt database backups. Install the verified release from the CoinCraft install guide. Nothing was switched." >&2
+    exit 1
+  fi
+  backup_recipient=${recipients[0]}
+  dump_name=db.dump.age
+fi
+
 new_tag="" new_id="" prev_id="" ver_before="" ts="" dump_dir="" dump_partial=""
 
 # On any failed exit: drop a half-written dump and the new image's deploy tag (unless it is what latest points to).
@@ -69,27 +97,48 @@ new_id=$(image_id "$new_tag")
 # 4. Previous state.
 ts=$(date -u +%Y%m%d-%H%M%S)
 prev_id=$(image_id "$REPO:latest")
+if [ -z "$backup_recipient" ]; then
+  echo "No backup recipient configured; writing a plaintext database dump." >&2
+  dc up -d --wait db
+fi
+
+# 5. Dump before anything is switched.
+dump_dir="$STACK/backups/$ts"
+mkdir -p "$STACK/backups"
+chmod 700 "$STACK/backups"
+dump_partial=$(mktemp -d "$STACK/backups/.partial.XXXXXXXX")
+if [ -n "$backup_recipient" ]; then
+  # Stream directly to age so the deploy never writes a plaintext archive to disk.
+  if ! dc exec -T db pg_dump -U coincraft_owner -Fc coincraft | age -r "$backup_recipient" > "$dump_partial/$dump_name"; then
+    echo "Encrypted database dump failed. Nothing was switched. Check that the database is running and age can write the backup." >&2
+    exit 1
+  fi
+else
+  dc exec -T db pg_dump -U coincraft_owner -Fc coincraft > "$dump_partial/$dump_name" || {
+    echo "Database dump failed. Nothing was switched." >&2
+    exit 1
+  }
+fi
+if [ ! -s "$dump_partial/$dump_name" ]; then
+  echo "Database dump is empty. Nothing was switched." >&2
+  exit 1
+fi
+echo "id: ${prev_id:-none}" > "$dump_partial/image.txt"
+[ -z "$prev_id" ] || echo "tag: $REPO:pre-$ts" >> "$dump_partial/image.txt"
+echo "$rev" > "$dump_partial/revision.txt"
+mv -T "$dump_partial" "$dump_dir"
+dump_partial=""
+
+# A failed encrypted backup must leave the running database and rollback tag alone.
+if [ -n "$backup_recipient" ]; then
+  dc up -d --wait db
+fi
+ver_before=$(migration_version)
 if [ -n "$prev_id" ]; then
   docker tag "$prev_id" "$REPO:pre-$ts"
 else
   echo "No $REPO:latest yet (first deploy): there is no rollback image." >&2
 fi
-dc up -d --wait db
-ver_before=$(migration_version)
-
-# 5. Dump before anything is switched.
-dump_dir="$STACK/backups/$ts"
-dump_partial=$dump_dir
-mkdir -p "$dump_dir"
-chmod 700 "$STACK/backups" "$dump_dir"
-if ! dc exec -T db pg_dump -U coincraft_owner -Fc coincraft > "$dump_dir/db.dump" || [ ! -s "$dump_dir/db.dump" ]; then
-  echo "Database dump failed. Nothing was switched: the app and database are unchanged." >&2
-  exit 1
-fi
-echo "id: ${prev_id:-none}" > "$dump_dir/image.txt"
-[ -z "$prev_id" ] || echo "tag: $REPO:pre-$ts" >> "$dump_dir/image.txt"
-echo "$rev" > "$dump_dir/revision.txt"
-dump_partial=""
 
 # Failure path of the switch (also run on a signal): roll back when no migration ran, else leave the app stopped.
 switch_failed() {
@@ -101,13 +150,13 @@ switch_failed() {
     # No migration ran: the old binary still matches the schema.
     docker tag "$prev_id" "$REPO:latest"
     dc up -d --wait --wait-timeout 120 app || { echo "Rollback to $(short "$prev_id") did not become healthy either." >&2; exit 1; }
-    echo "Rolled back to $(short "$prev_id") ($REPO:pre-$ts). Migration version unchanged. Dump: $dump_dir" >&2
+    echo "Rolled back to $(short "$prev_id") ($REPO:pre-$ts). Migration version unchanged. Dump: $dump_dir/$dump_name" >&2
     exit 1
   fi
   # Migrations may have run (or the version is unknown): never start the old binary on a maybe-newer schema, never restore on its own.
   dc stop app || true
   echo "The app is left stopped. Migration version before: ${ver_before:-unknown}, now: ${ver_now:-unknown}." >&2
-  echo "Dump: $dump_dir/db.dump. Previous image: $([ -n "$prev_id" ] && echo "$REPO:pre-$ts ($(short "$prev_id"))" || echo none)." >&2
+  echo "Dump: $dump_dir/$dump_name. Previous image: $([ -n "$prev_id" ] && echo "$REPO:pre-$ts ($(short "$prev_id"))" || echo none)." >&2
   echo "Restoring is a human decision: docs/book/src/operations.md#restore" >&2
   exit 1
 }
@@ -127,7 +176,7 @@ ver_after=$(migration_version)
 echo "Deployed $rev"
 echo "  image:     $(short "${prev_id:-none}") -> $(short "$new_id")"
 echo "  migration: ${ver_before:-none} -> ${ver_after:-none}"
-echo "  dump:      $dump_dir"
+echo "  dump:      $dump_dir/$dump_name"
 echo "  elapsed:   $((SECONDS - start)) s"
 
 # 10. Prune, only $REPO tags and $STACK/backups. A failed removal is a warning: the deploy already succeeded.
@@ -144,5 +193,9 @@ prune() {
   for d in $(find "$STACK/backups" -mindepth 1 -maxdepth 1 -type d -name '[0-9]*-[0-9]*' | sort -r | tail -n +$((KEEP + 1))); do
     rm -rf "$d" || echo "warning: could not remove $d" >&2
   done
+  # Dumps interrupted by a kill leave .partial.*; the lock is held and this run's dump is already renamed. -type d does not follow symlinks.
+  while IFS= read -r -d '' d; do
+    rm -rf -- "$d" || echo "warning: could not remove $d" >&2
+  done < <(find "$STACK/backups" -mindepth 1 -maxdepth 1 -type d -name '.partial.*' -print0)
 }
 prune || echo "warning: prune did not finish" >&2

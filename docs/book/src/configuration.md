@@ -9,6 +9,7 @@ Settings live in `.env` (next to `compose.yml`) plus the Docker secret files. `.
 |---|---|---|---|
 | `COINCRAFT_PUBLIC_URL` | yes, in practice | empty | `https://coincraft.example.com`. Passed as `PUBLIC_URL`: used for links in notifications, and the Web Push `sub` claim. Set it to what users type. Invalid value stops startup. |
 | `COINCRAFT_OIDC_ENABLED` | no | `0` | Set to `1` to offer [OpenID Connect sign-in](install.md#optional-openid-connect-sign-in). |
+| `COINCRAFT_OIDC_ALLOW_PROVISIONING` | no | `0` | Set to `1` to allow account creation on first sign-in with an assigned provider identity and verified email. Existing links and explicit linking work with it off. |
 | `COINCRAFT_OIDC_ISSUER` | with OIDC | empty | HTTPS issuer from the provider's discovery document. |
 | `COINCRAFT_OIDC_ORIGIN` | with OIDC | empty | HTTPS origin users open for provider sign-in, such as `https://coincraft.example.com`. CoinCraft appends `/api/auth/oidc/callback`. |
 | `COINCRAFT_OIDC_CLIENT_ID` | with OIDC | empty | Client ID assigned by the identity provider. |

@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT LEAST(200, count(*) FILTER (WHERE m.outcome IN ('unparsed', 'error') AND m.booked_at IS NULL)) AS \"unparsed!\",\n                  LEAST(200, count(*) FILTER (WHERE m.outcome = 'txn' AND m.booked_at IS NULL AND m.flag IS NULL\n                                        AND m.wait_reason IN ('unmapped', 'currency_mismatch')\n                                        AND NOT COALESCE((m.occurred_at AT TIME ZONE $1)::date < bf.d, false))) AS \"unmapped!\",\n                  LEAST(200, count(*) FILTER (WHERE m.outcome = 'txn' AND ((m.booked_at IS NULL AND m.wait_reason IN\n                                        ('ambiguous_accounts', 'ambiguous_mirror', 'unpaired_transfer')\n                                        AND NOT COALESCE((m.occurred_at AT TIME ZONE $1)::date < bf.d, false)) OR m.flag IS NOT NULL))) AS \"decide!\"\n           FROM inbound_message m\n           LEFT JOIN LATERAL (SELECT book_from AS d FROM mail_source WHERE owner_id = pw_uid()) bf ON true\n           WHERE m.owner_id = pw_uid() AND m.dismissed_at IS NULL AND (m.booked_at IS NULL OR m.flag IS NOT NULL)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unparsed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "unmapped!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "decide!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "e4278261c717bcae9a62591cbf4448025b1d06f8c803a0caa1137331931e1830"
+}

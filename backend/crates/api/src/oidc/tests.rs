@@ -6,7 +6,9 @@ use sqlx::PgPool;
 
 const ISSUER: &str = "https://id.example.org";
 const EMAIL: &str = "casey@example.org";
+const START: &str = "/api/auth/oidc/start";
 const FINISH: &str = "/api/auth/oidc/finish";
+const LINK: &str = "/api/me/oidc";
 
 fn enabled(pool: PgPool) -> AppState {
     let mut st = state(pool);
@@ -16,8 +18,17 @@ fn enabled(pool: PgPool) -> AppState {
         secret: "test placeholder".into(),
         callback: RedirectUrl::new("https://app.example.org/api/auth/oidc/callback".into())
             .unwrap(),
-        http: reqwest::Client::new(),
+        http: crate::tls::http_client().build().unwrap(),
+        allow_provisioning: false,
     }));
+    st
+}
+
+fn provisioning_enabled(pool: PgPool) -> AppState {
+    let mut st = enabled(pool);
+    Arc::get_mut(st.oidc.as_mut().unwrap())
+        .unwrap()
+        .allow_provisioning = true;
     st
 }
 
@@ -57,6 +68,14 @@ fn login_cookie(headers: &HeaderMap) -> String {
         .to_owned()
 }
 
+async fn linked_subject(st: &AppState, user: Uuid) -> Option<String> {
+    sqlx::query_scalar("SELECT oidc_subject FROM app_user WHERE id = $1")
+        .bind(user)
+        .fetch_one(&st.pool)
+        .await
+        .unwrap()
+}
+
 #[test]
 fn return_paths_are_local() {
     for path in [
@@ -82,7 +101,7 @@ async fn disabled_by_default(pool: PgPool) {
     let (status, _, _) = call(
         app,
         Method::POST,
-        "/api/auth/oidc/start",
+        START,
         None,
         Some(json!({"remember": false})),
     )
@@ -91,8 +110,117 @@ async fn disabled_by_default(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn provisioning_is_single_use_and_local_password_requires_recent_provider_auth(pool: PgPool) {
+async fn only_linked_identities_can_sign_in_when_provisioning_is_off(pool: PgPool) {
     let st = enabled(pool);
+    let admin = make_user(&st, "admin@example.org", PW, true).await;
+    let app = crate::app(st.clone(), "/unused");
+    let browser = pending(&st, login_intent(), "casey", Some(EMAIL)).await;
+    let (status, headers, body) = call(
+        app.clone(),
+        Method::POST,
+        FINISH,
+        Some(&browser),
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["code"], "oidc_provisioning_disabled");
+    assert!(!headers.contains_key(header::SET_COOKIE));
+    let mut tx = crate::db::as_user(&st.pool, admin).await.unwrap();
+    for query in [
+        "SELECT count(*) FROM app_user WHERE NOT is_admin",
+        "SELECT count(*) FROM session",
+        "SELECT count(*) FROM audit_event",
+    ] {
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(query)
+                .fetch_one(&mut *tx)
+                .await
+                .unwrap(),
+            0
+        );
+    }
+    tx.commit().await.unwrap();
+
+    let user = make_user(&st, EMAIL, PW, false).await;
+    let cookie = login(app.clone(), EMAIL, PW).await;
+    let sid: Uuid = sqlx::query_scalar("SELECT id FROM session WHERE user_id = $1")
+        .bind(user)
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+    let link = pending(&st, Intent::Link { sid, user }, "casey", Some(EMAIL)).await;
+    let both = format!("{cookie}; {link}");
+    assert_eq!(
+        call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(&both),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (status, _, body) = call(app, Method::POST, FINISH, Some(&browser), Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn sign_in_starts_are_capped_per_client_before_provider_work(pool: PgPool) {
+    use axum::{Extension, extract::ConnectInfo};
+    use std::net::SocketAddr;
+
+    let mut st = enabled(pool);
+    // The provider endpoint is intentionally unavailable, so admitted starts report 502.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let issuer = format!("https://{}", listener.local_addr().unwrap());
+    drop(listener);
+    Arc::get_mut(st.oidc.as_mut().unwrap()).unwrap().issuer = IssuerUrl::new(issuer).unwrap();
+    let app = crate::app(st.clone(), "/unused");
+    let from = |ip: &str| {
+        app.clone()
+            .layer(Extension(ConnectInfo(ip.parse::<SocketAddr>().unwrap())))
+    };
+    let first = from("192.0.2.1:10000");
+    let second = from("192.0.2.2:10000");
+    let start = |app| {
+        call(
+            app,
+            Method::POST,
+            START,
+            None,
+            Some(json!({"remember": false})),
+        )
+    };
+    for _ in 0..19 {
+        assert_eq!(start(first.clone()).await.0, StatusCode::BAD_GATEWAY);
+    }
+    let (first_result, second_result) = tokio::join!(start(first.clone()), start(first.clone()));
+    let mut statuses = [first_result.0, second_result.0];
+    statuses.sort_unstable();
+    assert_eq!(
+        statuses,
+        [StatusCode::TOO_MANY_REQUESTS, StatusCode::BAD_GATEWAY]
+    );
+    let (status, _, body) = start(first.clone()).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(body["code"], "too_many_attempts");
+    assert_eq!(start(second).await.0, StatusCode::BAD_GATEWAY);
+    sqlx::query(
+        "UPDATE login_throttle SET locked_until = now() WHERE key = 'oidc-start:192.0.2.1'",
+    )
+    .execute(&st.pool)
+    .await
+    .unwrap();
+    assert_eq!(start(first).await.0, StatusCode::BAD_GATEWAY);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn provisioning_is_single_use_and_local_password_requires_recent_provider_auth(pool: PgPool) {
+    let st = provisioning_enabled(pool);
+    let admin = make_user(&st, "admin@example.org", PW, true).await;
     let app = crate::app(st.clone(), "/unused");
     let a = pending(&st, login_intent(), "casey", Some(EMAIL)).await;
     let b = pending(&st, login_intent(), "casey", Some(EMAIL)).await;
@@ -112,12 +240,24 @@ async fn provisioning_is_single_use_and_local_password_requires_recent_provider_
     assert_eq!(profile["is_admin"], false);
     assert_eq!(profile["email"], EMAIL);
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM app_user")
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM app_user WHERE NOT is_admin")
             .fetch_one(&st.pool)
             .await
             .unwrap(),
         1
     );
+    let mut tx = crate::db::as_user(&st.pool, admin).await.unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM audit_event e JOIN app_user u ON e.actor_user_id = u.id
+             WHERE e.kind = 'oidc_account_created' AND e.subject_user_id = u.id",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap(),
+        1
+    );
+    tx.commit().await.unwrap();
 
     let change = |code: Option<&str>| {
         call(
@@ -199,8 +339,119 @@ async fn provisioning_is_single_use_and_local_password_requires_recent_provider_
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn email_collision_requires_linking_and_linked_signin_requires_local_factor(pool: PgPool) {
+async fn link_and_unlink_require_the_owning_session_and_its_credentials(pool: PgPool) {
     let st = enabled(pool);
+    let app = crate::app(st.clone(), "/unused");
+    let user = make_user(&st, EMAIL, PW, false).await;
+    let other_email = "other@example.org";
+    let other_pw = "Another-qualifier-pavement-851";
+    let other = make_user(&st, other_email, other_pw, false).await;
+    let cookie = login(app.clone(), EMAIL, PW).await;
+    let other_cookie = login(app.clone(), other_email, other_pw).await;
+    let sid: Uuid = sqlx::query_scalar("SELECT id FROM session WHERE user_id = $1")
+        .bind(user)
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+
+    for (session, code) in [
+        (None, "unauthorized"),
+        (Some(other_cookie.as_str()), "invalid_credentials"),
+    ] {
+        let (status, _, body) = call(
+            app.clone(),
+            Method::POST,
+            LINK,
+            session,
+            Some(json!({"password": PW})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body["code"], code);
+    }
+
+    let link = pending(&st, Intent::Link { sid, user }, "casey", Some(EMAIL)).await;
+    let wrong_session = format!("{other_cookie}; {link}");
+    for session in [&link, &wrong_session] {
+        let (status, _, body) = call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(session),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body["code"], "invalid_credentials");
+    }
+    assert_eq!(linked_subject(&st, user).await, None);
+    assert_eq!(linked_subject(&st, other).await, None);
+
+    let both = format!("{cookie}; {link}");
+    assert_eq!(
+        call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(&both),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    sqlx::query("UPDATE app_user SET oidc_issuer = $2, oidc_subject = 'other' WHERE id = $1")
+        .bind(other)
+        .bind(ISSUER)
+        .execute(&st.pool)
+        .await
+        .unwrap();
+    for (session, code) in [
+        (None, "unauthorized"),
+        (Some(other_cookie.as_str()), "invalid_credentials"),
+    ] {
+        let (status, _, body) = call(
+            app.clone(),
+            Method::DELETE,
+            LINK,
+            session,
+            Some(json!({"password": PW})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(body["code"], code);
+    }
+    assert_eq!(linked_subject(&st, user).await.as_deref(), Some("casey"));
+    assert_eq!(linked_subject(&st, other).await.as_deref(), Some("other"));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn changing_a_local_password_removes_the_provider_link(pool: PgPool) {
+    let st = enabled(pool);
+    let app = crate::app(st.clone(), "/unused");
+    let user = make_user(&st, EMAIL, PW, false).await;
+    sqlx::query("UPDATE app_user SET oidc_issuer = $2, oidc_subject = 'casey' WHERE id = $1")
+        .bind(user)
+        .bind(ISSUER)
+        .execute(&st.pool)
+        .await
+        .unwrap();
+    let cookie = login(app.clone(), EMAIL, PW).await;
+    let (status, _, body) = call(
+        app,
+        Method::PUT,
+        "/api/me/password",
+        Some(&cookie),
+        Some(json!({"current": PW, "new": "Different-railway-drummer-861"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(linked_subject(&st, user).await, None);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn email_collision_requires_linking_and_linked_signin_requires_local_factor(pool: PgPool) {
+    let st = provisioning_enabled(pool);
     let user = make_user(&st, EMAIL, PW, false).await;
     let app = crate::app(st.clone(), "/unused");
     let browser = pending(&st, login_intent(), "casey", Some(EMAIL)).await;
@@ -220,7 +471,7 @@ async fn email_collision_requires_linking_and_linked_signin_requires_local_facto
         .fetch_one(&st.pool)
         .await
         .unwrap();
-    let link = pending(&st, Intent::Link { sid, user }, "casey", None).await;
+    let link = pending(&st, Intent::Link { sid, user }, "casey", Some(EMAIL)).await;
     let both = format!("{cookie}; {link}");
     assert_eq!(
         call(
@@ -259,8 +510,8 @@ async fn email_collision_requires_linking_and_linked_signin_requires_local_facto
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn password_recovery_revokes_provider_link_and_delete_blocks_reprovisioning(pool: PgPool) {
-    let st = enabled(pool);
+async fn password_reset_unlinks_and_operator_can_clear_a_deleted_identity(pool: PgPool) {
+    let st = provisioning_enabled(pool);
     let app = crate::app(st.clone(), "/unused");
     let browser = pending(&st, login_intent(), "casey", Some(EMAIL)).await;
     assert_eq!(
@@ -281,9 +532,31 @@ async fn password_recovery_revokes_provider_link_and_delete_blocks_reprovisionin
         .await
         .unwrap();
 
-    crate::routes::admin::replace_password(&st, user, EMAIL, PW)
+    let admin_email = "admin@example.org";
+    let admin_id = make_user(&st, admin_email, PW, true).await;
+    let admin = login(app.clone(), admin_email, PW).await;
+    let (status, _, body) = call(
+        app.clone(),
+        Method::POST,
+        &format!("/api/admin/users/{user}/reset-link"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        call(
+            app.clone(),
+            Method::POST,
+            "/api/auth/reset-password",
+            None,
+            Some(json!({"token": body["token"], "password": PW})),
+        )
         .await
-        .unwrap();
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(linked_subject(&st, user).await, None);
     let browser = pending(&st, login_intent(), "casey", Some(EMAIL)).await;
     assert_eq!(
         call(
@@ -304,7 +577,7 @@ async fn password_recovery_revokes_provider_link_and_delete_blocks_reprovisionin
         .fetch_one(&st.pool)
         .await
         .unwrap();
-    let link = pending(&st, Intent::Link { sid, user }, "casey", None).await;
+    let link = pending(&st, Intent::Link { sid, user }, "casey", Some(EMAIL)).await;
     let both = format!("{cookie}; {link}");
     assert_eq!(
         call(
@@ -325,10 +598,108 @@ async fn password_recovery_revokes_provider_link_and_delete_blocks_reprovisionin
         .unwrap();
     let browser = pending(&st, login_intent(), "casey", Some("casey-new@example.org")).await;
     assert_eq!(
-        call(app, Method::POST, FINISH, Some(&browser), Some(json!({})))
+        call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(&browser),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let second = make_user(&st, "second@example.org", PW, false).await;
+    sqlx::query("UPDATE app_user SET oidc_issuer = $2, oidc_subject = 'second' WHERE id = $1")
+        .bind(second)
+        .bind(ISSUER)
+        .execute(&st.pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM app_user WHERE id = $1")
+        .bind(second)
+        .execute(&st.pool)
+        .await
+        .unwrap();
+    for query in [
+        "DELETE FROM oidc_deleted_identity",
+        "UPDATE oidc_deleted_identity SET identity_hash = identity_hash",
+    ] {
+        let err = sqlx::query(query).execute(&st.pool).await.unwrap_err();
+        assert_eq!(
+            err.as_database_error().unwrap().code().as_deref(),
+            Some("42501")
+        );
+    }
+
+    let new_user = make_user(&st, EMAIL, PW, false).await;
+    let cookie = login(app.clone(), EMAIL, PW).await;
+    let sid: Uuid = sqlx::query_scalar("SELECT id FROM session WHERE user_id = $1")
+        .bind(new_user)
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+    let link = pending(
+        &st,
+        Intent::Link {
+            sid,
+            user: new_user,
+        },
+        "casey",
+        Some(EMAIL),
+    )
+    .await;
+    let both = format!("{cookie}; {link}");
+    assert_eq!(
+        call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(&both),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(linked_subject(&st, new_user).await, None);
+
+    let clear = |issuer| crate::cli::clear_deleted_oidc_identity(&st, issuer, "casey");
+    assert!(!clear("https://other.example.org").await.unwrap());
+    assert!(clear(ISSUER).await.unwrap());
+    assert!(!clear(ISSUER).await.unwrap());
+    let mut tx = crate::db::as_user(&st.pool, admin_id).await.unwrap();
+    let details: Vec<serde_json::Value> = sqlx::query_scalar(
+        "SELECT detail FROM audit_event WHERE kind = 'oidc_deleted_identity_cleared'",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(details, [json!({})]);
+    tx.commit().await.unwrap();
+    let second = pending(&st, login_intent(), "second", Some("second@example.org")).await;
+    assert_eq!(
+        call(
+            app.clone(),
+            Method::POST,
+            FINISH,
+            Some(&second),
+            Some(json!({}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+
+    assert_eq!(
+        call(app, Method::POST, FINISH, Some(&both), Some(json!({})))
             .await
             .0,
-        StatusCode::FORBIDDEN
+        StatusCode::OK
+    );
+    assert_eq!(
+        linked_subject(&st, new_user).await.as_deref(),
+        Some("casey")
     );
 }
 
@@ -372,7 +743,7 @@ async fn validates_the_signed_provider_identity(pool: PgPool) {
     let cert = include_bytes!("../../tests/fixtures/throwaway-smtp-test.crt");
     let cert = CertificateDer::from_pem_slice(cert).unwrap();
     let tls = ServerConfig::builder_with_provider(
-        tokio_rustls::rustls::crypto::ring::default_provider().into(),
+        tokio_rustls::rustls::crypto::aws_lc_rs::default_provider().into(),
     )
     .with_safe_default_protocol_versions()
     .unwrap()
@@ -417,7 +788,8 @@ async fn validates_the_signed_provider_identity(pool: PgPool) {
                     "auth_time": if code == "stale-auth" { now - 300 } else { now },
                     "exp": if code == "expired" { now - 300 } else { now + 300 },
                     "nonce": if code == "wrong-nonce" { "wrong" } else { nonce.as_str() },
-                    "email": EMAIL, "email_verified": true,
+                    "email": EMAIL,
+                    "email_verified": !matches!(code, "unverified-link" | "unverified-login"),
                 })).unwrap();
                 let wrong_signing = CoreHmacKey::new("different mock signing key");
                 let key = if code == "wrong-signature" { &wrong_signing } else { &*signing };
@@ -434,10 +806,10 @@ async fn validates_the_signed_provider_identity(pool: PgPool) {
         .await
         .unwrap();
     });
-    let mut st = enabled(pool);
+    let mut st = provisioning_enabled(pool);
     let cfg = Arc::get_mut(st.oidc.as_mut().unwrap()).unwrap();
     cfg.issuer = IssuerUrl::new(issuer).unwrap();
-    cfg.http = reqwest::Client::builder()
+    cfg.http = crate::tls::http_client()
         .https_only(true)
         .redirect(reqwest::redirect::Policy::none())
         .danger_accept_invalid_certs(true)
@@ -453,11 +825,13 @@ async fn validates_the_signed_provider_identity(pool: PgPool) {
         ("wrong-audience", "failed"),
         ("expired", "failed"),
         ("stale-auth", "failed"),
+        ("unverified-link", "finish"),
         ("fresh-link", "finish"),
         ("cancelled", "finish"),
         ("signed-code", "finish"),
+        ("unverified-login", "finish"),
     ] {
-        let linking = matches!(code, "stale-auth" | "fresh-link");
+        let linking = matches!(code, "stale-auth" | "unverified-link" | "fresh-link");
         let (path, cookie, body) = if linking {
             (
                 "/api/me/oidc",
@@ -496,7 +870,25 @@ async fn validates_the_signed_provider_identity(pool: PgPool) {
         assert_eq!(headers[header::LOCATION], format!("/login?oidc={outcome}"));
         let (_, headers, _) = call(app.clone(), Method::GET, &callback, Some(cookie), None).await;
         assert_eq!(headers[header::LOCATION], "/login?oidc=failed");
-        if code == "fresh-link" {
+        if matches!(code, "unverified-login" | "unverified-link") {
+            let finish_cookie = if linking {
+                format!("{local_cookie}; {cookie}")
+            } else {
+                cookie.to_owned()
+            };
+            let (status, headers, body) = call(
+                app.clone(),
+                Method::POST,
+                FINISH,
+                Some(&finish_cookie),
+                Some(json!({})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            assert_eq!(body["code"], "oidc_email_required");
+            assert!(!headers.contains_key(header::SET_COOKIE));
+            assert_eq!(linked_subject(&st, user).await, None);
+        } else if code == "fresh-link" {
             let both = format!("{local_cookie}; {cookie}");
             assert_eq!(
                 call(

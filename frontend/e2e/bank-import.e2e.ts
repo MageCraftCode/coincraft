@@ -45,7 +45,7 @@ test('onboarding_to_active_then_status', async ({ page }) => {
 	// Banks: three supported with counts, one unsupported with its "Add support" button.
 	await expect(page.getByRole('heading', { name: 'Banks found' })).toBeVisible();
 	for (const bank of ['BAC', 'Promerica', 'DAVIbank/Scotiabank CR']) await expect(page.getByText(bank, { exact: true })).toBeVisible();
-	await expect(page.getByText('Banco Nacional')).toBeVisible();
+	await expect(page.getByText('Lafise')).toBeVisible();
 	await expect(page.getByText('Not supported yet')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Add support for this bank' })).toBeEnabled();
 

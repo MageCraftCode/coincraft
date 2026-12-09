@@ -87,6 +87,43 @@ test('unparsed_mail_becomes_a_movement', async ({ page }) => {
 	await expect(page.getByRole('tab', { name: 'Not understood · 0' })).toBeVisible();
 });
 
+test('private_ignore_rule_previews_matches_and_can_be_disabled', async ({ page }) => {
+	const es = mobile();
+	await start(page, 'ignore-rule', { address: 'titular+ignore@example.com', lang: es ? 'es' : 'en' });
+	await page.goto('/review');
+	const unparsed = (n: number) => page.getByRole('tab', { name: `${es ? 'Sin interpretar' : 'Not understood'} · ${n}` });
+	await unparsed(2).click();
+	const action = es ? 'Ignorar siempre correos como este' : 'Always ignore emails like this';
+	await page.getByRole('button', { name: action }).first().click();
+	const dialog = page.getByRole('dialog', { name: action });
+	const subject = 'Aviso [Canales] + mantenimiento';
+	await expect(dialog.getByText('bncr.fi.cr', { exact: true })).toBeVisible();
+	await expect(dialog.getByText(subject, { exact: true })).toBeVisible();
+	await expect(dialog.getByRole('listitem')).toHaveCount(2);
+	const move = dialog.getByRole('checkbox');
+	await expect(move).not.toBeChecked();
+	await move.check();
+	await dialog.getByRole('button', { name: es ? 'Guardar regla' : 'Save ignore rule' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(unparsed(0)).toBeVisible();
+	await page.getByRole('tab', { name: `${es ? 'Ignorados' : 'Ignored'} · 2` }).click();
+	await expect(page.getByText(es ? /Coincide con tu regla privada/ : /Matches your private ignore rule/)).toHaveCount(2);
+
+	await page.goto('/settings?tab=bank-import');
+	const section = page.getByRole('region', { name: es ? 'Reglas privadas para ignorar correos' : 'Private ignore rules' });
+	const rule = section.getByRole('switch', { name: new RegExp(`${es ? 'Desactivar' : 'Turn off'} bncr\\.fi\\.cr`) });
+	await expect(section.getByText(subject, { exact: true })).toBeVisible();
+	await expect(rule).toBeChecked();
+	await rule.click();
+	await expect(section.getByRole('switch')).not.toBeChecked();
+	await page.reload();
+	await expect(section.getByRole('switch')).not.toBeChecked();
+	await api(page, 'put', '/bank-import/source', { address: 'titular+ignore-more@example.com' });
+	await api(page, 'post', '/bank-import/run');
+	await page.goto('/review');
+	await expect(unparsed(1)).toBeVisible();
+});
+
 test('unassigned_account_assign_moves_movements_to_review', async ({ page }) => {
 	await start(page, 'assign');
 	await page.goto('/review');
@@ -374,4 +411,19 @@ test('waiting_mails_before_the_start_date_are_reference_only_and_assign_says_wha
 	await dialog.getByRole('button', { name: 'Assign', exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect(page.getByTestId('rq-notice')).toContainText(/Account assigned\. 1 movements created/);
+});
+
+test('badge_counts_the_bank_tabs_and_not_the_ignored_one', async ({ page }) => {
+	// Nothing is mapped: the mails wait in the bank tabs and no entry is booked, so To review is 0.
+	await start(page, 'badge', { address: 'titular+extra@example.com' });
+	await page.goto('/review');
+	const n = async (name: RegExp) => Number(((await page.getByRole('tab', { name }).textContent()) ?? '').split('·')[1]);
+	await expect(page.getByRole('tab', { name: 'To review · 0' })).toBeVisible();
+	const actionable = (await n(/^Not understood/)) + (await n(/^Unassigned account/)) + (await n(/^To decide/));
+	expect(actionable).toBeGreaterThan(0);
+	expect(await n(/^Ignored/)).toBeGreaterThan(0); // present, and left out of the badge
+	// the sidebar is a drawer on a phone
+	if (mobile()) await page.getByRole('button', { name: 'Open menu' }).click();
+	await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /Review/ })).toHaveText(new RegExp(`Review\\s*${actionable}$`));
+	await expect(page.getByTestId('review-elsewhere')).toHaveCount(0);
 });

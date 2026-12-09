@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount, tick } from 'svelte';
-	import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
+	import { CalendarClock, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Menu, Search, SlidersHorizontal, X } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, ok, readShellProfile } from '#lib/api.ts';
@@ -14,7 +14,7 @@
 	import { me, setFabSide } from '#lib/me.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { BRAND } from '#lib/brand.ts';
-	import { excludedSnapshot, initPeriod, loadExcluded, period, rangeLabel, rangeText, shiftMonth } from '#lib/period.svelte.ts';
+	import { excludedSnapshot, initPeriod, loadExcluded, panelRequest, period, rangeLabel, rangeText, shiftMonth, togglePlanned } from '#lib/period.svelte.ts';
 	import { activateServerProfile, preparedOfflineProfile, refreshRollingOffline } from '#lib/offline/repository.ts';
 	import { offlineState } from '#lib/offline/state.svelte.ts';
 	import { onOfflineInvalidation } from '#lib/offline/db.ts';
@@ -149,13 +149,21 @@
 	});
 	// The controls wait for the period: it is set once /me has given the timezone.
 	const showPeriod = $derived((withPeriod || allTime) && !!(period.month || period.from));
+	// A page's "show hidden accounts" button; requests made before this Shell mounted are not replayed.
+	let seenRequest = panelRequest.n;
+	$effect(() => {
+		if (panelRequest.n !== seenRequest) {
+			seenRequest = panelRequest.n;
+			panelOpen = true;
+		}
+	});
 	const offlineMode = $derived(offline || connectivity.status === 'offline' || connectivity.status === 'serverUnavailable');
 	// Only a screen opened while unreachable is replaced: one failed call must not unmount a form and its error.
 	let reached = $state(false);
 	$effect(() => {
 		if (connectivity.status === 'online') reached = true;
 	});
-	const offlineRouteUnsupported = $derived(offlineMode && !reached && !['/', '/expenses', '/incomes'].includes(page.url.pathname));
+	const offlineRouteUnsupported = $derived(offlineMode && !reached && !['/', '/entries', '/expenses', '/incomes'].includes(page.url.pathname));
 	const subtitle = $derived(`${period.excluded.length ? t('panel.custom') : t('panel.all_accounts')}${monthNav || allTime ? ` / ${allTime ? t('period.all_time') : rangeText(i18n.lang)}` : ''}`);
 	const money = (v: string) => formatMoney(v, summary.data!.currency, i18n.lang);
 	const totals = $derived(
@@ -306,7 +314,7 @@
 			</div>
 			<button bind:this={closeBtn} type="button" class="grid size-11 place-items-center text-muted lg:hidden" aria-label={t('nav.close_menu')} onclick={() => toggle(false)}><X class="size-5" aria-hidden="true" /></button>
 		</div>
-		<Nav {totals} review={summary.data?.to_review} />
+		<Nav {totals} review={summary.data?.review?.badge} />
 	</aside>
 </div>
 
@@ -315,8 +323,9 @@
 	<header class="flex min-h-16 shrink-0 items-center gap-0 lg:gap-1 border-b border-line bg-bg px-2 lg:px-6">
 		<button bind:this={menuBtn} type="button" class="grid size-11 place-items-center rounded-lg lg:hidden" aria-label={t('nav.open_menu')} aria-expanded={open} onclick={() => toggle(true)}><Menu class="size-6" aria-hidden="true" /></button>
 		<Logo class="mr-1 size-7 shrink-0 lg:mr-0" />
-		<div class="min-w-0 flex-1 lg:mr-6 lg:min-w-48 {showPeriod && !allTime && monthNav ? 'lg:flex-none' : ''}">
-			<h1 bind:this={heading} tabindex="-1" class="truncate text-lg font-semibold leading-tight outline-none">{title}</h1>
+		<!-- With the month navigator the title keeps its natural width, except below 1100 px where the header would overflow: there it may shorten. -->
+		<div class="min-w-0 flex-1 lg:mr-6 lg:min-w-48 {showPeriod && !allTime && monthNav ? 'lg:flex-none lg:max-[1099px]:min-w-28 lg:max-[1099px]:flex-initial' : ''}">
+			<h1 bind:this={heading} {title} tabindex="-1" class="truncate text-lg font-semibold leading-tight outline-none">{title}</h1>
 			{#if showPeriod}<button type="button" class="block max-w-full truncate text-left text-xs text-muted lg:hidden" aria-controls="accounts-panel" aria-expanded={panelOpen} onclick={() => (panelOpen = true)}>{subtitle}</button>{/if}
 		</div>
 		{#if showPeriod && !allTime && monthNav}
@@ -334,6 +343,10 @@
 				{#if allTime || !monthNav}<span class="num text-xs text-muted">{allTime ? t('period.all_time') : rangeText(i18n.lang)}</span>{/if}
 			</button>
 		{/if}
+		<button type="button" aria-pressed={period.includePlanned} aria-label={t('header.show_planned')} title={t('header.show_planned')} class="{showPeriod ? 'max-lg:hidden ' : ''}inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg lg:px-2 {period.includePlanned ? 'bg-surface2 text-acct' : 'text-muted hover:bg-surface2'}" onclick={togglePlanned}>
+			<CalendarClock class="size-5" aria-hidden="true" />
+			<span class="hidden text-sm font-semibold xl:inline">{t('header.show_planned')}</span>
+		</button>
 		<ConnectionStatus authCheck={loadMe} />
 		<Bell />
 	</header>

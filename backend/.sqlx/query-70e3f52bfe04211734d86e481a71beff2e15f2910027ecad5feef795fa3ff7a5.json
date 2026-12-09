@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO login_throttle (key, failures, locked_until)\n         VALUES ($1, 1, now() + interval '1 minute')\n         ON CONFLICT (key) DO UPDATE SET\n           failures = CASE WHEN login_throttle.locked_until <= now() THEN 1 ELSE login_throttle.failures + 1 END,\n           locked_until = CASE WHEN login_throttle.locked_until <= now() THEN EXCLUDED.locked_until ELSE login_throttle.locked_until END,\n           updated_at = now()\n         WHERE login_throttle.locked_until <= now() OR login_throttle.failures < $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "70e3f52bfe04211734d86e481a71beff2e15f2910027ecad5feef795fa3ff7a5"
+}

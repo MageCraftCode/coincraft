@@ -36,6 +36,8 @@ use time::{Date, OffsetDateTime};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+pub(crate) mod review_ignore;
+
 /// A pattern is saved only when it reads at least this share of the mails it claims.
 const MIN_COVERAGE_PCT: usize = 90;
 /// How far back a sender's mails are listed and validated.
@@ -68,7 +70,11 @@ fn mail_err(e: MailError) -> AppError {
 /// The user's mailbox login; the password is wiped when the value drops.
 async fn mailbox(st: &AppState, u: &AuthUser) -> Result<(String, SecretString), AppError> {
     let src = my_source(&mut *as_user(&st.pool, u.id).await?).await?;
-    let raw = secrets::get(st, Some(u.id), "imap_password")
+    Ok((src.address, mailbox_password(st, u.id).await?))
+}
+
+async fn mailbox_password(st: &AppState, owner: Uuid) -> Result<SecretString, AppError> {
+    let raw = secrets::get(st, Some(owner), "imap_password")
         .await?
         .ok_or(AppError::Conflict("no_password"))?;
     let pw = SecretString::from(
@@ -76,7 +82,7 @@ async fn mailbox(st: &AppState, u: &AuthUser) -> Result<(String, SecretString), 
             .map_err(|_| AppError::Internal)?
             .to_owned(),
     );
-    Ok((src.address, pw))
+    Ok(pw)
 }
 
 fn since() -> Date {
@@ -149,6 +155,9 @@ async fn anon_map(st: &AppState, u: &AuthUser, words: &[String]) -> Result<Map, 
 fn parse_pattern(v: Value) -> Result<Pattern, AppError> {
     let p: Pattern =
         serde_json::from_value(v).map_err(|_| AppError::Validation("pattern_invalid"))?;
+    if p.exact_subject.is_some() {
+        return Err(AppError::Validation("pattern_invalid"));
+    }
     if check_domain(&p.domain)? != p.domain {
         return Err(AppError::Validation("invalid_domain"));
     }
@@ -560,6 +569,8 @@ pub struct PatternOut {
     pub template: String,
     pub domain: String,
     pub subject_regex: String,
+    /// Present for a private ignore rule created from Review.
+    pub exact_subject: Option<String>,
     /// `expense` | `income` | `refund` | `card_payment` | `internal_transfer` | `ignore`.
     pub kind: String,
     #[schema(value_type = Object)]
@@ -597,6 +608,7 @@ fn out(r: Row, tz: &str, failing: &HashMap<String, i64>) -> Result<PatternOut, A
         id: r.id,
         domain: p.domain,
         subject_regex: p.subject_regex,
+        exact_subject: p.exact_subject,
         kind: serde_json::to_value(p.kind)
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned))
@@ -667,6 +679,9 @@ pub async fn save_with<F: Fetch>(
             .ok_or(AppError::NotFound)?;
         if prev.domain != p.domain {
             return Err(AppError::Validation("invalid_domain"));
+        }
+        if prev.exact_subject.is_some() {
+            return Err(AppError::Validation("bank_pattern_private"));
         }
         // The mails the old pattern could not read are forgotten, so the next run reads them again with the new one.
         sqlx::query!(
@@ -771,10 +786,10 @@ pub async fn patch(
     }
     let mut tx = as_user(&st.pool, u.id).await?;
     if b.shared == Some(true) {
-        let domain = sqlx::query_scalar!("SELECT domain FROM bank_pattern WHERE id = $1", id)
+        let row = sqlx::query!("SELECT domain, pattern ? 'exact_subject' AS \"exact!\" FROM bank_pattern WHERE id = $1", id)
             .fetch_optional(&mut *tx)
             .await?;
-        let private = domain.is_some_and(|d| claimable(&d).is_err());
+        let private = row.is_some_and(|r| r.exact || claimable(&r.domain).is_err());
         if private {
             return Err(AppError::Validation("bank_pattern_private"));
         }
@@ -870,13 +885,14 @@ mod tests {
     struct Fake {
         mails: Mutex<Vec<(u64, Vec<u8>)>>,
         extra: Mutex<Vec<String>>,
+        dismiss_on_review_read: Mutex<Option<(PgPool, Uuid)>>,
     }
 
     impl Fake {
         fn with(mails: Vec<(u64, Vec<u8>)>) -> Self {
             Fake {
                 mails: Mutex::new(mails),
-                extra: Mutex::default(),
+                ..Default::default()
             }
         }
         fn raw(&self) -> Vec<RawMail> {
@@ -946,6 +962,40 @@ mod tests {
             _: u64,
         ) -> Result<Option<Vec<u8>>, MailError> {
             Ok(None)
+        }
+
+        async fn review_mails(
+            &self,
+            _: &str,
+            _: &SecretString,
+            ids: &[u64],
+            with_body: bool,
+        ) -> Result<HashMap<u64, Vec<u8>>, MailError> {
+            let dismiss = self.dismiss_on_review_read.lock().unwrap().take();
+            if let Some((pool, id)) = dismiss {
+                sqlx::query("UPDATE inbound_message SET dismissed_at = now() WHERE id = $1")
+                    .bind(id)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+            Ok(self
+                .mails
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(id, _)| ids.contains(id))
+                .map(|(id, raw)| {
+                    let end = if with_body {
+                        raw.len()
+                    } else {
+                        raw.windows(4)
+                            .position(|x| x == b"\r\n\r\n")
+                            .map_or(raw.len(), |i| i + 4)
+                    };
+                    (*id, raw[..end].to_vec())
+                })
+                .collect())
         }
 
         async fn others(
@@ -1119,6 +1169,232 @@ mod tests {
 
     fn err<T>(r: Result<T, AppError>) -> AppError {
         r.err().expect("expected an error")
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn review_ignore_preview_save_backlog_and_retry_are_owner_scoped(pool: PgPool) {
+        let e = setup(pool).await;
+        let subject = "Aviso [Canales]+ (prueba)";
+        let notice = mail_from(BANK, subject, "Mensaje sobre el horario");
+        let f = Fake::with(vec![
+            (1, notice.clone()),
+            (2, notice.clone()),
+            (3, notice.clone()),
+            (
+                4,
+                mail_from("alertas.baccredomatic.com", subject, "Otro remitente"),
+            ),
+            (
+                5,
+                mail_from(BANK, "Aviso [Canales] (prueba)", "Otro asunto"),
+            ),
+        ]);
+        e.run(&e.a, &f).await;
+        e.run(&e.b, &f).await;
+        let pool = &e.su;
+        let queued = |owner| async move {
+            sqlx::query_as::<_, (i64, Uuid)>(
+                "SELECT x_gm_msgid, id FROM inbound_message WHERE owner_id = $1",
+            )
+            .bind(owner)
+            .fetch_all(pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .collect::<HashMap<_, _>>()
+        };
+        let rows = queued(e.a.id).await;
+        let other = queued(e.b.id).await[&1];
+        let anchor = rows[&1];
+        let url = format!("/api/review/bank/{anchor}/ignore-rule");
+        for cookie in [&e.cb, &e.cadm] {
+            assert_eq!(
+                e.req(cookie, Method::GET, &url, None).await.0,
+                StatusCode::NOT_FOUND
+            );
+            assert_eq!(
+                e.req(
+                    cookie,
+                    Method::POST,
+                    &url,
+                    Some(json!({"domain": BANK, "subject": subject, "previewed_ids": []}))
+                )
+                .await
+                .0,
+                StatusCode::NOT_FOUND
+            );
+        }
+        let before = e.stored(&e.a).await;
+        let preview = serde_json::to_value(
+            review_ignore::preview_with(&e.st, &e.a, &f, anchor)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(preview["domain"], BANK);
+        assert_eq!(preview["subject"], subject);
+        let ids: HashSet<Uuid> = preview["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| serde_json::from_value(r["id"].clone()).unwrap())
+            .collect();
+        assert_eq!(ids, HashSet::from([rows[&1], rows[&2], rows[&3]]));
+        assert_eq!(e.stored(&e.a).await, before);
+        assert_eq!(
+            e.req(&e.ca, Method::GET, "/api/bank-import/patterns", None)
+                .await
+                .1,
+            json!([])
+        );
+
+        let input = |domain: &str, ids: Vec<Uuid>| {
+            serde_json::from_value(
+                json!({"domain": domain, "subject": subject, "previewed_ids": ids}),
+            )
+            .unwrap()
+        };
+        assert!(matches!(
+            review_ignore::save_with(&e.st, &e.a, &f, anchor, input("other.example", vec![])).await,
+            Err(AppError::Conflict("review_ignore_changed"))
+        ));
+        let save_future = || review_ignore::save_with(&e.st, &e.a, &f, anchor, input(BANK, vec![]));
+        let (first, retry) = tokio::join!(save_future(), save_future());
+        let first = serde_json::to_value(first.unwrap()).unwrap();
+        assert_eq!(serde_json::to_value(retry.unwrap()).unwrap(), first);
+        assert_eq!(first["moved"], 0);
+        assert_eq!(e.stored(&e.a).await, before);
+
+        // A new arrival was never previewed. A previewed message is dismissed while save reads its headers.
+        f.mails.lock().unwrap().push((6, notice.clone()));
+        let mut tx = as_user(&e.st.pool, e.a.id).await.unwrap();
+        sqlx::query("INSERT INTO inbound_message (owner_id, source_id, x_gm_msgid, internal_date, outcome)
+                     SELECT pw_uid(), id, 6, now(), 'unparsed' FROM mail_source WHERE owner_id = pw_uid()")
+            .execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+        *f.dismiss_on_review_read.lock().unwrap() = Some((e.su.clone(), rows[&2]));
+        let save_backlog = || {
+            review_ignore::save_with(
+                &e.st,
+                &e.a,
+                &f,
+                anchor,
+                input(
+                    BANK,
+                    vec![rows[&1], rows[&2], rows[&3], rows[&4], rows[&5], other],
+                ),
+            )
+        };
+        let saved = serde_json::to_value(save_backlog().await.unwrap()).unwrap();
+        assert_eq!(saved["id"], first["id"]);
+        assert_eq!(saved["moved"], 2);
+        assert_eq!(
+            serde_json::to_value(save_backlog().await.unwrap()).unwrap()["moved"],
+            0
+        );
+        for (id, outcome, _) in e.stored(&e.a).await {
+            assert_eq!(
+                outcome,
+                if [1, 3].contains(&id) {
+                    "ignored"
+                } else {
+                    "unparsed"
+                }
+            );
+        }
+        assert!(e.stored(&e.b).await.iter().all(|(_, o, _)| o == "unparsed"));
+
+        let pat_url = format!(
+            "/api/bank-import/patterns/{}",
+            first["id"].as_str().unwrap()
+        );
+        let (_, patterns) = e
+            .req(&e.ca, Method::GET, "/api/bank-import/patterns", None)
+            .await;
+        assert_eq!(patterns.as_array().unwrap().len(), 1);
+        assert_eq!(patterns[0]["exact_subject"], subject);
+        assert_eq!(patterns[0]["shared"], false);
+        assert_eq!(
+            e.req(&e.cadm, Method::GET, "/api/bank-import/patterns", None)
+                .await
+                .1,
+            json!([])
+        );
+        assert_eq!(
+            e.req(
+                &e.cadm,
+                Method::PATCH,
+                &pat_url,
+                Some(json!({"disabled": true}))
+            )
+            .await
+            .0,
+            StatusCode::NOT_FOUND
+        );
+        f.mails.lock().unwrap().push((7, notice.clone()));
+        e.run(&e.a, &f).await;
+        assert_eq!(e.stored(&e.a).await.last().unwrap().1, "ignored");
+        assert_eq!(
+            e.req(
+                &e.ca,
+                Method::PATCH,
+                &pat_url,
+                Some(json!({"disabled": true}))
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            serde_json::to_value(save_backlog().await.unwrap()).unwrap()["disabled"],
+            true
+        );
+        f.mails.lock().unwrap().push((8, notice));
+        e.run(&e.a, &f).await;
+        assert_eq!(e.stored(&e.a).await.last().unwrap().1, "unparsed");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn review_ignore_checks_purchases_with_the_same_subject_before_moving_the_queue(
+        pool: PgPool,
+    ) {
+        let e = setup(pool).await;
+        let raw = include_bytes!("../../../bank_mail/tests/fixtures/bncr/purchase-crc.fixture.txt")
+            .to_vec();
+        let mail = parse::decode(&raw).unwrap();
+        let subject = &mail.literal_subject;
+        let notice = mail_from(&mail.from_domain, subject, "Aviso de mantenimiento");
+        let f = Fake::with(vec![(1, notice), (2, raw)]);
+        e.run(&e.a, &f).await;
+        // Simulate an older queue row created before the built-in purchase parser shipped.
+        sqlx::query("UPDATE inbound_message SET outcome = 'unparsed', template = NULL WHERE owner_id = $1 AND x_gm_msgid = 2")
+            .bind(e.a.id).execute(&e.su).await.unwrap();
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM inbound_message WHERE owner_id = $1 ORDER BY x_gm_msgid",
+        )
+        .bind(e.a.id)
+        .fetch_all(&e.su)
+        .await
+        .unwrap();
+        let preview = serde_json::to_value(
+            review_ignore::preview_with(&e.st, &e.a, &f, ids[0])
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(preview["matches"].as_array().unwrap().len(), 1);
+        let input = serde_json::from_value(
+            json!({"domain": mail.from_domain, "subject": subject, "previewed_ids": ids}),
+        )
+        .unwrap();
+        let saved = serde_json::to_value(
+            review_ignore::save_with(&e.st, &e.a, &f, ids[0], input)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(saved["moved"], 1);
+        assert_eq!(e.stored(&e.a).await[1].1, "unparsed");
     }
 
     #[sqlx::test(migrations = "../../migrations")]

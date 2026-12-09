@@ -38,6 +38,7 @@ pub mod summary;
 #[cfg(test)]
 mod testutil;
 pub mod throttle;
+mod tls;
 pub mod tokens;
 pub mod tz;
 pub mod util;

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN, PW, makeUser, signIn, uniq } from './helpers';
 
-// Asistente IA. The mailbox is the fake one (cargo feature `e2e-fake-mail`): the unsupported bank bncr.fi.cr has
+// Asistente IA. The mailbox is the fake one (cargo feature `e2e-fake-mail`): the unsupported bank lafise.com has
 // six purchase mails, a code mail and a statement (a `+changed` address gets the bank's new layout). The LLM is
 // e2e/mock-llm.mjs on :18098, the admin's "own endpoint": no real model and no real mail server is ever reached, so no
 // test here clicks "Test" or "Send" with an Anthropic/OpenAI key. SHOTS_DIR=<dir> also saves a screenshot per state.
@@ -252,11 +252,11 @@ test('add_a_bank_end_to_end_then_the_format_changes_and_it_is_regenerated', asyn
 
 	// saved: a non-admin's pattern is private
 	await page.getByRole('button', { name: 'Guardar patrón' }).click();
-	await expect(page.getByTestId('flow-done')).toHaveText('Banco Nacional ya está soportado');
+	await expect(page.getByTestId('flow-done')).toHaveText('Lafise ya está soportado');
 	await expect(page.getByTestId('flow-done-scope')).toContainText('Por ahora solo lo usas tú');
 	await shot(page, 'flow-08-saved');
 	const mine = (await api(page, 'get', '/bank-import/patterns')) as { domain: string; shared: boolean; id: string }[];
-	expect(mine).toMatchObject([{ domain: 'bncr.fi.cr', shared: false }]);
+	expect(mine).toMatchObject([{ domain: 'lafise.com', shared: false }]);
 	await page.getByRole('button', { name: 'Continuar', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Bancos encontrados' })).toBeVisible();
 
@@ -267,7 +267,7 @@ test('add_a_bank_end_to_end_then_the_format_changes_and_it_is_regenerated', asyn
 	await api(page, 'post', '/bank-import/run');
 	const src = await api(page, 'get', '/bank-import/source');
 	const waiting = (await api(page, 'get', '/review/bank?tab=unmapped')) as { bank: string | null }[];
-	expect(waiting.filter((w) => w.bank === 'bncr.fi.cr')).toHaveLength(6);
+	expect(waiting.filter((w) => w.bank === 'lafise.com')).toHaveLength(6);
 	expect(src.counts.unparsed).toBe(2); // the code mail and the statement: no pattern claims them
 
 	// the bank changes its layout: the old pattern claims the subject but finds no "Monto" any more
@@ -334,7 +334,7 @@ test('add_a_bank_end_to_end_then_the_format_changes_and_it_is_regenerated', asyn
 test('error_states_of_the_flow', async ({ page, browser }) => {
 	await ensureEndpoint(browser);
 	await connectMailbox(page, 'errors');
-	await page.goto('/settings?tab=bank-import&add=bncr.fi.cr');
+	await page.goto('/settings?tab=bank-import&add=lafise.com');
 	const boxes = page.getByRole('list', { name: 'Elige correos de muestra' }).getByRole('checkbox');
 	await boxes.nth(0).check();
 	await boxes.nth(1).check();

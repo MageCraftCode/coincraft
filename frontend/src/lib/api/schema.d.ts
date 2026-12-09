@@ -2242,6 +2242,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/review/bank/{id}/ignore-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_review_bank_id_ignore_rule"];
+        put?: never;
+        post: operations["post_review_bank_id_ignore_rule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/review/bank/{id}/link": {
         parameters: {
             query?: never;
@@ -2605,7 +2621,7 @@ export interface components {
             suggested_account_id?: string | null;
         };
         BankOut: {
-            /** @description `BAC` | `Promerica` | `DAVIbank`, or the sender domain of a pattern bank. */
+            /** @description A supported bank name or the sender domain of a pattern bank. */
             bank: string;
             /** Format: int64 */
             count: number;
@@ -2905,6 +2921,10 @@ export interface components {
             date: string;
             expenses: string;
             incomes: string;
+            /** @description The portion of expenses attributable to planned items. */
+            planned_expenses?: string | null;
+            /** @description The portion of incomes attributable to planned items. */
+            planned_incomes?: string | null;
         };
         Decision: {
             allow: boolean;
@@ -3044,8 +3064,9 @@ export interface components {
              */
             original_amount?: string | null;
             original_currency?: string | null;
-            /** @description Dated in the future: shown as planned, not counted in balances or totals. */
+            /** @description A future-dated entry or an occurrence that has not been recorded. */
             planned: boolean;
+            projection?: components["schemas"]["RuleProjection"] | null;
             /** @description The creator's reminder, `dd/MM/yy HH:mm` in the caller's timezone. */
             remind_at?: string | null;
             /** @description `remind_at` as `YYYY-MM-DDTHH:MM` in the caller's timezone (the form's value). */
@@ -3111,6 +3132,8 @@ export interface components {
             format: string;
             /** @description Local dates `YYYY-MM-DD`, both inclusive; at most 10 years. */
             from: string;
+            /** @description Include planned incomes and expenses. Omit to export recorded entries regardless of date. */
+            include_planned?: boolean | null;
             /** @description At least one of `expense`, `income`, `transfer`, `adjustment`. */
             kinds: string[];
             /** @description Keep entries having any of these tags (empty = no filter). */
@@ -3234,7 +3257,7 @@ export interface components {
             currency: string;
             /**
              * Format: int64
-             * @description Local days of the range elapsed so far (at least 1), for per-day averages.
+             * @description Local days for per-day averages (at least 1): full range if the total includes plans, elapsed days otherwise.
              */
             days: number;
             /** @description Local dates `YYYY-MM-DD`; `to` is exclusive. */
@@ -3268,6 +3291,16 @@ export interface components {
              * @description How many complete months were averaged.
              */
             months: number;
+        };
+        IgnoreMatch: {
+            /** Format: uuid */
+            id: string;
+            received: string;
+        };
+        IgnorePreview: {
+            domain: string;
+            matches: components["schemas"]["IgnoreMatch"][];
+            subject: string;
         };
         ImportRunOut: {
             counts: Record<string, never>;
@@ -3444,6 +3477,7 @@ export interface components {
             /** Format: double */
             longitude: number;
             occurred_at: string;
+            planned: boolean;
             tags: components["schemas"]["TagRef"][];
         };
         LocationIn: {
@@ -3658,6 +3692,8 @@ export interface components {
             creator?: string | null;
             disabled: boolean;
             domain: string;
+            /** @description Present for a private ignore rule created from Review. */
+            exact_subject?: string | null;
             /**
              * Format: int64
              * @description Unread mails of this pattern flagged "formato cambió" and not dismissed.
@@ -3874,6 +3910,50 @@ export interface components {
             password: string;
             token: string;
         };
+        /**
+         * @description What the user can act on in Review, each item in exactly one place. Entries only count in accounts
+         *     the user may edit; bank-mail queues are capped at 200 like their lists.
+         */
+        ReviewCounts: {
+            /**
+             * Format: int64
+             * @description The sidebar badge: `period` + `unparsed` + `unmapped` + `decide`.
+             */
+            badge: number;
+            /**
+             * Format: int64
+             * @description "To decide" tab.
+             */
+            decide: number;
+            /**
+             * Format: int64
+             * @description Entries to review in hidden accounts, any date.
+             */
+            hidden: number;
+            /** @description Local dates spanning those entries (`other_to` exclusive), at most 398 days ending at the newest. */
+            other_from?: string | null;
+            /**
+             * Format: int64
+             * @description Entries to review in other periods, accounts not hidden.
+             */
+            other_periods: number;
+            other_to?: string | null;
+            /**
+             * Format: int64
+             * @description "To review" tab: this period, accounts not hidden.
+             */
+            period: number;
+            /**
+             * Format: int64
+             * @description "Unassigned account" tab.
+             */
+            unmapped: number;
+            /**
+             * Format: int64
+             * @description "Not understood" tab.
+             */
+            unparsed: number;
+        };
         ReviewEntry: {
             /** Format: uuid */
             account_id: string;
@@ -4074,6 +4154,10 @@ export interface components {
             tag_ids?: string[] | null;
             variable?: boolean | null;
         };
+        RuleProjection: {
+            freq: components["schemas"]["Freq"];
+            variable: boolean;
+        };
         RunReport: {
             entries_created: number;
             errors: number;
@@ -4104,6 +4188,19 @@ export interface components {
             not_personal?: string[];
             /** @description Extra words to replace (names, merchants the user marked). */
             words?: string[];
+        };
+        SaveIgnore: {
+            domain: string;
+            /** @description Only the rows shown in the preview. Empty saves the rule for future mail only. */
+            previewed_ids: string[];
+            subject: string;
+        };
+        SavedIgnore: {
+            disabled: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            moved: number;
         };
         /** @description When a secret was set; the value itself never leaves. */
         SecretOut: {
@@ -4228,10 +4325,12 @@ export interface components {
              * @description Entries skipped for lack of an FX rate.
              */
             missing_rate: number;
+            review: components["schemas"]["ReviewCounts"];
             to: string;
             /**
              * Format: int64
-             * @description Visible entries still to review, all time.
+             * @description Visible entries still to review, all time, whoever may edit them. Kept for API clients;
+             *     what the user can act on is `review`.
              */
             to_review: number;
             today: string;
@@ -5912,6 +6011,15 @@ export interface operations {
                     "application/json": components["schemas"]["OidcNavigation"];
                 };
             };
+            /** @description Too many OIDC sign-in starts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Error: `code` is stable, `message` is English text */
             default: {
                 headers: {
@@ -6804,6 +6912,8 @@ export interface operations {
             query?: {
                 /** @description `YYYY-MM`: the financial period starting in that month; the current period when absent. */
                 month?: string;
+                /** @description Include planned expenses in period spending. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -6897,6 +7007,8 @@ export interface operations {
             query?: {
                 /** @description `YYYY-MM`: the financial period starting in that month; the current period when absent. */
                 month?: string;
+                /** @description Include planned expenses in period spending. */
+                include_planned?: boolean;
             };
             header?: never;
             path: {
@@ -7162,6 +7274,8 @@ export interface operations {
                 account?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses. When omitted, return recorded entries regardless of date. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -7238,6 +7352,8 @@ export interface operations {
                 account?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses. When omitted, return recorded entries regardless of date. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -7660,6 +7776,8 @@ export interface operations {
                 month?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses and their amounts in totals. */
+                include_planned?: boolean;
                 /** @description Narrow total, tags and months to this category. */
                 category?: string;
             };
@@ -7698,6 +7816,8 @@ export interface operations {
                 month?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses and their amounts in totals. */
+                include_planned?: boolean;
                 category?: string;
                 tag?: string;
                 /** @description `date` (default), `description`, `category`, `tag` or `amount`. */
@@ -8052,6 +8172,8 @@ export interface operations {
                 month?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses with coordinates. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -9375,6 +9497,8 @@ export interface operations {
                 exclude?: string;
                 /** @description Include the estimate (default true). */
                 estimates?: boolean;
+                /** @description Include planned incomes and expenses. Defaults to true for the forecast. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;
@@ -9615,6 +9739,70 @@ export interface operations {
             };
         };
     };
+    get_review_bank_id_ignore_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IgnorePreview"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_review_bank_id_ignore_rule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveIgnore"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedIgnore"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     post_review_bank_id_link: {
         parameters: {
             query?: never;
@@ -9841,6 +10029,8 @@ export interface operations {
                 month?: string;
                 /** @description Comma-separated account ids to leave out. */
                 exclude?: string;
+                /** @description Include planned incomes and expenses and their amounts in totals. */
+                include_planned?: boolean;
             };
             header?: never;
             path?: never;

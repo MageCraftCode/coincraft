@@ -7,7 +7,7 @@
 	import Busy from '#lib/ui/Busy.svelte';
 	import { busyKey } from '#lib/busy.svelte.ts';
 	const bz = busyKey();
-	import { disablePushHere, enablePush } from '#lib/push.ts';
+	import { disablePushHere, enablePush, hasPushSubscription, pushDeviceId, pushUnavailable, type PushEnableIssue } from '#lib/push.ts';
 
 	let { me, reload }: { me: Schemas['MeOut']; reload: () => Promise<void> } = $props();
 	type Kind = 'push' | 'email' | 'telegram';
@@ -19,10 +19,19 @@
 		chat = $state(''),
 		busy = $state(false),
 		typed = $state({ email: '', telegram: '' }),
-		pushNote = $state<'' | 'denied' | 'unsupported' | 'failed'>(''),
+		pushNote = $state<PushEnableIssue | ''>(''),
+		enablingPush = $state(false),
+		browserSubscribed = $state<boolean>(),
 		reportError = $state(''),
 		entriesError = $state(''),
-		myId = $state(localStorage.getItem('pw.push.id'));
+		myId = $state(pushDeviceId());
+
+	const pushUnavailableHere = pushUnavailable();
+	// Notification.permission is not reactive: re-read it after an attempt and when the page returns from the system settings.
+	let permission = $state<NotificationPermission | undefined>(pushUnavailableHere ? undefined : Notification.permission);
+	const syncPermission = () => {
+		if (!pushUnavailableHere) permission = Notification.permission;
+	};
 
 	const cfg = (k: Kind) => (ch[k]?.config ?? {}) as Record<string, string | number>;
 	function fill(k: Kind) {
@@ -98,22 +107,48 @@
 		});
 
 	const enable = async () => {
+		if (enablingPush) return;
+		enablingPush = true;
 		pushNote = '';
-		const r = await enablePush();
-		if (r !== 'ok') pushNote = r;
-		myId = localStorage.getItem('pw.push.id');
-		await load('push');
+		try {
+			const result = await enablePush();
+			syncPermission();
+			if (result !== 'ok') {
+				pushNote = result;
+				return;
+			}
+			myId = pushDeviceId();
+			browserSubscribed = true;
+		} catch {
+			pushNote = 'failed';
+			return;
+		} finally {
+			enablingPush = false;
+		}
+		// The device is enrolled: a failed reload is a list error, not a failed enrolment.
+		await run('push', () => load('push'));
 	};
 	const removeDevice = (id: string) =>
 		run('push', async () => {
 			if (id === myId) await disablePushHere();
 			else await client.DELETE('/me/push-subscriptions/{id}', { params: { path: { id } } });
-			myId = localStorage.getItem('pw.push.id');
+			myId = pushDeviceId();
 			await load('push');
 		});
 	const devices = $derived(ch.push?.devices ?? []);
-	// Permission denied, or this browser's id is no longer on the server (expired / removed elsewhere).
-	const pushIssue = $derived(pushNote || (typeof Notification !== 'undefined' && Notification.permission === 'denied' ? 'denied' : myId && ch.push && !devices.some((d) => d.id === myId) ? 'gone' : ''));
+	$effect(() => {
+		if (!myId || pushUnavailableHere || enablingPush) return;
+		let active = true;
+		void hasPushSubscription().then((subscribed) => {
+			if (active) browserSubscribed = subscribed;
+		});
+		return () => {
+			active = false;
+		};
+	});
+	const currentDevice = $derived(browserSubscribed === false ? undefined : devices.find((d) => d.id === myId));
+	const permissionBlocked = $derived(!pushUnavailableHere && permission === 'denied');
+	const pushIssue = $derived(pushUnavailableHere || pushNote || (permissionBlocked ? 'denied' : myId && ch.push && !currentDevice ? 'gone' : ''));
 
 	async function setReport() {
 		reportError = '';
@@ -217,7 +252,7 @@
 					<li class="flex min-h-14 items-center gap-3 py-2">
 						<span class="grid size-9 place-items-center rounded-lg bg-surface2 text-muted">{#if /Android|iOS/.test(d.label)}<Smartphone class="size-5" aria-hidden="true" />{:else}<Globe class="size-5" aria-hidden="true" />{/if}</span>
 						<span class="min-w-0 flex-1">
-							<span class="block text-[15px]">{d.label}{#if d.id === myId} <span class="ml-1 rounded-full bg-acc/15 px-2 py-0.5 text-xs font-semibold text-acct">{t('notify.push.this')}</span>{/if}</span>
+							<span class="block text-[15px]">{d.label}{#if d.id === currentDevice?.id} <span class="ml-1 rounded-full bg-acc/15 px-2 py-0.5 text-xs font-semibold text-acct">{t('notify.push.this')}</span>{/if}</span>
 							<span class="num block text-xs text-muted">{t('notify.push.activated', { created: d.created })}{#if d.last_delivery}{' · '}{t('notify.push.delivered', { when: d.last_delivery })}{/if}</span>
 						</span>
 						<button type="button" class="min-h-11 px-2 text-sm font-semibold text-exp" aria-label={t('notify.push.remove_named', { name: d.label })} onclick={() => removeDevice(d.id)}>{t('notify.push.remove')}</button>
@@ -228,12 +263,13 @@
 	{/if}
 	{#if pushIssue}
 		<p role="alert" class="inline-flex items-start gap-1.5 text-sm text-warn"><TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t(`notify.push.${pushIssue}`)}</p>
-		<button type="button" class="{btn} w-full bg-acc text-white sm:w-auto" onclick={enable}><BellRing class="size-4" aria-hidden="true" />{t('notify.push.retry')}</button>
-	{:else if devices.length}
+	{:else if currentDevice}
 		<p class="text-sm text-muted">{t('notify.push.add_hint')}</p>
-	{:else}
-		<p class="text-sm text-muted">{t('notify.push.hint')}</p>
-		<button type="button" class="{btn} w-full bg-acc text-white sm:w-auto" onclick={enable}><BellRing class="size-4" aria-hidden="true" />{t('notify.push.enable')}</button>
+	{/if}
+	{#if pushIssue !== 'install' && pushIssue !== 'unsupported' && (enablingPush || pushIssue || !currentDevice)}
+		<button type="button" class="{btn} w-full bg-acc text-white sm:w-auto" disabled={enablingPush} aria-busy={enablingPush} onclick={enable}>
+			<Busy busy={enablingPush} label={t('common.working')}><BellRing class="size-4" aria-hidden="true" />{t(pushIssue ? 'notify.push.retry' : 'notify.push.enable')}</Busy>
+		</button>
 	{/if}
 {/snippet}
 
@@ -275,6 +311,8 @@
 		</ol>
 	</details>
 {/snippet}
+
+<svelte:document onvisibilitychange={syncPermission} />
 
 <div class="flex flex-col gap-4">
 	<section class="rounded-xl border border-line/60 bg-surface p-4 lg:p-5">

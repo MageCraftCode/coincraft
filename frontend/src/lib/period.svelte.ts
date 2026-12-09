@@ -6,7 +6,7 @@ import * as math from './periodMath';
 import type { Lang } from './i18n.svelte';
 
 const KEY = 'pw.period';
-type Stored = { month: string | null; from: string | null; to: string | null };
+type Stored = { month: string | null; from: string | null; to: string | null; includePlanned: boolean };
 
 export const MAX_DAYS = 400; // the API's limit for a range
 
@@ -49,7 +49,8 @@ function read(): Stored {
 	const out: Stored = {
 		month,
 		from: range ? (s.from as string) : null,
-		to: range ? (s.to as string) : null
+		to: range ? (s.to as string) : null,
+		includePlanned: s.includePlanned !== false
 	};
 	if (raw !== null && raw !== JSON.stringify(out)) store(JSON.stringify(out));
 	return out;
@@ -63,9 +64,12 @@ function read(): Stored {
  */
 export const period: Stored & { excluded: string[]; excludedFailed: boolean } = $state({ ...read(), excluded: [], excludedFailed: false });
 let synced = false;
+// Bumped when the set changes after a load may have gone out without `exclude`: `synced` is not reactive, so
+// such a load would otherwise never learn of the change. Not bumped by the first /me answer (it equals what that load got).
+const exclusion = $state({ version: 0 });
 let confirmed: string[] = []; // the set the server is known to hold: where a refused toggle goes back to
 let earlyListed: string[] | null = null;
-const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to }));
+const save = () => store(JSON.stringify({ month: period.month, from: period.from, to: period.to, includePlanned: period.includePlanned }));
 const day = (iso: string, delta = 0) => new Date(Date.parse(`${iso}T00:00:00Z`) + delta * 864e5);
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -112,6 +116,16 @@ export function setRange(from: string, to: string): void {
 	save();
 }
 
+/** A page asks the Shell on screen to open the accounts panel, where accounts are hidden or shown. */
+export const panelRequest = $state({ n: 0 });
+
+export function togglePlanned(): void {
+	period.includePlanned = !period.includePlanned;
+	save();
+}
+
+export const plannedQuery = () => ({ include_planned: period.includePlanned });
+
 let edits = 0;
 /** Taken before reading `GET /me`: its answer is stale if a save was pending then, or a toggle came after. */
 export const excludedSnapshot = (): number => (saveExcluded.busy() ? -1 : edits);
@@ -119,9 +133,12 @@ export const excludedSnapshot = (): number => (saveExcluded.busy() ? -1 : edits)
 /** The server's set, from `GET /me`. */
 export function loadExcluded(ids: string[], asOf = excludedSnapshot()): void {
 	if (asOf === edits) {
-		if (ids.join() !== period.excluded.join()) period.excluded = ids; // same set: no refetch
+		if (ids.join() !== period.excluded.join()) {
+			period.excluded = ids; // same set: no refetch
+			if (synced) exclusion.version++; // changed on another device
+		}
 		confirmed = ids;
-	}
+	} else exclusion.version++; // the user edited before /me answered: loads that went out without `exclude` must repeat with it
 	synced = true;
 	const l = earlyListed;
 	earlyListed = null; // once: a later /me refresh must not prune with a stale account list
@@ -138,7 +155,10 @@ const saveExcluded = orderSaver(
 		period.excludedFailed = false;
 	},
 	async (isCurrent) => {
-		if (isCurrent()) period.excluded = confirmed;
+		if (isCurrent()) {
+			period.excluded = confirmed;
+			exclusion.version++;
+		}
 	},
 	() => (period.excludedFailed = true)
 );
@@ -146,6 +166,7 @@ const saveExcluded = orderSaver(
 /** Optimistic: the panel changes at once, and the set is put back if the server refuses it. */
 export function setExcluded(ids: string[]): void {
 	edits++;
+	exclusion.version++;
 	period.excluded = ids;
 	period.excludedFailed = false;
 	saveExcluded(ids);
@@ -166,7 +187,10 @@ export function toggleAccount(id: string): void {
 }
 
 /** `exclude` for a query; an explicit empty one overrides the server's stored set. */
-export const excludeQuery = (): { exclude?: string } => (synced ? { exclude: period.excluded.join(',') } : {});
+export const excludeQuery = (): { exclude?: string } => {
+	void exclusion.version; // a load that ran before /me answered still depends on later changes
+	return synced ? { exclude: period.excluded.join(',') } : {};
+};
 
 /** Bounds of the viewed range as local dates, `to` exclusive. */
 export function bounds(): { from: string; to: string } {
@@ -174,9 +198,9 @@ export function bounds(): { from: string; to: string } {
 	return { from: period.from!, to: period.to! };
 }
 
-export function rangeQuery(): { month?: string; from?: string; to?: string; exclude?: string } {
+export function rangeQuery() {
 	const q = period.month ? { month: period.month } : { from: period.from!, to: period.to! };
-	return { ...q, ...excludeQuery() };
+	return { ...q, ...excludeQuery(), ...plannedQuery() };
 }
 
 const locale = (lang: Lang) => (lang === 'es' ? 'es-CR' : 'en-US');

@@ -104,17 +104,21 @@ pub struct Session<S> {
     tag: u32,
 }
 
-pub async fn connect_tls(host: &str) -> Result<Session<TlsStream<TcpStream>>, MailError> {
-    let name =
-        rustls::pki_types::ServerName::try_from(host.to_owned()).map_err(|_| MailError::Tls)?;
+fn tls_config() -> Result<rustls::ClientConfig, MailError> {
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_safe_default_protocol_versions()
     .map_err(|_| MailError::Tls)?
     .with_root_certificates(roots)
-    .with_no_client_auth();
+    .with_no_client_auth())
+}
+
+pub async fn connect_tls(host: &str) -> Result<Session<TlsStream<TcpStream>>, MailError> {
+    let name =
+        rustls::pki_types::ServerName::try_from(host.to_owned()).map_err(|_| MailError::Tls)?;
+    let cfg = tls_config()?;
     let setup = async {
         let tcp = TcpStream::connect((host, 993)).await?;
         TlsConnector::from(Arc::new(cfg))
@@ -187,6 +191,20 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Session<S> {
     /// The uids of one message by its Gmail id (`X-GM-MSGID`): empty when it is no longer in the folder.
     pub async fn search_msgid(&mut self, msgid: u64) -> Result<Vec<u32>, MailError> {
         self.uid_search(&format!("X-GM-MSGID {msgid}")).await
+    }
+
+    /// Gmail IDs in one read-only search. Callers chunk the IDs to keep the command short.
+    pub async fn search_msgids(&mut self, msgids: &[u64]) -> Result<Vec<u32>, MailError> {
+        let Some((last, rest)) = msgids.split_last() else {
+            return Ok(Vec::new());
+        };
+        let mut query = String::new();
+        for id in rest {
+            use std::fmt::Write as _;
+            let _ = write!(query, "OR X-GM-MSGID {id} ");
+        }
+        query.push_str(&format!("X-GM-MSGID {last}"));
+        self.uid_search(&query).await
     }
 
     async fn uid_search(&mut self, query: &str) -> Result<Vec<u32>, MailError> {
@@ -662,6 +680,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn review_search_combines_gmail_ids() {
+        let (mut s, log) = up(
+            vec![say("* OK\r\n"), Read, say("* SEARCH 7 8\r\na1 OK\r\n")],
+            false,
+        )
+        .await;
+        assert_eq!(s.search_msgids(&[97, 98, u64::MAX]).await.unwrap(), [7, 8]);
+        assert!(log.await.unwrap()[0].contains(&format!(
+            "UID SEARCH OR X-GM-MSGID 97 OR X-GM-MSGID 98 X-GM-MSGID {}",
+            u64::MAX
+        )));
+    }
+
+    #[tokio::test]
     async fn split_reads() {
         let (mut s, _h) = up(
             vec![say("* OK\r\n"), Read, say("* SEARCH 1 22 333\r\na1 OK\r\n")],
@@ -825,5 +857,17 @@ mod tests {
                 assert!(!prod.contains(f.as_str()), "{f} in {}", path.display());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tls_tests {
+    #[test]
+    fn imap_offers_x25519mlkem768_first() {
+        let cfg = super::tls_config().unwrap();
+        assert_eq!(
+            cfg.crypto_provider().kx_groups[0].name(),
+            rustls::NamedGroup::X25519MLKEM768
+        );
     }
 }
