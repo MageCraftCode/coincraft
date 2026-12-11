@@ -322,7 +322,7 @@ test('settings_side_nav_at_desktop', async ({ page }, info) => {
 	await signIn(page);
 	await page.goto('/settings');
 	const tabs = page.getByRole('tab');
-	await expect(tabs).toHaveCount(11);
+	await expect(tabs).toHaveCount(12);
 	const boxes = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
 	// Stacked: every tab is fully on screen and below the previous one.
 	for (const [i, b] of boxes.entries()) {
