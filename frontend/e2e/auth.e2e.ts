@@ -97,7 +97,7 @@ test('admin invites a user who signs up; credential is write-only', async ({ pag
 	await expect(p2.getByLabel('Token name')).toHaveValue('');
 	await expectUniqueNames(p2.getByRole('tabpanel', { name: 'API tokens' }).getByRole('button', { name: /^Revoke / }), 2);
 	// A non-admin gets neither the admin tab nor its panel; every tab controls a rendered panel.
-	await expect(p2.getByRole('tab')).toHaveCount(10);
+	await expect(p2.getByRole('tab')).toHaveCount(11);
 	await expect(p2.locator('#panel-admin')).toHaveCount(0);
 	for (const tab of await p2.getByRole('tab').all()) await expect(p2.locator(`#${await tab.getAttribute('aria-controls')}`)).toHaveCount(1);
 	await p2.getByRole('tab', { name: 'Import services' }).click();

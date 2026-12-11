@@ -9,6 +9,32 @@
     "version": "2026.12.2"
   },
   "paths": {
+    "/about": {
+      "get": {
+        "operationId": "get_about",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/accounts": {
       "get": {
         "operationId": "get_accounts",
@@ -7075,6 +7101,56 @@
   },
   "components": {
     "schemas": {
+      "AboutOut": {
+        "type": "object",
+        "required": [
+          "version",
+          "commit",
+          "build_date",
+          "database",
+          "checked_at",
+          "docs_url",
+          "repo_url"
+        ],
+        "properties": {
+          "build_date": {
+            "type": "string",
+            "description": "`dd/MM/yy HH:mm` in the user's timezone."
+          },
+          "checked_at": {
+            "type": "string",
+            "description": "`dd/MM/yy HH:mm` in the user's timezone: when the database was checked."
+          },
+          "commit": {
+            "type": "string",
+            "description": "Build commit (`git describe` at build time, or `dev`)."
+          },
+          "database": {
+            "type": "string",
+            "description": "`ok` or `failing`."
+          },
+          "docs_url": {
+            "type": "string"
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Notes",
+                "description": "The installed version's CHANGELOG section; none for a build without one (an unreleased version)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repo_url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "AcceptReq": {
         "type": "object",
         "required": [
@@ -10925,6 +11001,45 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "NoteGroup": {
+        "type": "object",
+        "required": [
+          "kind",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Plain text; only `**bold**` and `` `code` `` marks remain. English."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`added`, `changed`, `deprecated`, `removed`, `fixed` or `security`."
+          }
+        }
+      },
+      "Notes": {
+        "type": "object",
+        "required": [
+          "released",
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteGroup"
+            }
+          },
+          "released": {
+            "type": "string",
+            "description": "`dd/MM/yy`."
           }
         }
       },

@@ -32,10 +32,10 @@ for (const [lang, locale] of [['en', 'en-US'], ['es', 'es-CR']] as const) {
 			await page.goto('/settings');
 			await expect(page).toHaveTitle(lang === 'es' ? 'Configuración · CoinCraft' : 'Settings · CoinCraft');
 			const tabs = page.getByRole('tab');
-			await expect(tabs).toHaveCount(11);
+			await expect(tabs).toHaveCount(12);
 			// Something each tab only shows once its API data has arrived.
 			const es = lang === 'es';
-			const loaded = [page.getByLabel(es ? 'Nombre para mostrar' : 'Display name'), page.getByLabel(es ? 'Moneda predeterminada' : 'Default currency'), page.getByText(es ? '(esta)' : '(this one)'), page.getByRole('heading', { name: es ? 'Qué se avisa' : 'What is notified' }), page.getByText('Shared', { exact: true }).first(), page.getByRole('button', { name: es ? 'Nueva cuenta' : 'New account' }), page.getByRole('heading', { name: es ? 'Importa tus movimientos desde los correos del banco' : 'Import your movements from bank emails' }), page.getByRole('heading', { name: es ? 'Asistente IA' : 'AI assistant' }), page.locator('[data-kind]').first(), page.getByLabel(es ? 'Nombre del token' : 'Token name'), page.getByText(ADMIN, { exact: false }).filter({ visible: true }).first()];
+			const loaded = [page.getByLabel(es ? 'Nombre para mostrar' : 'Display name'), page.getByLabel(es ? 'Moneda predeterminada' : 'Default currency'), page.getByText(es ? '(esta)' : '(this one)'), page.getByRole('heading', { name: es ? 'Qué se avisa' : 'What is notified' }), page.getByText('Shared', { exact: true }).first(), page.getByRole('button', { name: es ? 'Nueva cuenta' : 'New account' }), page.getByRole('heading', { name: es ? 'Importa tus movimientos desde los correos del banco' : 'Import your movements from bank emails' }), page.getByRole('heading', { name: es ? 'Asistente IA' : 'AI assistant' }), page.locator('[data-kind]').first(), page.getByLabel(es ? 'Nombre del token' : 'Token name'), page.getByText(ADMIN, { exact: false }).filter({ visible: true }).first(), page.getByTestId('about-version')];
 			for (let i = 0; i < loaded.length; i++) {
 				await tabs.nth(i).click();
 				await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');

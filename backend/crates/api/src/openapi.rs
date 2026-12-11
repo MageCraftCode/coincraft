@@ -9,9 +9,9 @@ use utoipa_axum::router::OpenApiRouter;
 /// handlers, so the router is the spec.
 pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
     use routes::{
-        accounts, admin, admin_users, attachments, audit, auth, bank_import, bank_pattern, budgets,
-        categories, channels, entries, exports, graphs, import, installments, instance, llm,
-        locations, notifications, planning, purge, rules, summary, totp, transfers,
+        about, accounts, admin, admin_users, attachments, audit, auth, bank_import, bank_pattern,
+        budgets, categories, channels, entries, exports, graphs, import, installments, instance,
+        llm, locations, notifications, planning, purge, rules, summary, totp, transfers,
     };
     use utoipa_axum::routes as r;
     let upload = OpenApiRouter::new()
@@ -19,6 +19,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .layer(DefaultBodyLimit::max(files::MAX_BYTES + 64 * 1024));
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(r!(crate::health))
+        .routes(r!(about::about))
         .routes(r!(auth::login))
         .routes(r!(oidc::status))
         .routes(r!(oidc::start))
@@ -245,6 +246,7 @@ mod tests {
     fn spec_covers_every_route() {
         let want: BTreeSet<(&str, &str)> = [
             ("get", "/health"),
+            ("get", "/about"),
             ("post", "/auth/login"),
             ("get", "/auth/oidc"),
             ("post", "/auth/oidc/start"),

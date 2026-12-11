@@ -322,7 +322,7 @@ test('settings_side_nav_at_desktop', async ({ page }, info) => {
 	await signIn(page);
 	await page.goto('/settings');
 	const tabs = page.getByRole('tab');
-	await expect(tabs).toHaveCount(11);
+	await expect(tabs).toHaveCount(12);
 	const boxes = await tabs.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
 	// Stacked: every tab is fully on screen and below the previous one.
 	for (const [i, b] of boxes.entries()) {
@@ -509,4 +509,50 @@ test('about_version_and_admin_diagnostics_and_mcp_switch', async ({ page }, info
 	await expect.poll(async () => (await page.request.get('/api/admin/mcp')).json()).toEqual({ enabled: false });
 	await mcp.check();
 	await expect.poll(async () => (await page.request.get('/api/admin/mcp')).json()).toEqual({ enabled: true });
+});
+
+test('about_tab_version_notes_status_and_footer_link', async ({ page }) => {
+	await signIn(page);
+	await page.goto('/settings?tab=profile');
+	await page.getByTestId('about').click();
+	await expect(page).toHaveURL(/tab=about/);
+	await expect(page.getByTestId('about-version')).toHaveText(/^\d+\.\d+\.\d+$/);
+	await expect(page.getByTestId('about-commit')).not.toBeEmpty();
+	const status = page.locator('#status');
+	await expect(status).toContainText('Operational');
+	await expect(status).toContainText('Connected');
+	// The installed version's CHANGELOG section: collapsed to two items per group, expandable.
+	const notes = page.locator('#notes-body');
+	await expect(notes).toHaveAttribute('lang', 'en');
+	const more = page.getByRole('button', { name: /^Show the \d+ remaining changes$/ });
+	const collapsed = await notes.getByRole('listitem').count();
+	await more.click();
+	expect(await notes.getByRole('listitem').count()).toBeGreaterThan(collapsed);
+	await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+	await expect(page.getByRole('link', { name: /Documentation/ })).toHaveAttribute('target', '_blank');
+	await expect(page.getByRole('link', { name: /Repository/ })).toHaveAttribute('rel', /noopener/);
+	await expect(page.getByTestId('about')).toHaveCount(0);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+	// The public health answer stays exactly these three fields.
+	const health = await page.request.get('/api/health');
+	expect(Object.keys(await health.json())).toEqual(['status', 'db', 'version']);
+});
+
+test('about_shows_the_database_as_failing_when_the_server_answers_500', async ({ page }) => {
+	await signIn(page);
+	await page.route('**/api/about', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"code":"internal"}' }));
+	await page.goto('/settings?tab=about');
+	await expect(page.locator('#status')).toContainText('Failing');
+	await expect(page.locator('#status')).toContainText('The app responds, but the database does not');
+	await expect(page.locator('#status')).not.toContainText('Not checked');
+	await expect(page.locator('#status')).toContainText('Connected');
+	await expect(page.locator('#status')).not.toContainText('No connection');
+});
+
+test('about_does_not_blame_the_database_for_a_502', async ({ page }) => {
+	await signIn(page);
+	await page.route('**/api/about', (r) => r.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' }));
+	await page.goto('/settings?tab=about');
+	await expect(page.locator('#status')).toContainText('Not checked');
+	await expect(page.locator('#status')).not.toContainText('Failing');
 });

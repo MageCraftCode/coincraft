@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
-	import { Bell, CircleUser, KeyRound, Mail, KeySquare, Shield, SlidersHorizontal, Sparkles, Tag, Users, Wallet } from '@lucide/svelte';
+	import { Bell, ChevronRight, CircleUser, Info, KeyRound, Mail, KeySquare, Shield, SlidersHorizontal, Sparkles, Tag, Users, Wallet } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import Shell from '#lib/ui/Shell.svelte';
@@ -8,6 +8,7 @@
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import { client, ok, type Schemas } from '#lib/api.ts';
 	import { t, type Key } from '#lib/i18n.svelte.ts';
+	import About from './About.svelte';
 	import Accounts from './Accounts.svelte';
 	import Admin from './Admin.svelte';
 	import Assistant from './Assistant.svelte';
@@ -32,7 +33,8 @@
 		['assistant', 'settings.tab.assistant', Assistant, Sparkles],
 		['import', 'settings.tab.import', ImportToken, KeyRound],
 		['tokens', 'settings.tab.tokens', Tokens, KeySquare],
-		['admin', 'settings.tab.admin', Admin, Users]
+		['admin', 'settings.tab.admin', Admin, Users],
+		['about', 'settings.tab.about', About, Info]
 	];
 	let me = $state<Schemas['MeOut'] | null>(null);
 	let version = $state('');
@@ -60,5 +62,5 @@
 		{/each}
 		</div>
 	</div>
-	{#if version && me}<p class="mx-auto max-w-5xl px-4 pb-6 text-xs text-muted lg:px-8" data-testid="about">{t('about.version', { version, commit: me.commit })}</p>{/if}
+	{#if version && me && tab !== 'about'}<a href="?tab=about" class="mx-auto flex min-h-11 max-w-5xl items-center gap-1.5 px-4 pb-6 text-xs text-muted lg:px-8" data-testid="about"><span class="num">{t('about.version', { version, commit: me.commit.match(/-g([0-9a-f]+)/)?.[1] ?? me.commit })}</span><span class="inline-flex items-center gap-0.5 font-semibold text-acct underline">{t('about.link')}<ChevronRight class="size-3.5" aria-hidden="true" /></span></a>{/if}
 </Shell>
