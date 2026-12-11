@@ -62,5 +62,5 @@
 		{/each}
 		</div>
 	</div>
-	{#if version && me && tab !== 'about'}<a href="?tab=about" class="mx-auto flex min-h-11 max-w-5xl items-center gap-1.5 px-4 pb-6 text-xs text-muted lg:px-8" data-testid="about"><span class="num">{t('about.version', { version, commit: me.commit })}</span><span class="inline-flex items-center gap-0.5 font-semibold text-acct underline">{t('about.link')}<ChevronRight class="size-3.5" aria-hidden="true" /></span></a>{/if}
+	{#if version && me && tab !== 'about'}<a href="?tab=about" class="mx-auto flex min-h-11 max-w-5xl items-center gap-1.5 px-4 pb-6 text-xs text-muted lg:px-8" data-testid="about"><span class="num">{t('about.version', { version, commit: me.commit.match(/-g([0-9a-f]+)/)?.[1] ?? me.commit })}</span><span class="inline-flex items-center gap-0.5 font-semibold text-acct underline">{t('about.link')}<ChevronRight class="size-3.5" aria-hidden="true" /></span></a>{/if}
 </Shell>

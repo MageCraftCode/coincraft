@@ -2,7 +2,7 @@
 	import { ChevronDown, ChevronUp, CircleAlert, CircleCheck, Clock, Database, ExternalLink, BookOpen, GitBranch, PlugZap, RefreshCw } from '@lucide/svelte';
 	import Loader from '#lib/ui/Loader.svelte';
 	import Logo from '#lib/ui/Logo.svelte';
-	import { client, type Schemas } from '#lib/api.ts';
+	import { ApiError, client, type Schemas } from '#lib/api.ts';
 	import { connectivity } from '#lib/connectivity.svelte.ts';
 	import { i18n, t, type Key } from '#lib/i18n.svelte.ts';
 
@@ -10,10 +10,18 @@
 	let info = $state<Schemas['AboutOut'] | null>(null);
 	let busy = $state(false);
 	let loaded = $state(false);
+	// A 5xx means the server answered but could not do its work (the session lookup needs the database).
+	let serverError = $state(false);
 	let expanded = $state(false);
 	const check = async () => {
 		busy = true;
-		info = (await client.GET('/about').catch(() => ({ data: undefined }))).data ?? null;
+		serverError = false;
+		info = (
+			await client.GET('/about').catch((e) => {
+				serverError = e instanceof ApiError && e.status >= 500;
+				return { data: undefined };
+			})
+		).data ?? null;
 		busy = false;
 		loaded = true;
 	};
@@ -26,7 +34,7 @@
 	const btn = 'inline-flex min-h-11 items-center gap-2 self-start rounded-lg border border-line px-4 text-sm font-semibold';
 	const chip = 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-sm font-semibold';
 	const connected = $derived(connectivity.status === 'online');
-	const dbFailing = $derived(info?.database === 'failing');
+	const dbFailing = $derived(serverError || info?.database === 'failing');
 
 	const PER_GROUP = 2;
 	const groups = $derived(info?.notes?.groups ?? []);
@@ -56,7 +64,7 @@
 			</div>
 			<dl class="-mb-3 flex flex-col">
 				<div class={row}><dt class="text-sm text-muted">{t('about.version_label')}</dt><dd class="num text-sm font-semibold" data-testid="about-version">{info.version}</dd></div>
-				<div class={row}><dt class="text-sm text-muted">{t('about.build')}</dt><dd class="font-mono text-sm font-semibold" data-testid="about-commit">{info.commit}</dd></div>
+				<div class={row}><dt class="text-sm text-muted">{t('about.build')}</dt><dd class="font-mono text-sm font-semibold" data-testid="about-commit">{info.commit.match(/-g([0-9a-f]+)/)?.[1] ?? info.commit}</dd></div>
 				<div class={row}><dt class="text-sm text-muted">{t('about.build_date')}</dt><dd class="num text-sm font-semibold">{info.build_date}</dd></div>
 			</dl>
 		</section>
@@ -67,7 +75,7 @@
 		<div role="status" class="-mt-1 flex flex-col">
 			<div class={row}>
 				<span class="flex items-center gap-2 text-sm"><Database class="size-4 text-muted" aria-hidden="true" />{t('about.database')}</span>
-				{#if !info}
+				{#if !info && !serverError}
 					<span class="{chip} bg-surface2 text-muted"><Clock class="size-4" aria-hidden="true" />{t('about.db_unchecked')}</span>
 				{:else}
 					<span class="{chip} {dbFailing ? 'bg-exp/15' : 'bg-inc/15'} text-ink">

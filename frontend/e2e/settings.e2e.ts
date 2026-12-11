@@ -518,7 +518,7 @@ test('about_tab_version_notes_status_and_footer_link', async ({ page }) => {
 	await expect(page).toHaveURL(/tab=about/);
 	await expect(page.getByTestId('about-version')).toHaveText(/^\d+\.\d+\.\d+$/);
 	await expect(page.getByTestId('about-commit')).not.toBeEmpty();
-	const status = page.getByRole('status');
+	const status = page.locator('#status');
 	await expect(status).toContainText('Operational');
 	await expect(status).toContainText('Connected');
 	// The installed version's CHANGELOG section: collapsed to two items per group, expandable.
@@ -536,4 +536,13 @@ test('about_tab_version_notes_status_and_footer_link', async ({ page }) => {
 	// The public health answer stays exactly these three fields.
 	const health = await page.request.get('/api/health');
 	expect(Object.keys(await health.json())).toEqual(['status', 'db', 'version']);
+});
+
+test('about_shows_the_database_as_failing_when_the_server_answers_500', async ({ page }) => {
+	await signIn(page);
+	await page.route('**/api/about', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"code":"internal"}' }));
+	await page.goto('/settings?tab=about');
+	await expect(page.locator('#status')).toContainText('Failing');
+	await expect(page.locator('#status')).toContainText('The app responds, but the database does not');
+	await expect(page.locator('#status')).not.toContainText('Not checked');
 });
