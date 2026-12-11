@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+
+- Updated the mail library (lettre 0.11.26) for five published advisories (RUSTSEC-2026-0665 to 0669: SMTP command and header injection, line-ending denial of service, and two in features CoinCraft does not use).
+
 ## [2026.12.2] - 2026-12-08
 
 ### Added
