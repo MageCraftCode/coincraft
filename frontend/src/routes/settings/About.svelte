@@ -34,7 +34,7 @@
 	const btn = 'inline-flex min-h-11 items-center gap-2 self-start rounded-lg border border-line px-4 text-sm font-semibold';
 	const chip = 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-sm font-semibold';
 	const connected = $derived(connectivity.status === 'online');
-	const dbFailing = $derived((serverError && connected) || info?.database === 'failing');
+	const dbFailing = $derived(serverError || info?.database === 'failing');
 
 	const PER_GROUP = 2;
 	const groups = $derived(info?.notes?.groups ?? []);
