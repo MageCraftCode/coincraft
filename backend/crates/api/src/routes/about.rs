@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const SECTION: &str = include_str!(concat!(env!("OUT_DIR"), "/changelog_section.md"));
 /// Fixed at build time, not operator settings.
-const DOCS_URL: &str = "https://magecraftcode.github.io/coincraft/";
+const DOCS_URL: &str = "https://github.com/MageCraftCode/coincraft/tree/main/docs/book/src";
 const REPO_URL: &str = "https://github.com/MageCraftCode/coincraft";
 /// Headings the app shows; "Upgrading" and "For contributors" are for operators, not this card.
 const KINDS: [&str; 6] = [
