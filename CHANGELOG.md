@@ -9,6 +9,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - An **About** tab in Settings shows the version and build, what is new in the installed version (its CHANGELOG section, in English), links to the documentation and repository, and the database and server connection state. The version line at the bottom of the other tabs links to it. New signed-in endpoint `GET /api/about`; `GET /api/health` is unchanged.
 
+### Security
+
+- Updated the mail library (lettre 0.11.26) for five published advisories (RUSTSEC-2026-0665 to 0669: SMTP command and header injection, line-ending denial of service, and two in features CoinCraft does not use).
+
 ## [2026.12.2] - 2026-12-08
 
 ### Added
