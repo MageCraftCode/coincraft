@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_about"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts": {
         parameters: {
             query?: never;
@@ -2442,6 +2458,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AboutOut: {
+            /** @description `dd/MM/yy HH:mm` in the user's timezone. */
+            build_date: string;
+            /** @description `dd/MM/yy HH:mm` in the user's timezone: when the database was checked. */
+            checked_at: string;
+            /** @description Build commit (`git describe` at build time, or `dev`). */
+            commit: string;
+            /** @description `ok` or `failing`. */
+            database: string;
+            docs_url: string;
+            notes?: components["schemas"]["Notes"] | null;
+            repo_url: string;
+            version: string;
+        };
         AcceptReq: {
             email: string;
             language?: string | null;
@@ -3589,6 +3619,17 @@ export interface components {
             name: string;
             scopes: string[];
         };
+        NoteGroup: {
+            /** @description Plain text; only `**bold**` and `` `code` `` marks remain. English. */
+            items: string[];
+            /** @description `added`, `changed`, `deprecated`, `removed`, `fixed` or `security`. */
+            kind: string;
+        };
+        Notes: {
+            groups: components["schemas"]["NoteGroup"][];
+            /** @description `dd/MM/yy`. */
+            released: string;
+        };
         NotificationOut: {
             /** Format: uuid */
             id: string;
@@ -4535,6 +4576,34 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_about: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AboutOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_accounts: {
         parameters: {
             query?: never;

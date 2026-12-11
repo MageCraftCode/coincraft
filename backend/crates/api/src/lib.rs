@@ -336,6 +336,23 @@ mod tests {
     }
 
     #[sqlx::test(migrations = false)]
+    async fn health_body_is_unchanged(pool: PgPool) {
+        let res = app(testutil::state(pool), "/nonexistent")
+            .oneshot(
+                axum::http::Request::get("/api/health")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body = res.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(
+            body,
+            format!(r#"{{"status":"ok","db":"ok","version":"{VERSION}"}}"#).as_bytes()
+        );
+    }
+
+    #[sqlx::test(migrations = false)]
     async fn health_degraded_when_db_down(pool: PgPool) {
         let st = testutil::state(pool);
         st.pool.close().await;

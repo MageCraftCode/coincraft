@@ -510,3 +510,30 @@ test('about_version_and_admin_diagnostics_and_mcp_switch', async ({ page }, info
 	await mcp.check();
 	await expect.poll(async () => (await page.request.get('/api/admin/mcp')).json()).toEqual({ enabled: true });
 });
+
+test('about_tab_version_notes_status_and_footer_link', async ({ page }) => {
+	await signIn(page);
+	await page.goto('/settings?tab=profile');
+	await page.getByTestId('about').click();
+	await expect(page).toHaveURL(/tab=about/);
+	await expect(page.getByTestId('about-version')).toHaveText(/^\d+\.\d+\.\d+$/);
+	await expect(page.getByTestId('about-commit')).not.toBeEmpty();
+	const status = page.getByRole('status');
+	await expect(status).toContainText('Operational');
+	await expect(status).toContainText('Connected');
+	// The installed version's CHANGELOG section: collapsed to two items per group, expandable.
+	const notes = page.locator('#notes-body');
+	await expect(notes).toHaveAttribute('lang', 'en');
+	const more = page.getByRole('button', { name: /^Show the \d+ remaining changes$/ });
+	const collapsed = await notes.getByRole('listitem').count();
+	await more.click();
+	expect(await notes.getByRole('listitem').count()).toBeGreaterThan(collapsed);
+	await expect(page.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
+	await expect(page.getByRole('link', { name: /Documentation/ })).toHaveAttribute('target', '_blank');
+	await expect(page.getByRole('link', { name: /Repository/ })).toHaveAttribute('rel', /noopener/);
+	await expect(page.getByTestId('about')).toHaveCount(0);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+	// The public health answer stays exactly these three fields.
+	const health = await page.request.get('/api/health');
+	expect(Object.keys(await health.json())).toEqual(['status', 'db', 'version']);
+});
