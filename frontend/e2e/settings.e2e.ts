@@ -546,3 +546,11 @@ test('about_shows_the_database_as_failing_when_the_server_answers_500', async ({
 	await expect(page.locator('#status')).toContainText('The app responds, but the database does not');
 	await expect(page.locator('#status')).not.toContainText('Not checked');
 });
+
+test('about_does_not_blame_the_database_for_a_502', async ({ page }) => {
+	await signIn(page);
+	await page.route('**/api/about', (r) => r.fulfill({ status: 502, contentType: 'text/plain', body: 'Bad Gateway' }));
+	await page.goto('/settings?tab=about');
+	await expect(page.locator('#status')).toContainText('Not checked');
+	await expect(page.locator('#status')).not.toContainText('Failing');
+});

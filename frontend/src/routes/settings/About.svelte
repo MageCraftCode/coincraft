@@ -10,7 +10,7 @@
 	let info = $state<Schemas['AboutOut'] | null>(null);
 	let busy = $state(false);
 	let loaded = $state(false);
-	// A 5xx means the server answered but could not do its work (the session lookup needs the database).
+	// Exactly 500: the app answered but could not do its work (the session lookup needs the database). A proxy 502/503/504 means the app is down.
 	let serverError = $state(false);
 	let expanded = $state(false);
 	const check = async () => {
@@ -18,7 +18,7 @@
 		serverError = false;
 		info = (
 			await client.GET('/about').catch((e) => {
-				serverError = e instanceof ApiError && e.status >= 500;
+				serverError = e instanceof ApiError && e.status === 500;
 				return { data: undefined };
 			})
 		).data ?? null;
@@ -34,7 +34,7 @@
 	const btn = 'inline-flex min-h-11 items-center gap-2 self-start rounded-lg border border-line px-4 text-sm font-semibold';
 	const chip = 'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-sm font-semibold';
 	const connected = $derived(connectivity.status === 'online');
-	const dbFailing = $derived(serverError || info?.database === 'failing');
+	const dbFailing = $derived((serverError && connected) || info?.database === 'failing');
 
 	const PER_GROUP = 2;
 	const groups = $derived(info?.notes?.groups ?? []);
@@ -75,7 +75,7 @@
 		<div role="status" class="-mt-1 flex flex-col">
 			<div class={row}>
 				<span class="flex items-center gap-2 text-sm"><Database class="size-4 text-muted" aria-hidden="true" />{t('about.database')}</span>
-				{#if !info && !serverError}
+				{#if !info && !dbFailing}
 					<span class="{chip} bg-surface2 text-muted"><Clock class="size-4" aria-hidden="true" />{t('about.db_unchecked')}</span>
 				{:else}
 					<span class="{chip} {dbFailing ? 'bg-exp/15' : 'bg-inc/15'} text-ink">
