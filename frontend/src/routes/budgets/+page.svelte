@@ -7,8 +7,10 @@
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { fallbackColors } from '#lib/palette.ts';
-		import { me } from '#lib/me.svelte.ts';
-	import { bounds, currentLabel, period, plannedQuery, rangeLabel, setMonth, spanText } from '#lib/period.svelte.ts';
+		import { localInputNow } from '#lib/date.ts';
+	import { me } from '#lib/me.svelte.ts';
+	import { bounds, currentLabel, datesBetween, period, plannedQuery, rangeLabel, setMonth, spanText } from '#lib/period.svelte.ts';
+	import DailyBars from '#lib/ui/DailyBars.svelte';
 	import EntryRow from '#lib/ui/EntryRow.svelte';
 	import Shell from '#lib/ui/Shell.svelte';
 
@@ -24,10 +26,10 @@
 	let currency = $state('CRC');
 	let name = $state(''), categoryId = $state(''), limit = $state(''), carry = $state(true), override = $state(''), accountIds = $state<string[]>([]), allAccounts = $state(true);
 	let hint = $state<Schemas['HintOut'] | null>(null);
-	/** Cards with their expenses shown, and those lists, fetched on first opening. */
+	/** Expanded cards, and what each shows (expenses, daily chart, history), fetched on first opening. */
 	let open = $state<Record<string, boolean>>({});
-	let expenses = $state<Record<string, { rows?: Schemas['EntryOut'][]; failed?: boolean; all?: boolean }>>({});
-	let latest = 0, latestHint = 0, shownMonth = '', shownPlanned = period.includePlanned;
+	let expenses = $state<Record<string, { rows?: Schemas['EntryOut'][]; detail?: Schemas['BudgetDetail']; failed?: boolean; all?: boolean }>>({});
+	let latest = 0, latestHint = 0, shownMonth = '', shownPlanned = period.includePlanned, today = $state('');
 
 	const month = $derived(period.month ?? '');
 	const money = (amount: string) => formatMoney(amount, currency, i18n.lang);
@@ -35,20 +37,27 @@
 	const leftLabel = (b: { left: string }) => t(b.left.startsWith('-') ? 'budgets.over' : 'budgets.remaining', { amount: money(b.left.replace('-', '')) });
 	const tone = (status: Schemas['Status']) => status === 'over' ? 'bg-expf' : status === 'warn' ? 'bg-amber-700 dark:bg-amber-400' : 'bg-budf';
 	const textTone = (status: Schemas['Status']) => status === 'over' ? 'text-exp' : status === 'warn' ? 'text-warn' : 'text-bud';
+	const historyMonth = (value: string) => new Intl.DateTimeFormat(i18n.lang === 'es' ? 'es-CR' : 'en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}-01T00:00:00Z`));
+	// The period's own days (backend `from`/`to`, `to` exclusive), so a month from the 15th wraps the month end.
+	function dailyDays(from: string, to: string, spent: Schemas['BudgetDetail']['days']) {
+		const values = new Map(spent.map((day) => [day.date, day.spent]));
+		return datesBetween(from, to).map((date) => ({ date, expenses: values.get(date) ?? '0.00', incomes: '0.00' }));
+	}
 	const span = (item: { from: string; to: string }) => spanText(item.from, item.to, i18n.lang);
 	const stripe = 'background:repeating-linear-gradient(45deg,var(--exp-f) 0 4px,color-mix(in srgb,var(--exp-f) 50%,#000) 4px 8px)';
 
-	async function load() {
+	async function load(keepOpen = false) {
 		if (!month) return;
 		const mine = ++latest;
 		loading = true;
-		open = {};
+		if (!keepOpen) open = {};
 		expenses = {};
 		try {
 			const query = { month, ...plannedQuery() };
 			const [items, sum, cats, listedAccounts, profile] = await Promise.all([ok(client.GET('/budgets', { params: { query } })), ok(client.GET('/budgets/total', { params: { query } })), ok(client.GET('/categories', { params: { query: { kind: 'expense' } } })), ok(client.GET('/accounts')), ok(client.GET('/me'))]);
 			if (mine !== latest) return;
-			budgets = items; total = sum; categories = cats; accounts = listedAccounts.filter((account) => !account.archived); currency = profile.main_currency; error = '';
+			budgets = items; total = sum; categories = cats; accounts = listedAccounts.filter((account) => !account.archived); currency = profile.main_currency; today = localInputNow(profile.timezone).slice(0, 10); error = '';
+			for (const budget of items) if (open[budget.id]) void loadExpenses(budget.id);
 		} catch (err) { if (mine === latest) error = errorText(codeOf(err)); }
 		finally { if (mine === latest) loading = false; }
 	}
@@ -56,8 +65,9 @@
 		const mine = latest;
 		expenses[id] = {};
 		try {
-			const rows = await ok(client.GET('/budgets/{id}/expenses', { params: { path: { id }, query: { month, ...plannedQuery() } } }));
-			if (mine === latest) expenses[id] = { rows };
+			const params = { path: { id }, query: { month, ...plannedQuery() } };
+			const [rows, detail] = await Promise.all([ok(client.GET('/budgets/{id}/expenses', { params })), ok(client.GET('/budgets/{id}', { params }))]);
+			if (mine === latest) expenses[id] = { rows, detail };
 		} catch { if (mine === latest) expenses[id] = { failed: true }; }
 	}
 	function toggle(id: string) {
@@ -100,8 +110,8 @@
 		if (month && month !== shownMonth) {
 			shownMonth = month;
 			view = 'list';
-			void untrack(load);
-		} else if (month && includePlanned !== shownPlanned) void untrack(load);
+			void untrack(() => load());
+		} else if (month && includePlanned !== shownPlanned) void untrack(() => load(true));
 		shownPlanned = includePlanned;
 	});
 </script>
@@ -170,21 +180,22 @@
 		<div class="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-sm"><span class="num whitespace-nowrap text-muted">{money(budget.spent)} · {budget.percent} %</span><span class="num inline-flex items-center gap-1 font-semibold whitespace-nowrap {textTone(budget.status)}">{#if budget.status === 'over'}<CircleAlert class="size-4" aria-hidden="true" />{/if}{leftLabel(budget)}</span></div>
 		{#if !budget.expense_count}
 			<p class="mt-2 flex min-h-11 items-center gap-2 border-t border-line/60 pt-1 text-sm text-muted"><PiggyBank class="size-4" aria-hidden="true" />{t('budgets.no_expenses')}</p>
-		{:else}
-			{@const Chevron = open[budget.id] ? ChevronUp : ChevronDown}
-			<button type="button" aria-expanded={!!open[budget.id]} aria-controls="expenses-{budget.id}" class="-mx-1 mt-2 flex min-h-11 w-[calc(100%+0.5rem)] items-center justify-between gap-3 border-t border-line/60 px-1 text-left text-sm font-semibold hover:bg-surface2" onclick={() => toggle(budget.id)}><span>{open[budget.id] ? t('budgets.hide') : t(budget.expense_count === 1 ? 'budgets.see_one' : 'budgets.see', { n: String(budget.expense_count) })}</span><Chevron class="size-4 text-muted" aria-hidden="true" /></button>
-			<div id="expenses-{budget.id}" hidden={!open[budget.id]}>
-				{#if !open[budget.id]}<!-- closed: nothing rendered -->
-				{:else if state?.failed}
-					<div role="alert" class="-mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/60 px-4 py-3"><span class="flex items-center gap-2 text-sm text-exp"><CircleAlert class="size-4" aria-hidden="true" />{t('budgets.expenses_failed')}</span><button type="button" class="inline-flex min-h-11 items-center rounded-lg border border-line px-4 text-sm font-semibold" onclick={() => void loadExpenses(budget.id)}>{t('common.retry')}</button></div>
-				{:else if !state?.rows}
-					<div role="status" class="-mx-4 border-t border-line/60 px-4 py-3"><span class="mb-3 block text-sm text-muted">{t('budgets.expenses_loading')}</span>{#each [0, 1, 2] as i (i)}<div class="mb-3 flex items-center gap-3 motion-safe:animate-pulse" aria-hidden="true"><span class="size-10 shrink-0 rounded-full bg-surface2"></span><span class="flex-1 space-y-2"><span class="block h-3 w-2/3 rounded bg-surface2"></span><span class="block h-3 w-1/3 rounded bg-surface2"></span></span><span class="h-4 w-16 rounded bg-surface2"></span></div>{/each}</div>
-				{:else}
-					{@const rest = state.all ? 0 : state.rows.length - PAGE}
-					<ul class="-mx-4 divide-y divide-line/60 border-t border-line/60">{#each state.all ? state.rows : state.rows.slice(0, PAGE) as entry (entry.id)}<li><EntryRow {entry} {category} href="/expenses?entry={entry.id}" /></li>{/each}</ul>
-					{#if rest > 0}<button type="button" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold" onclick={() => (state.all = true)}><ChevronDown class="size-4" aria-hidden="true" />{t(rest === 1 ? 'budgets.rest_one' : 'budgets.rest', { n: String(rest) })}</button>{/if}
-				{/if}
-			</div>
 		{/if}
+		<button type="button" aria-expanded={!!open[budget.id]} aria-controls="expenses-{budget.id}" class="-mx-1 mt-2 flex min-h-11 w-[calc(100%+0.5rem)] items-center justify-between gap-3 border-t border-line/60 px-1 text-left text-sm font-semibold hover:bg-surface2" onclick={() => toggle(budget.id)}><span>{!budget.expense_count ? t(open[budget.id] ? 'budgets.hide_history' : 'budgets.see_history') : open[budget.id] ? t('budgets.hide') : t(budget.expense_count === 1 ? 'budgets.see_one' : 'budgets.see', { n: String(budget.expense_count) })}</span>{#if open[budget.id]}<ChevronUp class="size-4 text-muted" aria-hidden="true" />{:else}<ChevronDown class="size-4 text-muted" aria-hidden="true" />{/if}</button>
+		<div id="expenses-{budget.id}" hidden={!open[budget.id]}>
+			{#if !open[budget.id]}<!-- closed: nothing rendered -->
+			{:else if state?.failed}
+				<div role="alert" class="-mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-line/60 px-4 py-3"><span class="flex items-center gap-2 text-sm text-exp"><CircleAlert class="size-4" aria-hidden="true" />{t('budgets.expenses_failed')}</span><button type="button" class="inline-flex min-h-11 items-center rounded-lg border border-line px-4 text-sm font-semibold" onclick={() => void loadExpenses(budget.id)}>{t('common.retry')}</button></div>
+			{:else if !state?.rows || !state.detail}
+				<div role="status" class="-mx-4 border-t border-line/60 px-4 py-3"><span class="mb-3 block text-sm text-muted">{t('budgets.expenses_loading')}</span>{#each [0, 1, 2] as i (i)}<div class="mb-3 flex items-center gap-3 motion-safe:animate-pulse" aria-hidden="true"><span class="size-10 shrink-0 rounded-full bg-surface2"></span><span class="flex-1 space-y-2"><span class="block h-3 w-2/3 rounded bg-surface2"></span><span class="block h-3 w-1/3 rounded bg-surface2"></span></span><span class="h-4 w-16 rounded bg-surface2"></span></div>{/each}</div>
+			{:else}
+				{@const detail = state.detail}
+				{@const rest = state.all ? 0 : state.rows.length - PAGE}
+				{#if state.rows.length}<ul class="-mx-4 divide-y divide-line/60 border-t border-line/60">{#each state.all ? state.rows : state.rows.slice(0, PAGE) as entry (entry.id)}<li><EntryRow {entry} {category} href="/expenses?entry={entry.id}" /></li>{/each}</ul>{/if}
+				{#if rest > 0}<button type="button" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold" onclick={() => (state.all = true)}><ChevronDown class="size-4" aria-hidden="true" />{t(rest === 1 ? 'budgets.rest_one' : 'budgets.rest', { n: String(rest) })}</button>{/if}
+				<section class="mt-3 rounded-xl border border-line/60 bg-surface p-4"><h4 class="mb-3 font-semibold">{t('budgets.daily')}</h4><DailyBars days={dailyDays(detail.from, detail.to, detail.days)} {today} /></section>
+				<section class="mt-3 rounded-xl border border-line/60 bg-surface p-4"><h4 class="mb-3 font-semibold">{t('budgets.history')}</h4><ul class="space-y-2">{#each detail.history as item (item.month)}<li class="flex justify-between gap-3 text-sm"><span>{historyMonth(item.month)}</span><span class="num text-muted">{money(item.spent)} / {money(item.available)}</span></li>{/each}</ul></section>
+			{/if}
+		</div>
 	</article>
 {/snippet}

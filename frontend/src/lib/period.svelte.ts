@@ -84,6 +84,13 @@ export function currentLabel(timezone = me.timezone, startDay = me.monthStartDay
 	return labelOf(localInputNow(timezone).slice(0, 10), startDay);
 }
 
+/** Local dates `from` to `until` (exclusive), for charts that wrap a month end. */
+export function datesBetween(from: string, until: string): string[] {
+	const out: string[] = [];
+	for (let d = day(from); isoDay(d) < until && out.length <= MAX_DAYS; d = new Date(d.getTime() + 864e5)) out.push(isoDay(d));
+	return out;
+}
+
 /** First visit: the period holding today in the user's timezone. */
 export function initPeriod(timezone: string, startDay = me.monthStartDay): void {
 	if (period.month || period.from) return;

@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
-- The budget detail page (daily spending chart and 12-month history) is gone: the pencil on each budget opens its form, which now holds delete and the carry override.
+- The budget detail page is gone: its daily spending chart and 12-month history now show under the budget's expenses when you expand it, and the pencil opens its form, which holds delete and the carry override.
 - Links to an entry (`?entry=<id>`) open it even when it is outside the listed period or accounts.
 
 ### Fixed

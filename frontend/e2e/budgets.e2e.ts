@@ -96,6 +96,8 @@ test('status_text_warn_over', async ({ page }, info) => {
 	await page.goto('/budgets');
 	await expect(page.getByRole('article', { name: 'E2E warn' })).toContainText('Remaining ₡10.00');
 	await expect(page.getByRole('article', { name: 'E2E over' })).toContainText('Over by ₡10.00');
+	await page.getByRole('article', { name: 'E2E over' }).getByRole('button', { name: 'Show 1 expense' }).click();
+	await expect(page.locator('[data-testid="bar"][data-filled="true"]')).not.toHaveCount(0);
 });
 
 test('carry_to_next_month', async ({ page }, info) => {
@@ -111,8 +113,14 @@ test('carry_to_next_month', async ({ page }, info) => {
 	await previousMonth(page, info);
 	const card = page.getByRole('article', { name: 'E2E carry' });
 	await expect(card).toContainText('₡25.00 · 25 %');
+	await card.getByRole('button', { name: 'Show 1 expense' }).click();
+	await expect(card.getByRole('heading', { name: 'History' }).locator('..')).toContainText('₡25.00 / ₡100.00');
 	await nextMonth(page, info);
 	await expect(card).toContainText(`+ ₡${carry} carried`);
+	// no expenses this month: the history is still reachable
+	await card.getByRole('button', { name: 'Show history' }).click();
+	await expect(card.getByRole('heading', { name: 'History' }).locator('..')).toContainText('₡25.00 / ₡100.00');
+	await expect(card.getByRole('heading', { name: 'Daily spending' })).toBeVisible();
 	await page.getByRole('button', { name: 'Edit E2E carry' }).click();
 	await expect(page.getByText('Carry from previous month')).toBeVisible();
 	await page.getByLabel('Override carry').fill('10.00');
