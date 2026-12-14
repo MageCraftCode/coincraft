@@ -199,13 +199,12 @@
 		await saved();
 	};
 	// "From ⇄ To": this leg's account and the pair leg's, which can be missing (one-sided transfer) when the other account is not visible.
-	function openEntry(e: Schemas['EntryOut']) {
+	function openEntry(e: Schemas['EntryOut'], pair = entries.find((x) => x.id === e.transfer_pair_id)) {
 		if (e.projection) {
 			if (e.rule_id) void openRule(e.rule_id);
 			return;
 		}
 		if (e.kind !== 'transfer') return void (selected = e);
-		const pair = entries.find((x) => x.id === e.transfer_pair_id);
 		const [out, inn] = e.amount.startsWith('-') ? [e, pair] : [pair, e];
 		transfer = { id: e.id, out, inn };
 	}
@@ -223,7 +222,9 @@
 	});
 	async function openLinked(id: string) {
 		try {
-			openEntry(await ok(client.GET('/entries/{id}', { params: { path: { id } } })));
+			const get = (id: string) => ok(client.GET('/entries/{id}', { params: { path: { id } } }));
+			const e = await get(id);
+			openEntry(e, e.transfer_pair_id ? await get(e.transfer_pair_id) : undefined);
 		} catch {
 			// deleted, unshared or a not-yet-recorded occurrence: the list itself is the answer
 		}

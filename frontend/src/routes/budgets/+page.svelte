@@ -2,12 +2,12 @@
 	import { untrack } from 'svelte';
 	import Busy from '#lib/ui/Busy.svelte';
 	import Loader from '#lib/ui/Loader.svelte';
-	import { ChevronDown, ChevronUp, CircleAlert, Pencil, PiggyBank, Plus, RotateCcw, Trash2, X } from '@lucide/svelte';
+	import { ChevronDown, ChevronUp, CircleAlert, Info, Pencil, PiggyBank, Plus, RotateCcw, Trash2, X } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
-	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
+	import { errorText, i18n, t, type Key } from '#lib/i18n.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
 	import { fallbackColors } from '#lib/palette.ts';
-		import { localInputNow } from '#lib/date.ts';
+	import { localInputNow } from '#lib/date.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { bounds, currentLabel, datesBetween, period, plannedQuery, rangeLabel, setMonth, spanText } from '#lib/period.svelte.ts';
 	import DailyBars from '#lib/ui/DailyBars.svelte';
@@ -58,7 +58,12 @@
 			if (mine !== latest) return;
 			budgets = items; total = sum; categories = cats; accounts = listedAccounts.filter((account) => !account.archived); currency = profile.main_currency; today = localInputNow(profile.timezone).slice(0, 10); error = '';
 			for (const budget of items) if (open[budget.id]) void loadExpenses(budget.id);
-		} catch (err) { if (mine === latest) error = errorText(codeOf(err)); }
+		} catch (err) {
+			if (mine !== latest) return;
+			error = errorText(codeOf(err));
+			// cards kept open across a reload offer a retry instead of a skeleton that never ends
+			for (const id in open) if (open[id]) expenses[id] = { failed: true };
+		}
 		finally { if (mine === latest) loading = false; }
 	}
 	async function loadExpenses(id: string) {
@@ -151,15 +156,25 @@
 {#snippet totalCard(sum: Schemas['BudgetTotalOut'])}
 	{@const over = sum.status === 'over'}
 	{@const excess = sum.left.replace('-', '')}
+	{@const within = isZero(sum.available) || sum.available.startsWith('-') ? 0 : 10000 / Math.max(sum.percent, 100)}
 	<section aria-labelledby="budgets-total" class="mb-4 rounded-xl border border-line/60 bg-surface p-4 lg:p-6" data-testid="budgets-total">
 		<div class="flex flex-wrap items-baseline justify-between gap-x-3"><h2 id="budgets-total" class="text-lg font-semibold">{t('budgets.total')}</h2><span class="num text-sm text-muted">{t(sum.budget_count === 1 ? 'budgets.total_count_one' : 'budgets.total_count', { n: String(sum.budget_count), currency })}</span></div>
 		<p class="mt-2 flex flex-wrap items-baseline gap-x-2"><span class="num text-2xl font-semibold lg:text-3xl">{money(sum.spent)}</span><span class="num text-sm text-muted">{t('budgets.total_of', { amount: money(sum.available) })}</span></p>
-		<div class="mt-3 flex h-3.5 overflow-hidden rounded-full bg-surface2" role="progressbar" aria-valuenow={sum.percent} aria-valuemin="0" aria-valuemax="100" aria-label={t(over ? 'budgets.total_bar_over' : 'budgets.total_bar', { percent: String(sum.percent) })}>
+		<div class="mt-3 flex h-3.5 overflow-hidden rounded-full bg-surface2" role="progressbar" aria-valuenow={Math.min(sum.percent, 100)} aria-valuemin="0" aria-valuemax="100" aria-label={t(over ? 'budgets.total_bar_over' : 'budgets.total_bar', { percent: String(sum.percent) })}>
 			<!-- over: the bar is all that was spent, the striped part what exceeds the available amount (percent > 100) -->
-			{#if over}<div class="h-full bg-expf" style="width:{10000 / Math.max(sum.percent, 100)}%"></div><div class="h-full flex-1" style={stripe}></div>{:else}<div class="h-full rounded-full {tone(sum.status)}" style="width:{Math.min(sum.percent, 100)}%"></div>{/if}
+			{#if over}<div class="h-full bg-expf" style="width:{within}%"></div><div class="h-full min-w-1 flex-1" style={stripe}></div>{:else}<div class="h-full rounded-full {tone(sum.status)}" style="width:{Math.min(sum.percent, 100)}%"></div>{/if}
 		</div>
-		<div class="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm"><span class="num text-muted">{sum.percent} %{#if over} · {t('budgets.total_over_count', { n: String(sum.over_count), total: String(sum.budget_count) })}{/if}</span><span class="num inline-flex items-center gap-1 font-semibold {textTone(sum.status)}">{#if over}<CircleAlert class="size-4" aria-hidden="true" />{/if}{leftLabel(sum)}</span></div>
+		<div class="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm"><span class="num text-muted">{sum.percent} %{over ? ` · ${t('budgets.total_over_count', { n: String(sum.over_count), total: String(sum.budget_count) })}` : ''}</span><span class="num inline-flex items-center gap-1 font-semibold {textTone(sum.status)}">{#if over}<CircleAlert class="size-4" aria-hidden="true" />{/if}{leftLabel(sum)}</span></div>
 		{#if over}<p class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"><span class="inline-flex items-center gap-1.5"><span class="inline-block h-2.5 w-4 rounded-sm bg-expf"></span>{t('budgets.within')}</span><span class="inline-flex items-center gap-1.5"><span class="inline-block h-2.5 w-4 rounded-sm" style={stripe}></span>{t('budgets.excess', { amount: money(excess) })}</span></p>{/if}
+		{#if sum.rates.length}
+			<div class="mt-4 flex items-start gap-2.5 border-t border-line/60 pt-3 text-sm">
+				<Info class="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+				<div>
+					<p>{t('budgets.rates')}</p>
+					{#each sum.rates as r (r.currency + r.source)}<p class="num text-muted">{formatMoney('1', r.currency, i18n.lang, 0)} = {formatMoney(r.rate, 'CRC', i18n.lang)} · {t(`fx.source.${r.source}` as Key)} · {r.date}</p>{/each}
+				</div>
+			</div>
+		{/if}
 	</section>
 {/snippet}
 
@@ -176,7 +191,7 @@
 			</div>
 			<button type="button" class="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label={t('budgets.edit_named', { name: budget.name })} disabled={saving} onclick={() => void edit(budget.id)}><Pencil class="size-4" aria-hidden="true" /></button>
 		</div>
-		<div class="mt-3 h-2.5 overflow-hidden rounded-full bg-surface2" role="progressbar" aria-valuenow={budget.percent} aria-valuemin="0" aria-valuemax="100" aria-labelledby="budget-{budget.id}"><div class="h-full rounded-full {tone(budget.status)}" style="width:{Math.min(budget.percent, 100)}%"></div></div>
+		<div class="mt-3 h-2.5 overflow-hidden rounded-full bg-surface2" role="progressbar" aria-valuenow={Math.min(budget.percent, 100)} aria-valuetext="{budget.percent} %" aria-valuemin="0" aria-valuemax="100" aria-labelledby="budget-{budget.id}"><div class="h-full rounded-full {tone(budget.status)}" style="width:{Math.min(budget.percent, 100)}%"></div></div>
 		<div class="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-sm"><span class="num whitespace-nowrap text-muted">{money(budget.spent)} · {budget.percent} %</span><span class="num inline-flex items-center gap-1 font-semibold whitespace-nowrap {textTone(budget.status)}">{#if budget.status === 'over'}<CircleAlert class="size-4" aria-hidden="true" />{/if}{leftLabel(budget)}</span></div>
 		{#if !budget.expense_count}
 			<p class="mt-2 flex min-h-11 items-center gap-2 border-t border-line/60 pt-1 text-sm text-muted"><PiggyBank class="size-4" aria-hidden="true" />{t('budgets.no_expenses')}</p>

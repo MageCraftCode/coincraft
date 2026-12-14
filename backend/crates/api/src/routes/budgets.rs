@@ -91,6 +91,71 @@ pub struct BudgetTotalOut {
     pub status: Status,
     pub budget_count: usize,
     pub over_count: usize,
+    /// The rates behind the foreign-currency expenses counted this month; empty without any. Each
+    /// expense converts at its own date's rate, so this is the newest one per currency and kind.
+    pub rates: Vec<BudgetRateOut>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct BudgetRateOut {
+    pub currency: String,
+    /// Colones per unit of `currency`, as applied.
+    pub rate: String,
+    /// `bccr`, `json`, `hacienda` or `manual` (the rate table's, or typed on the entry).
+    pub source: String,
+    /// `dd/MM/yy`: the rate's day, or the entry's for a rate typed on it.
+    pub date: String,
+}
+
+async fn rates_used(
+    tx: &mut sqlx::PgConnection,
+    tz: &str,
+    expenses: impl Iterator<Item = &ViewEntry>,
+) -> Result<Vec<BudgetRateOut>, AppError> {
+    let mut newest: BTreeMap<(&str, bool), &ViewEntry> = BTreeMap::new();
+    for e in expenses.filter(|e| e.currency != e.main_currency) {
+        let base = if e.currency == "CRC" {
+            &e.main_currency
+        } else {
+            &e.currency
+        };
+        let seen = newest.entry((base, e.fx_override.is_some())).or_insert(e);
+        if seen.occurred_at < e.occurred_at {
+            *seen = e;
+        }
+    }
+    let mut out = Vec::new();
+    for ((base, _), e) in newest {
+        let (rate, source, day) = match e.fx_override {
+            Some(rate) => (
+                rate,
+                "manual".to_string(),
+                crate::tz::local_date(e.occurred_at, &zone(tz)),
+            ),
+            None => {
+                let on = sharing::cr_date(e.occurred_at);
+                let rates = sharing::load_rates_for(tx, on, on, &[base]).await?;
+                let Some((day, hi, lo)) = sharing::rate_at(&rates, base, on) else {
+                    continue;
+                };
+                let source = sqlx::query_scalar!(
+                    "SELECT source FROM fx_rate WHERE base = $1 AND quote = 'CRC' AND day = $2",
+                    base,
+                    day
+                )
+                .fetch_one(&mut *tx)
+                .await?;
+                (if e.currency == "CRC" { lo } else { hi }, source, day)
+            }
+        };
+        out.push(BudgetRateOut {
+            currency: base.to_string(),
+            rate: money::fmt(rate),
+            source,
+            date: crate::dates::fmt_dmy(day),
+        });
+    }
+    Ok(out)
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -511,7 +576,12 @@ pub async fn total(
         spent: sum(|s| s.spent),
         left: sum(|s| s.left),
     };
+    let mut tx = as_user(&st.pool, u.id).await?;
+    let expenses = all.iter().flat_map(|(_, c)| &c.expenses);
+    let rates = rates_used(&mut tx, &u.timezone, expenses).await?;
+    tx.commit().await?;
     Ok(Json(BudgetTotalOut {
+        rates,
         spent: money::fmt2(t.spent),
         available: money::fmt2(t.available),
         left: money::fmt2(t.left),
@@ -1509,7 +1579,7 @@ mod tests {
         let id = budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
         let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
         let rows = ok(&app, &o, Method::GET, &uri, None).await;
-        assert_eq!(amounts(&rows), ["-500.00", "-1000.00"]); // newest first
+        assert_eq!(amounts(&rows), ["-500.0000", "-1000.0000"]); // newest first
         let list = ok(&app, &o, Method::GET, "/api/budgets?month=2026-10", None).await;
         assert_eq!(
             (list[0]["expense_count"].as_u64(), list[0]["spent"].as_str()),
@@ -1539,7 +1609,7 @@ mod tests {
         assert_eq!(
             ok(&app, &o, Method::GET, uri, None).await,
             json!({"spent": "1000.00", "available": "2000.00", "left": "1000.00", "percent": 50,
-                   "status": "ok", "budget_count": 1, "over_count": 0})
+                   "status": "ok", "budget_count": 1, "over_count": 0, "rates": []})
         );
         budget(&app, &o, ocio.clone(), "2026-10", false).await;
         spend(
@@ -1555,7 +1625,7 @@ mod tests {
         assert_eq!(
             ok(&app, &o, Method::GET, uri, None).await,
             json!({"spent": "4500.00", "available": "4000.00", "left": "-500.00", "percent": 112,
-                   "status": "over", "budget_count": 2, "over_count": 1})
+                   "status": "over", "budget_count": 2, "over_count": 1, "rates": []})
         );
     }
 
@@ -1596,7 +1666,7 @@ mod tests {
         let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
         assert_eq!(
             amounts(&ok(&app, &e, Method::GET, &uri, None).await),
-            ["-1000.00"]
+            ["-1000.0000"]
         );
         let share = format!("/api/accounts/{}/shares/{}", fx.acc, fx.editor);
         ok(&app, &o, Method::DELETE, &share, None).await;
@@ -1604,6 +1674,32 @@ mod tests {
         assert_eq!(
             call(&app, &e, Method::GET, &entry, None).await.0,
             StatusCode::NOT_FOUND
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn total_shows_the_rate_behind_a_foreign_expense(pool: PgPool) {
+        sqlx::query!(
+            "INSERT INTO fx_rate (day, base, quote, buy, sell, source)
+             VALUES ('2026-10-09', 'USD', 'CRC', 500, 510, 'bccr')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (app, fx, o) = setup(pool).await;
+        budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
+        let body = json!({"name": "Dolares", "currency": "USD"});
+        let usd = ok(&app, &o, Method::POST, "/api/accounts", Some(body)).await["id"].clone();
+        let body = json!({"account_id": usd, "kind": "expense", "amount": "2",
+                          "category_id": fx.own_cat, "occurred_at": "2026-10-10T12:00:00-06:00",
+                          "idempotency_key": "usd"});
+        ok(&app, &o, Method::POST, "/api/entries", Some(body)).await;
+        let uri = "/api/budgets/total?month=2026-10";
+        let total = ok(&app, &o, Method::GET, uri, None).await;
+        assert_eq!(total["spent"], "2020.00");
+        assert_eq!(
+            total["rates"],
+            json!([{"currency": "USD", "rate": "510.0000", "source": "bccr", "date": "09/10/26"}])
         );
     }
 }

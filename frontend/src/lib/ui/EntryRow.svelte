@@ -21,7 +21,7 @@
 	<span class="grid size-10 shrink-0 place-items-center rounded-full text-white" style="background:{isTransfer ? '#64748b' : (category?.color ?? '#64748b')}"><Icon class="size-5" aria-hidden="true" /></span>
 	<span class="min-w-0 flex-1">
 		<span class="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-			<span class="text-[15px] font-semibold">{name}</span>
+			<span class="text-[15px] font-semibold {href ? 'line-clamp-2 break-words' : ''}">{name}</span>
 			{#if entry.planned}<span class="inline-flex items-center gap-1 rounded-full bg-budf/15 px-2 py-0.5 text-xs font-medium text-bud"><CalendarClock class="size-3.5" aria-hidden="true" />{t('planning.planned')}</span>{/if}
 			{#if freq}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{t(freq === 'weekly' ? 'entry.repeat_weekly' : freq === 'yearly' ? 'entry.repeat_yearly' : 'entry.repeat_monthly')}</span>{/if}
 			{#if entry.projection?.variable}<span class="rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted">{t('lists.variable')}</span>{/if}

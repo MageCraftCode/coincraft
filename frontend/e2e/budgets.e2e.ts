@@ -195,7 +195,7 @@ test('expenses_failure_offers_retry', async ({ page }, info) => {
 	await page.goto('/budgets');
 	await page.getByRole('button', { name: 'Show 1 expense' }).click();
 	await expect(page.getByRole('alert')).toContainText('The expenses could not be loaded');
-	await page.getByRole('button', { name: 'Retry' }).click();
+	await page.getByRole('button', { name: 'Retry', exact: true }).click();
 	await expect(page.getByRole('article', { name: 'E2E retry' }).getByRole('link')).toHaveCount(1);
 });
 

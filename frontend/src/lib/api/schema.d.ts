@@ -2840,6 +2840,15 @@ export interface components {
             limit?: string | null;
             name?: string | null;
         };
+        BudgetRateOut: {
+            currency: string;
+            /** @description `dd/MM/yy`: the rate's day, or the entry's for a rate typed on it. */
+            date: string;
+            /** @description Colones per unit of `currency`, as applied. */
+            rate: string;
+            /** @description `bccr`, `json`, `hacienda` or `manual` (the rate table's, or typed on the entry). */
+            source: string;
+        };
         /** @description All of the month's budgets added up, in the viewer's main currency. */
         BudgetTotalOut: {
             available: string;
@@ -2849,6 +2858,11 @@ export interface components {
             over_count: number;
             /** Format: int64 */
             percent: number;
+            /**
+             * @description The rates behind the foreign-currency expenses counted this month; empty without any. Each
+             *     expense converts at its own date's rate, so this is the newest one per currency and kind.
+             */
+            rates: components["schemas"]["BudgetRateOut"][];
             spent: string;
             status: components["schemas"]["Status"];
         };

@@ -8394,6 +8394,32 @@
         },
         "additionalProperties": false
       },
+      "BudgetRateOut": {
+        "type": "object",
+        "required": [
+          "currency",
+          "rate",
+          "source",
+          "date"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "`dd/MM/yy`: the rate's day, or the entry's for a rate typed on it."
+          },
+          "rate": {
+            "type": "string",
+            "description": "Colones per unit of `currency`, as applied."
+          },
+          "source": {
+            "type": "string",
+            "description": "`bccr`, `json`, `hacienda` or `manual` (the rate table's, or typed on the entry)."
+          }
+        }
+      },
       "BudgetTotalOut": {
         "type": "object",
         "description": "All of the month's budgets added up, in the viewer's main currency.",
@@ -8404,7 +8430,8 @@
           "percent",
           "status",
           "budget_count",
-          "over_count"
+          "over_count",
+          "rates"
         ],
         "properties": {
           "available": {
@@ -8425,6 +8452,13 @@
           "percent": {
             "type": "integer",
             "format": "int64"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetRateOut"
+            },
+            "description": "The rates behind the foreign-currency expenses counted this month; empty without any. Each\nexpense converts at its own date's rate, so this is the newest one per currency and kind."
           },
           "spent": {
             "type": "string"
