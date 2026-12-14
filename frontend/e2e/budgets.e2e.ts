@@ -82,7 +82,7 @@ test('create_budget_with_hint', async ({ page }, info) => {
 	const saved = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/api/budgets'));
 	await page.getByRole('button', { name: 'Save' }).click();
 	expect((await saved).postDataJSON()).toMatchObject({ account_ids: [account.id] });
-	await expect(page.getByRole('button', { name: /E2E food/ })).toBeVisible();
+	await expect(page.getByRole('article', { name: 'E2E food' })).toBeVisible();
 });
 
 test('status_text_warn_over', async ({ page }, info) => {
@@ -94,10 +94,8 @@ test('status_text_warn_over', async ({ page }, info) => {
 	await entry(warn.id, '90.00');
 	await entry(over.id, '110.00');
 	await page.goto('/budgets');
-	await expect(page.getByRole('button', { name: 'E2E warn' })).toContainText('Remaining ₡10.00');
-	await expect(page.getByRole('button', { name: 'E2E over' })).toContainText('Over by ₡10.00');
-	await page.getByRole('button', { name: 'E2E over' }).click();
-	await expect(page.locator('[data-testid="bar"][data-filled="true"]')).not.toHaveCount(0);
+	await expect(page.getByRole('article', { name: 'E2E warn' })).toContainText('Remaining ₡10.00');
+	await expect(page.getByRole('article', { name: 'E2E over' })).toContainText('Over by ₡10.00');
 });
 
 test('carry_to_next_month', async ({ page }, info) => {
@@ -111,12 +109,15 @@ test('carry_to_next_month', async ({ page }, info) => {
 	await entry(food.id, spent, dateIn(previous));
 	await page.goto('/budgets');
 	await previousMonth(page, info);
-	await page.getByRole('button', { name: 'E2E carry' }).click();
-	await expect(page.getByRole('heading', { name: 'History' }).locator('..')).toContainText('₡25.00 / ₡100.00');
+	const card = page.getByRole('article', { name: 'E2E carry' });
+	await expect(card).toContainText('₡25.00 · 25 %');
 	await nextMonth(page, info);
-	await page.getByRole('button', { name: 'E2E carry' }).click();
+	await expect(card).toContainText(`+ ₡${carry} carried`);
+	await page.getByRole('button', { name: 'Edit E2E carry' }).click();
 	await expect(page.getByText('Carry from previous month')).toBeVisible();
-	await expect(page.getByText(`₡${carry}`, { exact: true })).toBeVisible();
+	await page.getByLabel('Override carry').fill('10.00');
+	await page.getByRole('button', { name: 'Save carry' }).click();
+	await expect(card).toContainText('+ ₡10.00 carried');
 });
 
 test('edit_limit_keeps_past_month', async ({ page }, info) => {
@@ -126,8 +127,7 @@ test('edit_limit_keeps_past_month', async ({ page }, info) => {
 	const created = await budget('E2E edit', food.id, '100.00', { start_month: previous });
 	await entry(food.id, '25.00', dateIn(previous));
 	await page.goto('/budgets');
-	await page.getByRole('button', { name: 'E2E edit' }).click();
-	await page.getByRole('button', { name: 'Edit budget' }).click();
+	await page.getByRole('button', { name: 'Edit E2E edit' }).click();
 	await page.getByLabel('Monthly limit').fill('200.00');
 	await page.getByRole('button', { name: 'Save' }).click();
 	const response = await page.request.get(`/api/budgets/${created.id}?month=${currentMonth()}`, { headers: { origin: origin(info) } });
@@ -142,11 +142,81 @@ test('budgets_390_no_hscroll', async ({ page }, info) => {
 	await budget('E2E mobile', food.id, '100.00');
 	await entry(food.id, '10.00');
 	await page.goto('/budgets');
-	await expect(page.getByRole('button', { name: 'E2E mobile' })).toBeVisible();
+	await expect(page.getByRole('article', { name: 'E2E mobile' })).toBeVisible();
 	await noHorizontalScroll(page);
 	await page.getByRole('button', { name: 'New budget' }).click();
 	await noHorizontalScroll(page);
 	await page.getByRole('button', { name: 'Back to budgets' }).click();
-	await page.getByRole('button', { name: 'E2E mobile' }).click();
+	await page.getByRole('button', { name: 'Show 1 expense' }).click();
+	await expect(page.getByRole('link', { name: /E2E mobile/ })).toBeVisible();
 	await noHorizontalScroll(page);
+});
+
+test('expenses_open_in_place_and_link_to_the_entry', async ({ page }, info) => {
+	const { category, entry, budget } = await setup(page, info, 'list');
+	const food = await category('E2E list');
+	const other = await category('E2E other');
+	const idle = await category('E2E idle');
+	await budget('E2E list', food.id, '1000.00', { start_month: month(-1) });
+	await budget('E2E idle', idle.id, '100.00');
+	for (let i = 1; i <= 12; i++) await entry(food.id, `${i}.00`);
+	await entry(other.id, '999.00');
+	const old = (await entry(food.id, '77.00', dateIn(month(-1)))) as { id: string };
+	await page.goto('/budgets');
+	const card = page.getByRole('article', { name: 'E2E list' });
+	await expect(page.getByRole('article', { name: 'E2E idle' })).toContainText('No expenses this month');
+	await expect(card.getByRole('link')).toHaveCount(0);
+	await card.getByRole('button', { name: 'Show 12 expenses' }).click();
+	await expect(card.getByRole('link')).toHaveCount(10);
+	await card.getByRole('button', { name: 'Show the remaining 2 expenses' }).click();
+	await expect(card.getByRole('link')).toHaveCount(12);
+	await noHorizontalScroll(page);
+	await card.getByRole('link').filter({ hasText: '₡12.00' }).click();
+	await expect(page.getByRole('dialog', { name: 'Edit entry' }).getByLabel('Amount')).toHaveValue('12.00');
+	// an entry outside the listed period opens too
+	await page.goto(`/expenses?entry=${old.id}`);
+	await expect(page.getByRole('dialog', { name: 'Edit entry' }).getByLabel('Amount')).toHaveValue('77.00');
+});
+
+test('expenses_failure_offers_retry', async ({ page }, info) => {
+	const { category, entry, budget } = await setup(page, info, 'retry');
+	const food = await category('E2E retry');
+	await budget('E2E retry', food.id, '100.00');
+	await entry(food.id, '10.00');
+	await page.route('**/api/budgets/*/expenses*', (route) => route.abort(), { times: 1 });
+	await page.goto('/budgets');
+	await page.getByRole('button', { name: 'Show 1 expense' }).click();
+	await expect(page.getByRole('alert')).toContainText('The expenses could not be loaded');
+	await page.getByRole('button', { name: 'Retry' }).click();
+	await expect(page.getByRole('article', { name: 'E2E retry' }).getByRole('link')).toHaveCount(1);
+});
+
+test('total_shows_excess_only_over_the_limit', async ({ page }, info) => {
+	const { category, entry, budget } = await setup(page, info, 'total');
+	const food = await category('E2E food');
+	const fun = await category('E2E fun');
+	await budget('E2E food', food.id, '100.00');
+	await budget('E2E fun', fun.id, '100.00');
+	await entry(food.id, '150.00');
+	await page.goto('/budgets');
+	const total = page.getByTestId('budgets-total');
+	await expect(total).toContainText('spent of ₡200.00 available');
+	await expect(total).toContainText('Remaining ₡50.00');
+	await expect(total).not.toContainText('Excess');
+	await entry(fun.id, '80.00');
+	await page.reload();
+	await expect(total).toContainText('Over by ₡30.00');
+	await expect(total).toContainText('Excess ₡30.00');
+	await noHorizontalScroll(page);
+});
+
+test('delete_from_the_edit_form', async ({ page }, info) => {
+	const { category, budget } = await setup(page, info, 'delete');
+	const food = await category('E2E delete');
+	await budget('E2E delete', food.id, '100.00');
+	await page.goto('/budgets');
+	await page.getByRole('button', { name: 'Edit E2E delete' }).click();
+	page.once('dialog', (dialog) => void dialog.accept());
+	await page.getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByText('No budgets yet.')).toBeVisible();
 });

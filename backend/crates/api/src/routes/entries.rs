@@ -620,6 +620,19 @@ pub async fn list(
     ))
 }
 
+/// `GET /api/entries/{id}`: one entry, for links that point outside the listed period.
+#[utoipa::path(get, path = "/entries/{id}", params(("id" = Uuid, Path)), responses((status = 200, body = EntryOut)))]
+pub async fn get_one(
+    State(st): State<AppState>,
+    u: AuthUser,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<EntryOut>, AppError> {
+    let mut tx = as_user(&st.pool, u.id).await?;
+    let e = view_one(&mut tx, id, &u.timezone).await?;
+    tx.commit().await?;
+    Ok(Json(e))
+}
+
 /// A rule occurrence not created yet (the job makes the entry on its day); the lists show it as planned.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ProjectedOut {

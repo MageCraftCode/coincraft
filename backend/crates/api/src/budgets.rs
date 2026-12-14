@@ -126,8 +126,35 @@ impl MonthState {
 }
 
 // shortcut: entries without an FX rate (Count::MissingRate) are left out, unflagged like a new account's; expose a count if it matters.
-/// What a budget spent per local day: expenses of `category` (the viewer's id, as shown on the
-/// entry) in `accounts` (all when None), counted exactly like Resumen.
+/// The one rule for what a budget counts: expenses of `category` (the viewer's id, as shown on the
+/// entry) in `accounts` (all when None), counted exactly like Resumen. Yields the entry, its local
+/// day and its positive amount in the viewer's main currency.
+pub fn counted<'a>(
+    entries: &'a [ViewEntry],
+    category: Uuid,
+    accounts: Option<&'a [Uuid]>,
+    zone: &'a crate::tz::Tz,
+    now: OffsetDateTime,
+    include_planned: bool,
+) -> impl Iterator<Item = (&'a ViewEntry, Date, Decimal)> + 'a {
+    entries.iter().filter_map(move |e| {
+        if e.category.as_ref().map(|c| c.id) != Some(category)
+            || accounts.is_some_and(|a| !a.contains(&e.account_id))
+        {
+            return None;
+        }
+        match count(e, zone, now, include_planned) {
+            Count::Counted {
+                day,
+                expense: true,
+                amount,
+            } => Some((e, day, amount)),
+            _ => None,
+        }
+    })
+}
+
+/// What a budget spent per local day: `counted`, added up.
 pub fn spent_by_day(
     entries: &[ViewEntry],
     category: Uuid,
@@ -137,20 +164,8 @@ pub fn spent_by_day(
     include_planned: bool,
 ) -> Vec<(Date, Decimal)> {
     let mut days: BTreeMap<Date, Decimal> = BTreeMap::new();
-    for e in entries {
-        if e.category.as_ref().map(|c| c.id) != Some(category)
-            || accounts.is_some_and(|a| !a.contains(&e.account_id))
-        {
-            continue;
-        }
-        if let Count::Counted {
-            day,
-            expense: true,
-            amount,
-        } = count(e, zone, now, include_planned)
-        {
-            *days.entry(day).or_default() += amount;
-        }
+    for (_, day, amount) in counted(entries, category, accounts, zone, now, include_planned) {
+        *days.entry(day).or_default() += amount;
     }
     days.into_iter().collect()
 }

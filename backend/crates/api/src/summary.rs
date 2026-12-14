@@ -523,6 +523,14 @@ mod tests {
                 .map(|x| x.1)
                 .sum();
             assert_eq!(spent, dd(expenses), "spent_by_day {on}");
+            // the rows a budget lists are the ones it sums
+            let rows: Vec<_> = crate::budgets::counted(&e, a, None, &zone, now, on).collect();
+            let listed: Decimal = rows.iter().map(|r| r.2).sum();
+            assert_eq!(
+                (listed, rows.len()),
+                (dd(expenses), if on { 4 } else { 2 }),
+                "counted {on}"
+            );
         }
     }
 }

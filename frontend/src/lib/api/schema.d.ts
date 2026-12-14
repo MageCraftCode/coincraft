@@ -1099,6 +1099,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/budgets/total": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /api/budgets/total?month=`: spent against available over the budgets the list shows. */
+        get: operations["get_budgets_total"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/budgets/{id}": {
         parameters: {
             query?: never;
@@ -1134,6 +1151,23 @@ export interface paths {
          *     of that month by hand.
          */
         put: operations["put_budgets_id_carry"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budgets/{id}/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /api/budgets/{id}/expenses?month=`: the entries counted in that month's `spent`, newest first. */
+        get: operations["get_budgets_id_expenses"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1222,7 +1256,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** `GET /api/entries/{id}`: one entry, for links that point outside the listed period. */
+        get: operations["get_entries_id"];
         put?: never;
         post?: never;
         /**
@@ -2776,6 +2811,8 @@ export interface components {
             /** @description Carried in from earlier months (signed). */
             carry: string;
             category: components["schemas"]["CategoryRef"];
+            /** @description Expenses counted in `spent` this month (`GET /budgets/{id}/expenses`). */
+            expense_count: number;
             /** @description Local dates `YYYY-MM-DD` of the financial period shown; `to` is exclusive. */
             from: string;
             /** Format: uuid */
@@ -2802,6 +2839,18 @@ export interface components {
             /** @description New limit from the current month on; earlier months keep theirs. */
             limit?: string | null;
             name?: string | null;
+        };
+        /** @description All of the month's budgets added up, in the viewer's main currency. */
+        BudgetTotalOut: {
+            available: string;
+            budget_count: number;
+            /** @description `available - spent`, negative when overspent. */
+            left: string;
+            over_count: number;
+            /** Format: int64 */
+            percent: number;
+            spent: string;
+            status: components["schemas"]["Status"];
         };
         CarryIn: {
             /** @description Replaces the computed carry of that month; null removes the override. */
@@ -7071,6 +7120,39 @@ export interface operations {
             };
         };
     };
+    get_budgets_total: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`: the financial period starting in that month; the current period when absent. */
+                month?: string;
+                /** @description Include planned expenses in period spending. */
+                include_planned?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTotalOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_budgets_id: {
         parameters: {
             query?: {
@@ -7194,6 +7276,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_budgets_id_expenses: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`: the financial period starting in that month; the current period when absent. */
+                month?: string;
+                /** @description Include planned expenses in period spending. */
+                include_planned?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryOut"][];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */
@@ -7436,6 +7553,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectedOut"][];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_entries_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */
