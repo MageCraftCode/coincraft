@@ -8458,7 +8458,7 @@
             "items": {
               "$ref": "#/components/schemas/BudgetRateOut"
             },
-            "description": "The rates behind the foreign-currency expenses counted this month; empty without any. Each\nexpense converts at its own date's rate, so this is the newest one per currency and kind."
+            "description": "The rates behind the foreign-currency expenses counted this month; empty without any. Each\nexpense converts at its own date's rate, so this is the newest one per currency and source."
           },
           "spent": {
             "type": "string"

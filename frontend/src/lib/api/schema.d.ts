@@ -2860,7 +2860,7 @@ export interface components {
             percent: number;
             /**
              * @description The rates behind the foreign-currency expenses counted this month; empty without any. Each
-             *     expense converts at its own date's rate, so this is the newest one per currency and kind.
+             *     expense converts at its own date's rate, so this is the newest one per currency and source.
              */
             rates: components["schemas"]["BudgetRateOut"][];
             spent: string;
