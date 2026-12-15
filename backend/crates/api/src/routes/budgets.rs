@@ -4,7 +4,7 @@
 use crate::{
     AppState,
     budgets::{Level, MonthState, chain, counted, spent_by_day},
-    db::{as_user, as_user_snapshot},
+    db::{act_as, as_user, as_user_snapshot},
     error::{ApiJson, ApiPath, ApiQuery, AppError},
     money,
     period::{label_of, period_bounds, period_start},
@@ -12,11 +12,12 @@ use crate::{
     session::{AuthUser, PlanUser, SessionUser},
     sharing::{self, Filter, ViewEntry},
     state::{local_date, local_midnight},
+    summary::{Count, count},
 };
 use axum::{Json, extract::State, http::StatusCode};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -76,8 +77,15 @@ pub struct BudgetOut {
     /// Whole percent of `available` spent.
     pub percent: i64,
     pub status: Status,
-    /// Expenses counted in `spent` this month (`GET /budgets/{id}/expenses`).
+    /// Expenses counted in `spent` this month: the rows of `GET /budgets/{id}/expenses` plus, on a shared
+    /// budget, the ones on accounts the viewer cannot see.
     pub expense_count: usize,
+    /// The currency of every amount: the owner's main currency.
+    pub currency: String,
+    /// Someone else owns it and shared it with the viewer, read-only.
+    pub shared: bool,
+    /// The owner's name, only on a shared budget.
+    pub owner_name: Option<String>,
 }
 
 /// All of the month's budgets added up, in the viewer's main currency.
@@ -91,6 +99,8 @@ pub struct BudgetTotalOut {
     pub status: Status,
     pub budget_count: usize,
     pub over_count: usize,
+    /// How many of the budgets are shared with the viewer.
+    pub shared_count: usize,
     /// The rates behind the foreign-currency expenses counted this month; empty without any. Each
     /// expense converts at its own date's rate, so this is the newest one per currency and source.
     pub rates: Vec<BudgetRateOut>,
@@ -471,17 +481,18 @@ fn status(s: &MonthState) -> Status {
     }
 }
 
-fn out(b: &Budget, s: &MonthState, expense_count: usize, start_day: u32) -> BudgetOut {
-    let (from, to) = period_bounds(s.month.year(), s.month.month() as u32, start_day)
+fn out(r: &Row, s: &MonthState) -> BudgetOut {
+    let (from, to) = period_bounds(s.month.year(), s.month.month() as u32, r.start_day)
         .unwrap_or((s.month, s.month));
+    let hidden = r.shared.as_ref().map_or(0, |x| x.hidden.count);
     BudgetOut {
         from: from.to_string(),
         to: to.to_string(),
-        id: b.id,
-        name: b.name.clone(),
+        id: r.b.id,
+        name: r.b.name.clone(),
         category: CategoryRef {
-            id: b.category_id,
-            name: b.category_name.clone(),
+            id: r.b.category_id,
+            name: r.b.category_name.clone(),
         },
         carry: money::fmt2(s.carry),
         limit: money::fmt2(s.limit),
@@ -490,7 +501,10 @@ fn out(b: &Budget, s: &MonthState, expense_count: usize, start_day: u32) -> Budg
         left: money::fmt2(s.left),
         percent: s.percent(),
         status: status(s),
-        expense_count,
+        expense_count: r.c.expenses.len() + hidden,
+        currency: r.currency.clone(),
+        shared: r.shared.is_some(),
+        owner_name: r.shared.as_ref().map(|x| x.owner_name.clone()),
     }
 }
 
@@ -512,32 +526,180 @@ fn month_of(q: &MonthQuery, u: &AuthUser, now: OffsetDateTime) -> Result<Date, A
     }
 }
 
-/// The budgets (one, or all started by that month) with their math for the queried month.
-async fn month_budgets(
+/// Expenses of a shared budget on accounts the viewer cannot see: only how many and their sum.
+struct Hidden {
+    count: usize,
+    amount: Decimal,
+}
+
+struct Sharing {
+    owner_name: String,
+    hidden: Hidden,
+}
+
+/// A budget as the viewer sees it, their own or one shared with them.
+struct Row {
+    b: Budget,
+    /// On a shared budget `c.expenses` keeps only the counted entries on accounts the viewer can see,
+    /// in the OWNER's view: used for their ids and rates, never sent as they are.
+    c: Computed,
+    /// The financial period shown, and the settings it is cut with (the owner's on a shared budget).
+    month: Date,
+    start_day: u32,
+    tz: String,
+    currency: String,
+    shared: Option<Sharing>,
+}
+
+/// The owner's side of a grant, computed under the owner's identity (`act_as`), and only here. What
+/// leaves is what the viewer may see: the month states and days (aggregates), the counted entries on
+/// accounts the viewer can see, and for the rest a count and a sum. `tx` is the viewer's.
+async fn shared_rows(
+    tx: &mut sqlx::PgConnection,
+    u: &AuthUser,
+    id: Option<Uuid>,
+    q: &MonthQuery,
+    back: i32,
+    now: OffsetDateTime,
+) -> Result<Vec<Row>, AppError> {
+    let grants: Vec<(Uuid, Uuid)> = sqlx::query!(
+        r#"SELECT s.budget_id AS "budget_id!", pw_budget_owner(s.budget_id) AS owner_id
+           FROM budget_share s WHERE s.user_id = pw_uid() AND ($1::uuid IS NULL OR s.budget_id = $1)
+           ORDER BY s.created_at, s.budget_id"#,
+        id
+    )
+    .fetch_all(&mut *tx)
+    .await?
+    .into_iter()
+    .filter_map(|g| g.owner_id.map(|o| (g.budget_id, o)))
+    .collect();
+    if grants.is_empty() {
+        return Ok(vec![]);
+    }
+    let planned = q.include_planned.unwrap_or(false);
+    // the viewer's own RLS decides which accounts are theirs to see
+    let seen: HashSet<Uuid> = sqlx::query_scalar!(r#"SELECT id AS "id!" FROM account"#)
+        .fetch_all(&mut *tx)
+        .await?
+        .into_iter()
+        .collect();
+    let mut rows = Vec::new();
+    for (bud, owner) in grants {
+        let o = sqlx::query!(
+            r#"SELECT COALESCE(NULLIF(display_name, ''), split_part(email, '@', 1)) AS "name!",
+                      timezone, month_start_day, main_currency FROM app_user WHERE id = $1"#,
+            owner
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let start_day = o.month_start_day as u32;
+        let month = match q.month.as_deref() {
+            Some(m) => parse_month(m)?,
+            None => this_month(now, &o.timezone, start_day),
+        };
+        act_as(&mut *tx, owner).await?;
+        let owned = async {
+            let bs = load(&mut *tx, Some(bud)).await?;
+            let c = compute(
+                &mut *tx,
+                &o.timezone,
+                start_day,
+                now,
+                &bs,
+                plus_months(month, -back)?..=month,
+                planned,
+            )
+            .await?;
+            Ok::<_, AppError>(bs.into_iter().zip(c).next())
+        }
+        .await;
+        act_as(&mut *tx, u.id).await?;
+        let Some((mut b, mut c)) = owned? else {
+            continue;
+        };
+        let zone = zone(&o.timezone);
+        let (visible, hidden): (Vec<_>, Vec<_>) = std::mem::take(&mut c.expenses)
+            .into_iter()
+            .partition(|e| seen.contains(&e.account_id));
+        let amount = hidden
+            .iter()
+            .map(|e| match count(e, &zone, now, planned) {
+                Count::Counted { amount, .. } => amount,
+                _ => Decimal::ZERO,
+            })
+            .sum();
+        c.expenses = visible;
+        // the owner's account ids are theirs to know
+        b.account_ids = None;
+        rows.push(Row {
+            b,
+            c,
+            month,
+            start_day,
+            tz: o.timezone,
+            currency: o.main_currency,
+            shared: Some(Sharing {
+                owner_name: o.name,
+                hidden: Hidden {
+                    count: hidden.len(),
+                    amount,
+                },
+            }),
+        });
+    }
+    Ok(rows)
+}
+
+/// The caller's budgets (one, or all started by the queried month) with their math, then the ones
+/// shared with them; `back` earlier months are computed too (history).
+async fn gather(
     st: &AppState,
     u: &AuthUser,
     id: Option<Uuid>,
     q: &MonthQuery,
-) -> Result<Vec<(Budget, Computed)>, AppError> {
+    back: i32,
+) -> Result<Vec<Row>, AppError> {
     let now = OffsetDateTime::now_utc();
     let month = month_of(q, u, now)?;
     let mut tx = as_user_snapshot(&st.pool, u.id).await?;
+    let currency = sqlx::query_scalar!("SELECT main_currency FROM app_user WHERE id = $1", u.id)
+        .fetch_one(&mut *tx)
+        .await?;
     let bs = load(&mut tx, id).await?;
-    if id.is_some() && bs.is_empty() {
-        return Err(AppError::NotFound);
-    }
     let comp = compute(
         &mut tx,
         &u.timezone,
         u.month_start_day,
         now,
         &bs,
-        month..=month,
+        plus_months(month, -back)?..=month,
         q.include_planned.unwrap_or(false),
     )
     .await?;
+    let mut rows: Vec<Row> = bs
+        .into_iter()
+        .zip(comp)
+        .map(|(b, c)| Row {
+            b,
+            c,
+            month,
+            start_day: u.month_start_day,
+            tz: u.timezone.clone(),
+            currency: currency.clone(),
+            shared: None,
+        })
+        .collect();
+    // an id is the caller's own or a grant, never both: a budget owner cannot share with themself
+    if rows.is_empty() {
+        rows = shared_rows(&mut tx, u, id, q, back, now).await?;
+    } else if id.is_none() {
+        rows.extend(shared_rows(&mut tx, u, None, q, back, now).await?);
+    }
     tx.commit().await?;
-    Ok(bs.into_iter().zip(comp).collect())
+    if id.is_some() && rows.is_empty() {
+        return Err(AppError::NotFound);
+    }
+    Ok(rows)
 }
 
 /// `GET /api/budgets?month=YYYY-MM`: the budgets that have started by that month.
@@ -548,43 +710,91 @@ pub async fn list(
     ApiQuery(q): ApiQuery<MonthQuery>,
 ) -> Result<Json<Vec<BudgetOut>>, AppError> {
     Ok(Json(
-        month_budgets(&st, &u, None, &q)
+        gather(&st, &u, None, &q, 0)
             .await?
             .iter()
-            .filter_map(|(b, c)| {
-                Some(out(
-                    b,
-                    c.states.last()?,
-                    c.expenses.len(),
-                    u.month_start_day,
-                ))
-            })
+            .filter_map(|r| Some(out(r, r.c.states.last()?)))
             .collect(),
     ))
 }
 
-/// `GET /api/budgets/total?month=`: spent against available over the budgets the list shows.
+/// `GET /api/budgets/total?month=`: spent against available over the budgets the list shows, in the
+/// viewer's main currency (a shared budget in another currency at the latest rate).
 #[utoipa::path(get, path = "/budgets/total", params(MonthQuery), responses((status = 200, body = BudgetTotalOut)))]
 pub async fn total(
     State(st): State<AppState>,
     u: AuthUser,
     ApiQuery(q): ApiQuery<MonthQuery>,
 ) -> Result<Json<BudgetTotalOut>, AppError> {
-    let all = month_budgets(&st, &u, None, &q).await?;
-    let states: Vec<&MonthState> = all.iter().filter_map(|(_, c)| c.states.last()).collect();
-    let sum = |f: fn(&MonthState) -> Decimal| states.iter().map(|s| f(s)).sum::<Decimal>();
+    let all = gather(&st, &u, None, &q, 0).await?;
+    let now = OffsetDateTime::now_utc();
+    let mut tx = as_user(&st.pool, u.id).await?;
+    let main = sqlx::query_scalar!("SELECT main_currency FROM app_user WHERE id = $1", u.id)
+        .fetch_one(&mut *tx)
+        .await?;
+    let today = sharing::cr_date(now);
+    let table = sharing::load_rates(&mut tx, today, today).await?;
+    let mut rates =
+        rates_used(&mut tx, &u.timezone, all.iter().flat_map(|r| &r.c.expenses)).await?;
+    let mut states: Vec<MonthState> = Vec::new();
+    for r in &all {
+        let Some(s) = r.c.states.last() else { continue };
+        if r.currency == main {
+            states.push(s.clone());
+            continue;
+        }
+        // shortcut: only CRC<->USD/EUR pairs convert; a budget without a rate is left out of the total.
+        let rate = sharing::latest_rate(&table, &r.currency, &main);
+        let to = |a: Decimal| money::convert(a, &r.currency, &main, None, rate);
+        let (Some(limit), Some(carry), Some(spent)) = (to(s.limit), to(s.carry), to(s.spent))
+        else {
+            continue;
+        };
+        let base = if r.currency == "CRC" {
+            &main
+        } else {
+            &r.currency
+        };
+        if let Some((day, hi, lo)) = sharing::rate_at(&table, base, today) {
+            let source = sqlx::query_scalar!(
+                "SELECT source FROM fx_rate WHERE base = $1 AND quote = 'CRC' AND day = $2",
+                base,
+                day
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            if !rates
+                .iter()
+                .any(|x| x.currency == *base && x.source == source)
+            {
+                rates.push(BudgetRateOut {
+                    currency: base.clone(),
+                    rate: money::fmt(if r.currency == "CRC" { lo } else { hi }),
+                    source,
+                    date: crate::dates::fmt_dmy(day),
+                });
+            }
+        }
+        let available = limit + carry;
+        states.push(MonthState {
+            month: s.month,
+            limit,
+            carry,
+            available,
+            spent,
+            left: available - spent,
+        });
+    }
+    tx.commit().await?;
+    let sum = |f: fn(&MonthState) -> Decimal| states.iter().map(f).sum::<Decimal>();
     let t = MonthState {
-        month: month_of(&q, &u, OffsetDateTime::now_utc())?,
+        month: month_of(&q, &u, now)?,
         limit: sum(|s| s.limit),
         carry: sum(|s| s.carry),
         available: sum(|s| s.available),
         spent: sum(|s| s.spent),
         left: sum(|s| s.left),
     };
-    let mut tx = as_user(&st.pool, u.id).await?;
-    let expenses = all.iter().flat_map(|(_, c)| &c.expenses);
-    let rates = rates_used(&mut tx, &u.timezone, expenses).await?;
-    tx.commit().await?;
     Ok(Json(BudgetTotalOut {
         rates,
         spent: money::fmt2(t.spent),
@@ -594,29 +804,87 @@ pub async fn total(
         status: status(&t),
         budget_count: states.len(),
         over_count: states.iter().filter(|s| s.level() == Level::Over).count(),
+        shared_count: all.iter().filter(|r| r.shared.is_some()).count(),
     }))
 }
 
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct HiddenOut {
+    pub count: usize,
+    /// Their sum in the budget's currency, 2 decimals.
+    pub amount: String,
+    pub currency: String,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct BudgetExpensesOut {
+    /// The counted expenses the viewer can see, newest first.
+    pub items: Vec<EntryOut>,
+    /// A shared budget's expenses on accounts the viewer cannot see: how many and their sum, nothing else.
+    pub hidden: Option<HiddenOut>,
+}
+
 /// `GET /api/budgets/{id}/expenses?month=`: the entries counted in that month's `spent`, newest first.
-#[utoipa::path(get, path = "/budgets/{id}/expenses", params(("id" = Uuid, Path), MonthQuery), responses((status = 200, body = Vec<EntryOut>)))]
+#[utoipa::path(get, path = "/budgets/{id}/expenses", params(("id" = Uuid, Path), MonthQuery), responses((status = 200, body = BudgetExpensesOut)))]
 pub async fn expenses(
     State(st): State<AppState>,
     u: AuthUser,
     ApiPath(id): ApiPath<Uuid>,
     ApiQuery(q): ApiQuery<MonthQuery>,
-) -> Result<Json<Vec<EntryOut>>, AppError> {
+) -> Result<Json<BudgetExpensesOut>, AppError> {
     let now = OffsetDateTime::now_utc();
-    let (_, c) = month_budgets(&st, &u, Some(id), &q)
+    let r = gather(&st, &u, Some(id), &q, 0)
         .await?
         .pop()
         .ok_or(AppError::NotFound)?;
-    Ok(Json(
-        c.expenses
+    let Some(shared) = &r.shared else {
+        return Ok(Json(BudgetExpensesOut {
+            items: r
+                .c
+                .expenses
+                .into_iter()
+                .rev()
+                .map(|e| EntryOut::new(e, &u.timezone, now))
+                .collect(),
+            hidden: None,
+        }));
+    };
+    // The owner's view only named which entries count; each is read again as the viewer sees it.
+    let counted: HashSet<Uuid> = r.c.expenses.iter().map(|e| e.id).collect();
+    let (Some(from), Some(to)) = (
+        local_midnight(period_start(r.month, r.start_day), &r.tz),
+        plus_months(r.month, 1)
+            .ok()
+            .and_then(|m| local_midnight(period_start(m, r.start_day), &r.tz)),
+    ) else {
+        return Err(AppError::Validation("invalid_date"));
+    };
+    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
+    let entries = super::planned_entries::load(
+        &mut tx,
+        &Filter {
+            from: Some(from),
+            to: Some(to),
+            ..Filter::default()
+        },
+        now,
+        Some(q.include_planned.unwrap_or(false)),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(BudgetExpensesOut {
+        items: entries
             .into_iter()
             .rev()
+            .filter(|e| counted.contains(&e.id))
             .map(|e| EntryOut::new(e, &u.timezone, now))
             .collect(),
-    ))
+        hidden: (shared.hidden.count > 0).then(|| HiddenOut {
+            count: shared.hidden.count,
+            amount: money::fmt2(shared.hidden.amount),
+            currency: r.currency.clone(),
+        }),
+    }))
 }
 
 /// `GET /api/budgets/{id}?month=`: the month plus its days and 12 months of history.
@@ -627,46 +895,31 @@ pub async fn get_one(
     ApiPath(id): ApiPath<Uuid>,
     ApiQuery(q): ApiQuery<MonthQuery>,
 ) -> Result<Json<BudgetDetail>, AppError> {
-    let now = OffsetDateTime::now_utc();
-    let month = match q.month.as_deref() {
-        Some(m) => parse_month(m)?,
-        None => this_month(now, &u.timezone, u.month_start_day),
-    };
-    let mut tx = as_user_snapshot(&st.pool, u.id).await?;
-    let bs = load(&mut tx, Some(id)).await?;
-    let b = bs.first().ok_or(AppError::NotFound)?;
-    let c = compute(
-        &mut tx,
-        &u.timezone,
-        u.month_start_day,
-        now,
-        &bs,
-        plus_months(month, -11)?..=month,
-        q.include_planned.unwrap_or(false),
-    )
-    .await?
-    .pop()
-    .ok_or(AppError::Internal)?;
-    tx.commit().await?;
-    let s = c
-        .states
-        .last()
-        .ok_or(AppError::Validation("before_start_month"))?;
+    let r = gather(&st, &u, Some(id), &q, 11)
+        .await?
+        .pop()
+        .ok_or(AppError::NotFound)?;
+    let s =
+        r.c.states
+            .last()
+            .ok_or(AppError::Validation("before_start_month"))?;
     Ok(Json(BudgetDetail {
-        budget: out(b, s, c.expenses.len(), u.month_start_day),
-        carry_on: b.carry_on,
-        account_ids: b.account_ids.clone(),
-        start_month: ym(b.start),
-        days: c
+        budget: out(&r, s),
+        carry_on: r.b.carry_on,
+        account_ids: r.b.account_ids.clone(),
+        start_month: ym(r.b.start),
+        days: r
+            .c
             .days
             .iter()
-            .filter(|(d, _)| label_of(*d, u.month_start_day) == month)
+            .filter(|(d, _)| label_of(*d, r.start_day) == r.month)
             .map(|(d, a)| BudgetDayOut {
                 date: d.to_string(),
                 spent: money::fmt2(*a),
             })
             .collect(),
-        history: c
+        history: r
+            .c
             .states
             .iter()
             .rev()
@@ -675,6 +928,114 @@ pub async fn get_one(
             .map(month_out)
             .collect(),
     }))
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct BudgetShareOut {
+    user_id: Uuid,
+    email: String,
+    display_name: String,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BudgetShareReq {
+    email: String,
+}
+
+/// The caller must own the budget: a budget the caller cannot see (someone else's, or a grant) is 404.
+async fn require_owner(tx: &mut sqlx::PgConnection, id: Uuid) -> Result<(), AppError> {
+    sqlx::query_scalar!("SELECT 1 FROM budget WHERE id = $1", id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .map(|_| ())
+        .ok_or(AppError::NotFound)
+}
+
+/// `GET /api/budgets/{id}/shares`: who the owner shared the budget with.
+#[utoipa::path(get, path = "/budgets/{id}/shares", params(("id" = Uuid, Path)), responses((status = 200, body = Vec<BudgetShareOut>)))]
+pub async fn shares(
+    State(st): State<AppState>,
+    SessionUser(u): SessionUser,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<Vec<BudgetShareOut>>, AppError> {
+    let mut tx = as_user(&st.pool, u.id).await?;
+    require_owner(&mut tx, id).await?;
+    let rows = sqlx::query!(
+        "SELECT s.user_id, u.email, u.display_name FROM budget_share s
+         JOIN app_user u ON u.id = s.user_id WHERE s.budget_id = $1 ORDER BY u.email",
+        id
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| BudgetShareOut {
+                user_id: r.user_id,
+                email: r.email,
+                display_name: r.display_name,
+            })
+            .collect(),
+    ))
+}
+
+/// `PUT /api/budgets/{id}/shares`: grant a read-only view to the user with that email (again: no change).
+#[utoipa::path(put, path = "/budgets/{id}/shares", params(("id" = Uuid, Path)), request_body = BudgetShareReq, responses((status = 200, body = BudgetShareOut)))]
+pub async fn put_share(
+    State(st): State<AppState>,
+    SessionUser(u): SessionUser,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(r): ApiJson<BudgetShareReq>,
+) -> Result<Json<BudgetShareOut>, AppError> {
+    // Postgres text can't hold NUL; refuse it here with the field's own code.
+    if r.email.contains('\0') {
+        return Err(AppError::Validation("invalid_email"));
+    }
+    let mut tx = as_user(&st.pool, u.id).await?;
+    require_owner(&mut tx, id).await?;
+    let target = super::accounts::share_target(&mut tx, u.id, &r.email).await?;
+    sqlx::query!(
+        "INSERT INTO budget_share (budget_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        id,
+        target
+    )
+    .execute(&mut *tx)
+    .await?;
+    let t = sqlx::query!(
+        "SELECT email, display_name FROM app_user WHERE id = $1",
+        target
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(BudgetShareOut {
+        user_id: target,
+        email: t.email,
+        display_name: t.display_name,
+    }))
+}
+
+/// `DELETE /api/budgets/{id}/shares/{user_id}`: revoke at once.
+#[utoipa::path(delete, path = "/budgets/{id}/shares/{user_id}", params(("id" = Uuid, Path), ("user_id" = Uuid, Path)), responses((status = 200, body = super::OkOut)))]
+pub async fn delete_share(
+    State(st): State<AppState>,
+    SessionUser(u): SessionUser,
+    ApiPath((id, user)): ApiPath<(Uuid, Uuid)>,
+) -> Result<Json<super::OkOut>, AppError> {
+    let mut tx = as_user(&st.pool, u.id).await?;
+    let n = sqlx::query!(
+        "DELETE FROM budget_share WHERE budget_id = $1 AND user_id = $2",
+        id,
+        user
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(AppError::NotFound);
+    }
+    tx.commit().await?;
+    Ok(super::ok())
 }
 
 /// The category must be the caller's own expense category, the accounts visible to them.
@@ -1564,7 +1925,8 @@ mod tests {
     }
 
     fn amounts(rows: &Value) -> Vec<&str> {
-        rows.as_array()
+        rows["items"]
+            .as_array()
             .unwrap()
             .iter()
             .map(|e| e["amount"].as_str().unwrap())
@@ -1590,7 +1952,7 @@ mod tests {
             (list[0]["expense_count"].as_u64(), list[0]["spent"].as_str()),
             (Some(2), Some("1500.00"))
         );
-        for row in rows.as_array().unwrap() {
+        for row in rows["items"].as_array().unwrap() {
             let one = format!("/api/entries/{}", row["id"].as_str().unwrap());
             assert_eq!(ok(&app, &o, Method::GET, &one, None).await["id"], row["id"]);
         }
@@ -1614,7 +1976,7 @@ mod tests {
         assert_eq!(
             ok(&app, &o, Method::GET, uri, None).await,
             json!({"spent": "1000.00", "available": "2000.00", "left": "1000.00", "percent": 50,
-                   "status": "ok", "budget_count": 1, "over_count": 0, "rates": []})
+                   "status": "ok", "budget_count": 1, "over_count": 0, "shared_count": 0, "rates": []})
         );
         budget(&app, &o, ocio.clone(), "2026-10", false).await;
         spend(
@@ -1630,7 +1992,7 @@ mod tests {
         assert_eq!(
             ok(&app, &o, Method::GET, uri, None).await,
             json!({"spent": "4500.00", "available": "4000.00", "left": "-500.00", "percent": 112,
-                   "status": "over", "budget_count": 2, "over_count": 1, "rates": []})
+                   "status": "over", "budget_count": 2, "over_count": 1, "shared_count": 0, "rates": []})
         );
     }
 
@@ -1675,7 +2037,10 @@ mod tests {
         );
         let share = format!("/api/accounts/{}/shares/{}", fx.acc, fx.editor);
         ok(&app, &o, Method::DELETE, &share, None).await;
-        assert_eq!(ok(&app, &e, Method::GET, &uri, None).await, json!([]));
+        assert_eq!(
+            ok(&app, &e, Method::GET, &uri, None).await,
+            json!({"items": [], "hidden": null})
+        );
         assert_eq!(
             call(&app, &e, Method::GET, &entry, None).await.0,
             StatusCode::NOT_FOUND
@@ -1736,6 +2101,292 @@ mod tests {
         assert_eq!(
             total["rates"],
             json!([{"currency": "USD", "rate": "520.0000", "source": "manual", "date": "12/10/26"}])
+        );
+    }
+
+    /// The owner's budget on Comida from October 2026: 1000 on the shared Casa account (the fixture's
+    /// entry) and 300 on a private account, with a recognisable description. The viewer holds the grant.
+    async fn shared_setup(pool: PgPool) -> (axum::Router, Fx, Auth, Auth, String, String) {
+        let (app, fx, o) = setup(pool).await;
+        let id = budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
+        let body = json!({"name": "Privada", "currency": "CRC"});
+        let private = ok(&app, &o, Method::POST, "/api/accounts", Some(body)).await["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let body = json!({"account_id": private, "kind": "expense", "amount": "300", "category_id": fx.own_cat,
+                          "description": "SECRETO", "occurred_at": "2026-10-20T12:00:00-06:00",
+                          "idempotency_key": "priv"});
+        ok(&app, &o, Method::POST, "/api/entries", Some(body)).await;
+        let v = Auth::Cookie(testutil::login(app.clone(), "viewer@x.io", testutil::PW).await);
+        let put = Some(json!({"email": "Viewer@x.io"}));
+        ok(
+            &app,
+            &o,
+            Method::PUT,
+            &format!("/api/budgets/{id}/shares"),
+            put,
+        )
+        .await;
+        (app, fx, o, v, id, private)
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_sees_the_owners_numbers_and_only_visible_rows(pool: PgPool) {
+        let (app, _, o, v, id, private) = shared_setup(pool).await;
+        let list = ok(&app, &v, Method::GET, "/api/budgets?month=2026-10", None).await;
+        let mine = ok(&app, &o, Method::GET, "/api/budgets?month=2026-10", None).await;
+        assert_eq!(list[0]["shared"], true);
+        assert_eq!(list[0]["owner_name"], "owner");
+        assert_eq!(mine[0]["shared"], false);
+        let same = [
+            "spent",
+            "limit",
+            "available",
+            "left",
+            "percent",
+            "expense_count",
+            "currency",
+        ];
+        for k in same {
+            assert_eq!(list[0][k], mine[0][k], "{k}");
+        }
+        assert_eq!(list[0]["spent"], "1300.00");
+        let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
+        let rows = ok(&app, &v, Method::GET, &uri, None).await;
+        assert_eq!(amounts(&rows), ["-1000.0000"]);
+        assert_eq!(
+            rows["hidden"],
+            json!({"count": 1, "amount": "300.00", "currency": "CRC"})
+        );
+        let text = rows.to_string();
+        assert!(
+            !text.contains("SECRETO") && !text.contains(&private),
+            "{text}"
+        );
+        // the chart and history carry the aggregates the owner sees, the private account included
+        let detail = month(&app, &v, &id, "2026-10").await;
+        let theirs = month(&app, &o, &id, "2026-10").await;
+        assert_eq!(detail["days"], theirs["days"]);
+        assert_eq!(detail["days"].as_array().unwrap().len(), 2);
+        assert_eq!(detail["history"], theirs["history"]);
+        assert_eq!(detail["account_ids"], Value::Null);
+        let text = detail.to_string();
+        assert!(
+            !text.contains("SECRETO") && !text.contains(&private),
+            "{text}"
+        );
+        let uri = "/api/budgets/total?month=2026-10";
+        let total = ok(&app, &v, Method::GET, uri, None).await;
+        assert_eq!(total["spent"], "1300.00");
+        assert_eq!(
+            (
+                total["budget_count"].as_u64(),
+                total["shared_count"].as_u64()
+            ),
+            (Some(1), Some(1))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_cannot_change_or_reshare_and_others_get_404(pool: PgPool) {
+        let (app, fx, o, v, id, _) = shared_setup(pool).await;
+        let b = format!("/api/budgets/{id}");
+        let shares = format!("{b}/shares");
+        let stranger =
+            Auth::Cookie(testutil::login(app.clone(), "stranger@x.io", testutil::PW).await);
+        let editor = Auth::Cookie(testutil::login(app.clone(), "editor@x.io", testutil::PW).await);
+        for (who, a) in [
+            ("grantee", &v),
+            ("stranger", &stranger),
+            ("editor", &editor),
+        ] {
+            for (m, uri, body) in [
+                (Method::PATCH, b.clone(), Some(json!({"name": "x"}))),
+                (Method::DELETE, b.clone(), None),
+                (
+                    Method::PUT,
+                    format!("{b}/carry?month=2026-10"),
+                    Some(json!({"amount": "5"})),
+                ),
+                (Method::GET, shares.clone(), None),
+                (
+                    Method::PUT,
+                    shares.clone(),
+                    Some(json!({"email": "stranger@x.io"})),
+                ),
+                (Method::DELETE, format!("{shares}/{}", fx.viewer), None),
+            ] {
+                let s = call(&app, a, m.clone(), &uri, body).await.0;
+                assert_eq!(s, StatusCode::NOT_FOUND, "{who} {m} {uri}");
+            }
+        }
+        for a in [&stranger, &editor] {
+            for uri in [
+                b.clone(),
+                format!("{b}/expenses"),
+                format!("{b}?month=2026-10"),
+            ] {
+                assert_eq!(
+                    call(&app, a, Method::GET, &uri, None).await.0,
+                    StatusCode::NOT_FOUND,
+                    "{uri}"
+                );
+            }
+            assert_eq!(
+                ok(&app, a, Method::GET, "/api/budgets?month=2026-10", None).await,
+                json!([])
+            );
+            let total = ok(
+                &app,
+                a,
+                Method::GET,
+                "/api/budgets/total?month=2026-10",
+                None,
+            )
+            .await;
+            assert_eq!(
+                (total["budget_count"].as_u64(), total["spent"].as_str()),
+                (Some(0), Some("0.00"))
+            );
+        }
+        // nothing above touched the budget or the grant
+        assert_eq!(
+            ok(&app, &o, Method::GET, &shares, None)
+                .await
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let mine = ok(&app, &v, Method::GET, "/api/budgets?month=2026-10", None).await;
+        assert_eq!(mine.as_array().unwrap().len(), 1);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn revoking_ends_access_at_once(pool: PgPool) {
+        let (app, fx, o, v, id, _) = shared_setup(pool).await;
+        let uri = format!("/api/budgets/{id}");
+        assert_eq!(
+            call(&app, &v, Method::GET, &uri, None).await.0,
+            StatusCode::OK
+        );
+        ok(
+            &app,
+            &o,
+            Method::DELETE,
+            &format!("{uri}/shares/{}", fx.viewer),
+            None,
+        )
+        .await;
+        for u in [uri.clone(), format!("{uri}/expenses")] {
+            assert_eq!(
+                call(&app, &v, Method::GET, &u, None).await.0,
+                StatusCode::NOT_FOUND,
+                "{u}"
+            );
+        }
+        assert_eq!(
+            ok(&app, &v, Method::GET, "/api/budgets?month=2026-10", None).await,
+            json!([])
+        );
+        let del = call(
+            &app,
+            &o,
+            Method::DELETE,
+            &format!("{uri}/shares/{}", fx.viewer),
+            None,
+        )
+        .await;
+        assert_eq!(del.0, StatusCode::NOT_FOUND);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn share_validation_duplicates_and_bearer_tokens(pool: PgPool) {
+        let (app, _, o, _, id, _) = shared_setup(pool).await;
+        let shares = format!("/api/budgets/{id}/shares");
+        for (email, status, code) in [
+            (
+                "OWNER@x.io ",
+                StatusCode::BAD_REQUEST,
+                "cannot_share_with_self",
+            ),
+            ("nobody@x.io", StatusCode::NOT_FOUND, "user_not_found"),
+        ] {
+            let (s, b) = call(
+                &app,
+                &o,
+                Method::PUT,
+                &shares,
+                Some(json!({"email": email})),
+            )
+            .await;
+            assert_eq!((s, b["code"].as_str()), (status, Some(code)), "{email} {b}");
+        }
+        // the same person again is no change
+        let again = call(
+            &app,
+            &o,
+            Method::PUT,
+            &shares,
+            Some(json!({"email": "viewer@x.io"})),
+        )
+        .await;
+        assert_eq!(again.0, StatusCode::OK);
+        assert_eq!(
+            ok(&app, &o, Method::GET, &shares, None)
+                .await
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        let Auth::Cookie(c) = &o else { unreachable!() };
+        let token = Auth::Bearer(
+            testutil::token(app.clone(), c, &["read", "budgets:write", "delete"]).await,
+        );
+        for (m, body) in [
+            (Method::GET, None),
+            (Method::PUT, Some(json!({"email": "stranger@x.io"}))),
+        ] {
+            assert_eq!(
+                call(&app, &token, m, &shares, body).await.0,
+                StatusCode::FORBIDDEN
+            );
+        }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_shared_budget_in_another_currency_converts_in_the_total(pool: PgPool) {
+        sqlx::query!(
+            "INSERT INTO fx_rate (day, base, quote, buy, sell, source)
+             VALUES ('2026-10-09', 'USD', 'CRC', 500, 510, 'bccr')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (app, _, _, v, _, _) = shared_setup(pool.clone()).await;
+        sqlx::query!("UPDATE app_user SET main_currency = 'USD' WHERE email = 'viewer@x.io'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let list = ok(&app, &v, Method::GET, "/api/budgets?month=2026-10", None).await;
+        assert_eq!(
+            (list[0]["currency"].as_str(), list[0]["spent"].as_str()),
+            (Some("CRC"), Some("1300.00"))
+        );
+        let total = ok(
+            &app,
+            &v,
+            Method::GET,
+            "/api/budgets/total?month=2026-10",
+            None,
+        )
+        .await;
+        assert_eq!(total["spent"], "2.60"); // 1300 / 500, the lower side of the day's rate
+        assert_eq!(
+            total["rates"],
+            json!([{"currency": "USD", "rate": "500.0000", "source": "bccr", "date": "09/10/26"}])
         );
     }
 }

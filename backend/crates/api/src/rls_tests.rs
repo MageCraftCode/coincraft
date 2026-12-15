@@ -2090,6 +2090,198 @@ async fn budget_tables_owner_only(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn budget_share_gives_no_read_access_and_cascades(pool: PgPool) {
+    let st = testutil::state(pool.clone());
+    let fx = testutil::shared_fixture(&st).await;
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let b: Uuid = sqlx::query_scalar(
+        "INSERT INTO budget (owner_id, name, category_id, start_month) VALUES ($1, 'Comida', $2, '2026-11-01') RETURNING id",
+    )
+    .bind(fx.owner)
+    .bind(fx.own_cat)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let grant = "INSERT INTO budget_share (budget_id, user_id) VALUES ($1, $2)";
+    // the owner cannot grant themself
+    let e = sqlx::query(grant)
+        .bind(b)
+        .bind(fx.owner)
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(code(&e).as_deref(), Some("42501"));
+    tx.rollback().await.unwrap();
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let b: Uuid = sqlx::query_scalar(
+        "INSERT INTO budget (owner_id, name, category_id, start_month) VALUES ($1, 'Comida', $2, '2026-11-01') RETURNING id",
+    )
+    .bind(fx.owner)
+    .bind(fx.own_cat)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(grant)
+        .bind(b)
+        .bind(fx.stranger)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // The grantee reads their own grant and the owner's id, and nothing else of the owner's.
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    for (t, want) in [
+        ("SELECT count(*) FROM budget_share", 1),
+        ("SELECT count(*) FROM budget", 0),
+        ("SELECT count(*) FROM budget_limit", 0),
+        ("SELECT count(*) FROM budget_carry_override", 0),
+        ("SELECT count(*) FROM entry", 0),
+        ("SELECT count(*) FROM account", 0),
+        (
+            "SELECT count(*) FROM category WHERE owner_id <> pw_uid()",
+            0,
+        ),
+        ("SELECT count(*) FROM tag WHERE owner_id <> pw_uid()", 0),
+    ] {
+        let n: i64 = sqlx::query_scalar(t).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(n, want, "{t}");
+    }
+    let owner: Option<Uuid> = sqlx::query_scalar("SELECT pw_budget_owner($1)")
+        .bind(b)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(owner, Some(fx.owner));
+    // no regrant, no revoke, no edit of the grant by the grantee
+    let e = sqlx::query(grant)
+        .bind(b)
+        .bind(fx.viewer)
+        .execute(&mut *tx)
+        .await
+        .unwrap_err();
+    assert_eq!(code(&e).as_deref(), Some("42501"));
+    tx.rollback().await.unwrap();
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    for q in [
+        "DELETE FROM budget_share",
+        "UPDATE budget_share SET user_id = budget_id",
+        "DELETE FROM budget",
+    ] {
+        assert_eq!(
+            sqlx::query(q)
+                .execute(&mut *tx)
+                .await
+                .unwrap()
+                .rows_affected(),
+            0,
+            "{q}"
+        );
+    }
+    tx.rollback().await.unwrap();
+
+    // Everyone else sees no grant and the function answers NULL for them; the owner is not "granted".
+    for w in [fx.editor, fx.viewer, fx.owner] {
+        let mut tx = as_user(&st.pool, w).await.unwrap();
+        let owner: Option<Uuid> = sqlx::query_scalar("SELECT pw_budget_owner($1)")
+            .bind(b)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(owner, None, "{w}");
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM budget_share")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(n, i64::from(w == fx.owner), "{w}");
+    }
+    // an unset identity gets nothing
+    let owner: Option<Uuid> = sqlx::query_scalar("SELECT pw_budget_owner($1)")
+        .bind(b)
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+    assert_eq!(owner, None);
+
+    // a disabled owner answers nothing
+    sqlx::query("UPDATE app_user SET disabled = true WHERE id = $1")
+        .bind(fx.owner)
+        .execute(&st.pool)
+        .await
+        .unwrap();
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    let owner: Option<Uuid> = sqlx::query_scalar("SELECT pw_budget_owner($1)")
+        .bind(b)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(owner, None);
+    tx.rollback().await.unwrap();
+    sqlx::query("UPDATE app_user SET disabled = false WHERE id = $1")
+        .bind(fx.owner)
+        .execute(&st.pool)
+        .await
+        .unwrap();
+
+    // The owner revokes: the grant and the answer are gone.
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let n = sqlx::query("DELETE FROM budget_share WHERE budget_id = $1 AND user_id = $2")
+        .bind(b)
+        .bind(fx.stranger)
+        .execute(&mut *tx)
+        .await
+        .unwrap()
+        .rows_affected();
+    assert_eq!(n, 1);
+    tx.commit().await.unwrap();
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    let owner: Option<Uuid> = sqlx::query_scalar("SELECT pw_budget_owner($1)")
+        .bind(b)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(owner, None);
+    tx.rollback().await.unwrap();
+
+    // Cascades: the budget, the recipient and the owner each take the grant with them.
+    let shares = "SELECT count(*) FROM budget_share";
+    for victim in ["budget", "recipient", "owner"] {
+        sqlx::query(
+            "INSERT INTO budget_share (budget_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        )
+        .bind(b)
+        .bind(if victim == "owner" {
+            fx.editor
+        } else {
+            fx.stranger
+        })
+        .execute(&pool)
+        .await
+        .unwrap();
+        let n: i64 = sqlx::query_scalar(shares).fetch_one(&pool).await.unwrap();
+        assert_eq!(n, 1, "{victim}");
+        let (q, id) = match victim {
+            "budget" => ("DELETE FROM budget WHERE id = $1", b),
+            "recipient" => ("DELETE FROM app_user WHERE id = $1", fx.stranger),
+            _ => ("DELETE FROM app_user WHERE id = $1", fx.owner),
+        };
+        sqlx::query(q).bind(id).execute(&pool).await.unwrap();
+        let n: i64 = sqlx::query_scalar(shares).fetch_one(&pool).await.unwrap();
+        assert_eq!(n, 0, "{victim}");
+        if victim == "budget" {
+            // put the budget back for the next round
+            sqlx::query("INSERT INTO budget (id, owner_id, name, category_id, start_month) VALUES ($1, $2, 'Comida', $3, '2026-11-01')")
+                .bind(b)
+                .bind(fx.owner)
+                .bind(fx.own_cat)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn balance_ignores_future_entries(pool: PgPool) {
     let st = testutil::state(pool);
     let fx = testutil::shared_fixture(&st).await;

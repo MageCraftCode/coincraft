@@ -40,8 +40,10 @@ async fn with_user(
     Ok(tx)
 }
 
-/// Re-targets an open `as_user` transaction at another user. Only the admin routes use it, after
-/// `AdminUser` and the password and second factor: an admin acting for a user they delete.
+/// Re-targets an open `as_user` transaction at another user. The admin routes use it, after
+/// `AdminUser` and the password and second factor: an admin acting for a user they delete. Budget
+/// sharing uses it to compute a budget as its owner, after `pw_budget_owner` confirmed the grant, and
+/// switches back before anything is read for the viewer (`budgets::shared_rows`).
 pub async fn act_as(tx: &mut sqlx::PgConnection, user: Uuid) -> Result<(), AppError> {
     sqlx::query!(
         "SELECT set_config('app.user_id', $1, true)",

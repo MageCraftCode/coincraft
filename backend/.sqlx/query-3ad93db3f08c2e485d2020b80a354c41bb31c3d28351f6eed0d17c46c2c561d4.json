@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(NULLIF(display_name, ''), split_part(email, '@', 1)) AS \"name!\",\n                      timezone, month_start_day, main_currency FROM app_user WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "timezone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "timezone"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "month_start_day",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "month_start_day"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "main_currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "main_currency"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3ad93db3f08c2e485d2020b80a354c41bb31c3d28351f6eed0d17c46c2c561d4"
+}
