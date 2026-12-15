@@ -2163,10 +2163,11 @@ async fn budget_share_gives_no_read_access_and_cascades(pool: PgPool) {
     assert_eq!(code(&e).as_deref(), Some("42501"));
     tx.rollback().await.unwrap();
     let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
-    for q in [
-        "DELETE FROM budget_share",
-        "UPDATE budget_share SET user_id = budget_id",
-        "DELETE FROM budget",
+    // the grantee may drop their own grant, but not edit it nor touch the budget
+    for (q, want) in [
+        ("UPDATE budget_share SET user_id = budget_id", 0),
+        ("DELETE FROM budget", 0),
+        ("DELETE FROM budget_share", 1),
     ] {
         assert_eq!(
             sqlx::query(q)
@@ -2174,7 +2175,7 @@ async fn budget_share_gives_no_read_access_and_cascades(pool: PgPool) {
                 .await
                 .unwrap()
                 .rows_affected(),
-            0,
+            want,
             "{q}"
         );
     }
@@ -2279,6 +2280,81 @@ async fn budget_share_gives_no_read_access_and_cascades(pool: PgPool) {
                 .unwrap();
         }
     }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn acting_as_the_owner_is_read_only_and_ends_as_the_viewer(pool: PgPool) {
+    let st = testutil::state(pool);
+    let fx = testutil::shared_fixture(&st).await;
+    let mut tx = as_user(&st.pool, fx.owner).await.unwrap();
+    let b: Uuid = sqlx::query_scalar(
+        "INSERT INTO budget (owner_id, name, category_id, start_month) VALUES ($1, 'Comida', $2, '2026-11-01') RETURNING id",
+    )
+    .bind(fx.owner)
+    .bind(fx.own_cat)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO budget_share (budget_id, user_id) VALUES ($1, $2)")
+        .bind(b)
+        .bind(fx.stranger)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    // a write while acting as the owner fails with its own error, not a generic one
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    let r = crate::db::as_owner(&mut tx, fx.stranger, fx.owner, &[b], |c| {
+        Box::pin(async move {
+            let w = sqlx::query("UPDATE budget SET name = 'x'")
+                .execute(&mut *c)
+                .await;
+            match w {
+                Err(e) if code(&e).as_deref() == Some("25006") => {
+                    Err(crate::error::AppError::Conflict("read_only"))
+                }
+                _ => Ok(()),
+            }
+        })
+    })
+    .await;
+    assert!(
+        matches!(r, Err(crate::error::AppError::Conflict("read_only"))),
+        "{r:?}"
+    );
+    drop(tx);
+
+    // a read sees the owner's budget, and the identity is the viewer's again afterwards
+    let mut tx = as_user(&st.pool, fx.stranger).await.unwrap();
+    let seen = crate::db::as_owner(&mut tx, fx.stranger, fx.owner, &[b], |c| {
+        Box::pin(async move {
+            Ok(sqlx::query_scalar::<_, i64>("SELECT count(*) FROM budget")
+                .fetch_one(&mut *c)
+                .await?)
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(seen, 1);
+    let me: Option<Uuid> = sqlx::query_scalar("SELECT pw_uid()")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(me, Some(fx.stranger));
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM budget")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+
+    // no grant, no switch
+    let mut tx = as_user(&st.pool, fx.viewer).await.unwrap();
+    let r = crate::db::as_owner(&mut tx, fx.viewer, fx.owner, &[b], |_| {
+        Box::pin(async { Ok(()) })
+    })
+    .await;
+    assert!(matches!(r, Err(crate::error::AppError::NotFound)), "{r:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

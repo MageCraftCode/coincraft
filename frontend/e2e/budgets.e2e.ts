@@ -259,6 +259,7 @@ test('share_view_and_revoke', async ({ page }, info) => {
 	await expect(card).toContainText('Shared by');
 	await expect(card).toContainText('₡40.00');
 	await expect(card.getByRole('button', { name: /^Edit / })).toHaveCount(0);
+	await expect(card).not.toContainText(owner.email.split('@')[0]);
 	await card.getByRole('button', { name: 'Show 1 expense' }).click();
 	await expect(card).toContainText('1 expense on accounts not shared with you');
 	await expect(card).not.toContainText('E2E private');
@@ -273,4 +274,24 @@ test('share_view_and_revoke', async ({ page }, info) => {
 	await login(other);
 	await page.goto('/budgets');
 	await expect(page.getByText('E2E shared budget')).toHaveCount(0);
+});
+
+test('share_recipient_leaves', async ({ page }, info) => {
+	const owner = await makeUser(page, uniq(`e2e-bleave-owner-${info.project.name}@example.test`));
+	const other = await makeUser(page, uniq(`e2e-bleave-other-${info.project.name}@example.test`));
+	const login = async (user: { email: string; password: string }) => {
+		const response = await page.request.post('/api/auth/login', { data: user, headers: { origin: origin(info) } });
+		expect(response.ok(), await response.text()).toBe(true);
+	};
+	await login(owner);
+	const food = (await post(page, info, '/api/categories', { name: 'E2E leave food', kind: 'expense' })) as { id: string };
+	const created = (await post(page, info, '/api/budgets', { name: 'E2E leave budget', category_id: food.id, limit: '100.00' })) as { id: string };
+	const put = await page.request.put(`/api/budgets/${created.id}/shares`, { data: { email: other.email }, headers: { origin: origin(info) } });
+	expect(put.ok(), await put.text()).toBe(true);
+	await login(other);
+	await page.goto('/budgets');
+	const card = page.getByRole('article').filter({ hasText: 'E2E leave budget' });
+	page.once('dialog', (dialog) => void dialog.accept());
+	await card.getByRole('button', { name: 'Stop receiving E2E leave budget' }).click();
+	await expect(page.getByText('E2E leave budget')).toHaveCount(0);
 });

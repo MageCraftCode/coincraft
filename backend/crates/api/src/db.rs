@@ -41,10 +41,8 @@ async fn with_user(
 }
 
 /// Re-targets an open `as_user` transaction at another user. The admin routes use it, after
-/// `AdminUser` and the password and second factor: an admin acting for a user they delete. Budget
-/// sharing uses it to compute a budget as its owner, after `pw_budget_owner` confirmed the grant, and
-/// switches back before anything is read for the viewer (`budgets::shared_rows`).
-pub async fn act_as(tx: &mut sqlx::PgConnection, user: Uuid) -> Result<(), AppError> {
+/// `AdminUser` and the password and second factor: an admin acting for a user they delete.
+pub(crate) async fn act_as(tx: &mut sqlx::PgConnection, user: Uuid) -> Result<(), AppError> {
     sqlx::query!(
         "SELECT set_config('app.user_id', $1, true)",
         user.to_string()
@@ -52,6 +50,52 @@ pub async fn act_as(tx: &mut sqlx::PgConnection, user: Uuid) -> Result<(), AppEr
     .fetch_one(tx)
     .await?;
     Ok(())
+}
+
+/// Runs `f` as the owner of `budgets` for a viewer holding a grant on each of them, and nothing else.
+/// The grant is checked by `pw_budget_owner` before the switch, the transaction is read-only for the
+/// whole of it, and the identity is switched back and verified afterwards: any doubt fails closed.
+/// `f` gets the owner's id; the error of `f`, if any, is the one returned.
+pub async fn as_owner<T>(
+    tx: &mut sqlx::PgConnection,
+    viewer: Uuid,
+    owner: Uuid,
+    budgets: &[Uuid],
+    f: impl for<'c> FnOnce(
+        &'c mut sqlx::PgConnection,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<T, AppError>> + Send + 'c>,
+    >,
+) -> Result<T, AppError> {
+    for b in budgets {
+        let granted = sqlx::query_scalar!("SELECT pw_budget_owner($1)", b)
+            .fetch_one(&mut *tx)
+            .await?;
+        if granted != Some(owner) {
+            return Err(AppError::NotFound);
+        }
+    }
+    sqlx::query!("SET TRANSACTION READ ONLY")
+        .execute(&mut *tx)
+        .await?;
+    act_as(tx, owner).await?;
+    let result = f(&mut *tx).await;
+    let result = match result {
+        Ok(v) => v,
+        Err(e) => {
+            // the transaction may be aborted; the caller drops it, which clears the identity
+            let _ = act_as(tx, viewer).await;
+            return Err(e);
+        }
+    };
+    let back = act_as(tx, viewer).await;
+    let now = sqlx::query_scalar!("SELECT pw_uid()")
+        .fetch_one(&mut *tx)
+        .await;
+    if back.is_err() || !matches!(now, Ok(Some(u)) if u == viewer) {
+        return Err(AppError::Internal);
+    }
+    Ok(result)
 }
 
 #[cfg(test)]

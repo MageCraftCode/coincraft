@@ -21,8 +21,9 @@ CREATE POLICY budget_share_read ON budget_share FOR SELECT
     USING (user_id = pw_uid() OR EXISTS (SELECT 1 FROM budget b WHERE b.id = budget_id));
 CREATE POLICY budget_share_insert ON budget_share FOR INSERT
     WITH CHECK (user_id <> pw_uid() AND EXISTS (SELECT 1 FROM budget b WHERE b.id = budget_id));
+-- The recipient may drop their own grant (leave); the owner may revoke any.
 CREATE POLICY budget_share_delete ON budget_share FOR DELETE
-    USING (EXISTS (SELECT 1 FROM budget b WHERE b.id = budget_id));
+    USING (user_id = pw_uid() OR EXISTS (SELECT 1 FROM budget b WHERE b.id = budget_id));
 
 -- The owner of a budget the caller holds a grant on, else NULL. It answers only for the caller's own
 -- pw_uid() and for an enabled owner, and returns nothing but that id.

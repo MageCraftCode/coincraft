@@ -97,6 +97,11 @@
 		try { await ok(client.PUT('/budgets/{id}/shares', { params: { path: { id: selected.id } }, body: { email: shareEmail.trim() } })); shareEmail = ''; await loadShares(selected.id); }
 		catch (err) { shareError = errorText(codeOf(err)); }
 	}
+	async function leave(budget: Schemas['BudgetOut']) {
+		if (!me.id || !confirm(t('budgets.leave_confirm'))) return;
+		try { await ok(client.DELETE('/budgets/{id}/shares/{user_id}', { params: { path: { id: budget.id, user_id: me.id } } })); await load(); }
+		catch (err) { error = errorText(codeOf(err)); }
+	}
 	async function removeShare(share: Schemas['BudgetShareOut']) {
 		if (!selected) return; shareError = '';
 		try { await ok(client.DELETE('/budgets/{id}/shares/{user_id}', { params: { path: { id: selected.id, user_id: share.user_id } } })); shares = shares.filter((row) => row.user_id !== share.user_id); }
@@ -217,7 +222,7 @@
 			<span class="grid size-9 shrink-0 place-items-center rounded-full text-white" style="background:{fallbackColors[0]}"><PiggyBank class="size-4" aria-hidden="true" /></span>
 			<div class="min-w-0 flex-1">
 				<h3 id="budget-{budget.id}" class="font-semibold">{budget.name}</h3>
-				{#if budget.shared}<p class="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface2 px-2 py-0.5 text-xs"><Users class="size-3" aria-hidden="true" />{t('budgets.shared_by', { name: budget.owner_name ?? '' })}</p>{/if}
+				{#if budget.shared}<p class="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface2 px-2 py-0.5 text-xs"><Users class="size-3" aria-hidden="true" />{t('budgets.shared_by', { name: budget.owner_name ?? t('budgets.another_user') })}</p><button type="button" class="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-exp underline" aria-label={t('budgets.leave_named', { name: budget.name })} onclick={() => void leave(budget)}>{t('budgets.leave')}</button>{/if}
 				<p class="text-xs text-muted">{budget.category.name} · {t('budgets.meta_limit', { amount: bm(budget.limit) })} · {span(budget)}</p>
 				{#if !isZero(budget.carry)}<p class="mt-0.5 inline-flex items-center gap-1 text-xs text-muted"><RotateCcw class="size-3" aria-hidden="true" />{t('budgets.available', { available: bm(budget.available), limit: bm(budget.limit), carry: bm(budget.carry.replace('-', '')), sign: budget.carry.startsWith('-') ? '−' : '+' })}</p>{/if}
 			</div>

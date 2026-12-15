@@ -2869,7 +2869,7 @@ export interface components {
             left: string;
             limit: string;
             name: string;
-            /** @description The owner's name, only on a shared budget. */
+            /** @description The owner's display name on a shared budget; null when they set none (never their email). */
             owner_name?: string | null;
             /**
              * Format: int64

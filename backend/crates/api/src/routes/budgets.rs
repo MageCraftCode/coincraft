@@ -4,7 +4,7 @@
 use crate::{
     AppState,
     budgets::{Level, MonthState, chain, counted, spent_by_day},
-    db::{act_as, as_user, as_user_snapshot},
+    db::{as_user, as_user_snapshot},
     error::{ApiJson, ApiPath, ApiQuery, AppError},
     money,
     period::{label_of, period_bounds, period_start},
@@ -84,7 +84,7 @@ pub struct BudgetOut {
     pub currency: String,
     /// Someone else owns it and shared it with the viewer, read-only.
     pub shared: bool,
-    /// The owner's name, only on a shared budget.
+    /// The owner's display name on a shared budget; null when they set none (never their email).
     pub owner_name: Option<String>,
 }
 
@@ -504,7 +504,7 @@ fn out(r: &Row, s: &MonthState) -> BudgetOut {
         expense_count: r.c.expenses.len() + hidden,
         currency: r.currency.clone(),
         shared: r.shared.is_some(),
-        owner_name: r.shared.as_ref().map(|x| x.owner_name.clone()),
+        owner_name: r.shared.as_ref().and_then(|x| x.owner_name.clone()),
     }
 }
 
@@ -533,7 +533,7 @@ struct Hidden {
 }
 
 struct Sharing {
-    owner_name: String,
+    owner_name: Option<String>,
     hidden: Hidden,
 }
 
@@ -583,11 +583,19 @@ async fn shared_rows(
         .await?
         .into_iter()
         .collect();
-    let mut rows = Vec::new();
+    // one computation per owner, however many of their budgets are shared with the viewer
+    let mut owners: Vec<(Uuid, Vec<Uuid>)> = Vec::new();
     for (bud, owner) in grants {
+        match owners.iter_mut().find(|(o, _)| *o == owner) {
+            Some((_, ids)) => ids.push(bud),
+            None => owners.push((owner, vec![bud])),
+        }
+    }
+    let mut rows = Vec::new();
+    for (owner, ids) in owners {
         let o = sqlx::query!(
-            r#"SELECT COALESCE(NULLIF(display_name, ''), split_part(email, '@', 1)) AS "name!",
-                      timezone, month_start_day, main_currency FROM app_user WHERE id = $1"#,
+            r#"SELECT NULLIF(display_name, '') AS name, timezone, month_start_day, main_currency
+               FROM app_user WHERE id = $1"#,
             owner
         )
         .fetch_one(&mut *tx)
@@ -597,55 +605,52 @@ async fn shared_rows(
             Some(m) => parse_month(m)?,
             None => this_month(now, &o.timezone, start_day),
         };
-        act_as(&mut *tx, owner).await?;
-        let owned = async {
-            let bs = load(&mut *tx, Some(bud)).await?;
-            let c = compute(
-                &mut *tx,
-                &o.timezone,
-                start_day,
-                now,
-                &bs,
-                plus_months(month, -back)?..=month,
-                planned,
-            )
-            .await?;
-            Ok::<_, AppError>(bs.into_iter().zip(c).next())
-        }
-        .await;
-        act_as(&mut *tx, u.id).await?;
-        let Some((mut b, mut c)) = owned? else {
-            continue;
-        };
-        let zone = zone(&o.timezone);
-        let (visible, hidden): (Vec<_>, Vec<_>) = std::mem::take(&mut c.expenses)
-            .into_iter()
-            .partition(|e| seen.contains(&e.account_id));
-        let amount = hidden
-            .iter()
-            .map(|e| match count(e, &zone, now, planned) {
-                Count::Counted { amount, .. } => amount,
-                _ => Decimal::ZERO,
+        let months = plus_months(month, -back)?..=month;
+        let tz = o.timezone.clone();
+        let wanted = ids.clone();
+        let computed = crate::db::as_owner(&mut *tx, u.id, owner, &ids, |c| {
+            Box::pin(async move {
+                let mut bs = Vec::new();
+                for id in &wanted {
+                    bs.extend(load(&mut *c, Some(*id)).await?);
+                }
+                let comp = compute(&mut *c, &tz, start_day, now, &bs, months, planned).await?;
+                Ok(bs.into_iter().zip(comp).collect::<Vec<_>>())
             })
-            .sum();
-        c.expenses = visible;
-        // the owner's account ids are theirs to know
-        b.account_ids = None;
-        rows.push(Row {
-            b,
-            c,
-            month,
-            start_day,
-            tz: o.timezone,
-            currency: o.main_currency,
-            shared: Some(Sharing {
-                owner_name: o.name,
-                hidden: Hidden {
-                    count: hidden.len(),
-                    amount,
-                },
-            }),
-        });
+        })
+        .await?;
+        let zone = zone(&o.timezone);
+        for (mut b, mut c) in computed {
+            let (visible, hidden): (Vec<_>, Vec<_>) = std::mem::take(&mut c.expenses)
+                .into_iter()
+                .partition(|e| seen.contains(&e.account_id));
+            let amount = hidden
+                .iter()
+                .map(|e| match count(e, &zone, now, planned) {
+                    Count::Counted { amount, .. } => amount,
+                    _ => Decimal::ZERO,
+                })
+                .sum();
+            c.expenses = visible;
+            // the owner's account ids are theirs to know
+            b.account_ids = None;
+            rows.push(Row {
+                b,
+                c,
+                month,
+                start_day,
+                tz: o.timezone.clone(),
+                currency: o.main_currency.clone(),
+                shared: Some(Sharing {
+                    // never the email: a name only when the owner set one
+                    owner_name: o.name.clone(),
+                    hidden: Hidden {
+                        count: hidden.len(),
+                        amount,
+                    },
+                }),
+            });
+        }
     }
     Ok(rows)
 }
@@ -2137,7 +2142,7 @@ mod tests {
         let list = ok(&app, &v, Method::GET, "/api/budgets?month=2026-10", None).await;
         let mine = ok(&app, &o, Method::GET, "/api/budgets?month=2026-10", None).await;
         assert_eq!(list[0]["shared"], true);
-        assert_eq!(list[0]["owner_name"], "owner");
+        assert_eq!(list[0]["owner_name"], Value::Null);
         assert_eq!(mine[0]["shared"], false);
         let same = [
             "spent",
@@ -2215,7 +2220,7 @@ mod tests {
                     shares.clone(),
                     Some(json!({"email": "stranger@x.io"})),
                 ),
-                (Method::DELETE, format!("{shares}/{}", fx.viewer), None),
+                (Method::DELETE, format!("{shares}/{}", fx.stranger), None),
             ] {
                 let s = call(&app, a, m.clone(), &uri, body).await.0;
                 assert_eq!(s, StatusCode::NOT_FOUND, "{who} {m} {uri}");
@@ -2387,6 +2392,104 @@ mod tests {
         assert_eq!(
             total["rates"],
             json!([{"currency": "USD", "rate": "500.0000", "source": "bccr", "date": "09/10/26"}])
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn recipient_never_gets_the_owners_email_only_a_set_name(pool: PgPool) {
+        let (app, _, o, v, id, _) = shared_setup(pool.clone()).await;
+        let uris = [
+            "/api/budgets?month=2026-10".to_string(),
+            "/api/budgets/total?month=2026-10".to_string(),
+            format!("/api/budgets/{id}?month=2026-10"),
+            format!("/api/budgets/{id}/expenses?month=2026-10"),
+        ];
+        for u in &uris {
+            let text = ok(&app, &v, Method::GET, u, None).await.to_string();
+            assert!(
+                // rows keep the existing account-share label (owner's name for the category, as on
+                // /entries); budget fields never carry it
+                !text.contains("owner@")
+                    && (u.contains("/expenses") || !text.contains("\"owner\"")),
+                "{u} {text}"
+            );
+        }
+        sqlx::query!("UPDATE app_user SET display_name = 'Ana' WHERE email = 'owner@x.io'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let list = ok(&app, &v, Method::GET, "/api/budgets?month=2026-10", None).await;
+        assert_eq!(list[0]["owner_name"], "Ana");
+        let _ = o;
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_can_leave_but_not_remove_others(pool: PgPool) {
+        let (app, fx, o, v, id, _) = shared_setup(pool).await;
+        let shares = format!("/api/budgets/{id}/shares");
+        ok(
+            &app,
+            &o,
+            Method::PUT,
+            &shares,
+            Some(json!({"email": "editor@x.io"})),
+        )
+        .await;
+        let e = Auth::Cookie(testutil::login(app.clone(), "editor@x.io", testutil::PW).await);
+        // the viewer cannot drop the editor's grant, nor see the list of grants
+        let other = format!("{shares}/{}", fx.editor);
+        assert_eq!(
+            call(&app, &v, Method::DELETE, &other, None).await.0,
+            StatusCode::NOT_FOUND
+        );
+        ok(
+            &app,
+            &v,
+            Method::DELETE,
+            &format!("{shares}/{}", fx.viewer),
+            None,
+        )
+        .await;
+        let uri = "/api/budgets?month=2026-10";
+        assert_eq!(ok(&app, &v, Method::GET, uri, None).await, json!([]));
+        assert_eq!(
+            ok(&app, &e, Method::GET, uri, None)
+                .await
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            ok(&app, &o, Method::GET, &shares, None)
+                .await
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn two_shared_budgets_of_one_owner_both_show(pool: PgPool) {
+        let (app, fx, o, v, _, _) = shared_setup(pool).await;
+        let second = budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
+        let put = Some(json!({"email": "viewer@x.io"}));
+        ok(
+            &app,
+            &o,
+            Method::PUT,
+            &format!("/api/budgets/{second}/shares"),
+            put,
+        )
+        .await;
+        let list = ok(&app, &v, Method::GET, "/api/budgets?month=2026-10", None).await;
+        assert_eq!(list.as_array().unwrap().len(), 2);
+        assert!(
+            list.as_array()
+                .unwrap()
+                .iter()
+                .all(|b| b["spent"] == "1300.00")
         );
     }
 }
