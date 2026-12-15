@@ -224,7 +224,8 @@
 		try {
 			const get = (id: string) => ok(client.GET('/entries/{id}', { params: { path: { id } } }));
 			const e = await get(id);
-			openEntry(e, e.transfer_pair_id ? await get(e.transfer_pair_id) : undefined);
+			// the other leg can be on an account the viewer cannot see: open this one alone
+			openEntry(e, e.transfer_pair_id ? await get(e.transfer_pair_id).catch(() => undefined) : undefined);
 		} catch {
 			// deleted, unshared or a not-yet-recorded occurrence: the list itself is the answer
 		}

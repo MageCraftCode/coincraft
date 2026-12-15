@@ -153,6 +153,24 @@ test('delete_skips_the_view_only_leg_and_the_one_sided_rest_is_deletable', async
 	expect(await entries(page)).toHaveLength(0);
 });
 
+test('linked_one_sided_transfer_outside_the_period_still_opens', async ({ page }, info) => {
+	const { user: owner, a: shared, b: private_ } = await setup(page, info, 'link');
+	const guest = await makeUser(page, uniq(`e2e-del-link-g-${info.project.name}@example.test`));
+	const as = (data: object) => send(page, 'post', '/api/auth/login', data);
+	await as(owner);
+	await send(page, 'put', `/api/accounts/${shared.id}/shares`, { email: guest.email, permission: 'view' });
+	const last = new Date(`${crToday().slice(0, 7)}-01T12:00:00Z`);
+	last.setUTCMonth(last.getUTCMonth() - 1);
+	const month = last.toISOString().slice(0, 7);
+	await send(page, 'post', '/api/transfers', { from_account: shared.id, to_account: private_.id, amount: '700', occurred_at: crAt('10:00', `${month}-10`), description: 'E2E move', idempotency_key: crypto.randomUUID() });
+	await as(guest);
+	// the guest sees only the shared leg, and last month is not the listed period
+	const seen = (await (await page.request.get(`/api/entries?month=${month}`)).json()) as Row[];
+	expect(seen).toHaveLength(1);
+	await page.goto(`/expenses?entry=${seen[0].id}`);
+	await expect(page.getByRole('dialog', { name: 'Edit entry' })).toBeVisible();
+});
+
 test('transfer_with_a_hidden_account_edits_and_deletes_both_legs', async ({ page }, info) => {
 	const { a, b } = await setup(page, info, 'hidden');
 	await transfer(page, a.id, b.id);
