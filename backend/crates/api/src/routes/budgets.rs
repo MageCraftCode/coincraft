@@ -92,7 +92,7 @@ pub struct BudgetTotalOut {
     pub budget_count: usize,
     pub over_count: usize,
     /// The rates behind the foreign-currency expenses counted this month; empty without any. Each
-    /// expense converts at its own date's rate, so this is the newest one per currency and kind.
+    /// expense converts at its own date's rate, so this is the newest one per currency and source.
     pub rates: Vec<BudgetRateOut>,
 }
 
@@ -124,7 +124,8 @@ async fn rates_used(
             *seen = e;
         }
     }
-    let mut out = Vec::new();
+    // A `manual` table rate and one typed on an entry are the same source to the reader: one row.
+    let mut out: BTreeMap<(&str, String), (OffsetDateTime, BudgetRateOut)> = BTreeMap::new();
     for ((base, _), e) in newest {
         let (rate, source, day) = match e.fx_override {
             Some(rate) => (
@@ -148,14 +149,18 @@ async fn rates_used(
                 (if e.currency == "CRC" { lo } else { hi }, source, day)
             }
         };
-        out.push(BudgetRateOut {
+        let row = BudgetRateOut {
             currency: base.to_string(),
             rate: money::fmt(rate),
-            source,
+            source: source.clone(),
             date: crate::dates::fmt_dmy(day),
-        });
+        };
+        let key = (base, source);
+        if out.get(&key).is_none_or(|(at, _)| *at < e.occurred_at) {
+            out.insert(key, (e.occurred_at, row));
+        }
     }
-    Ok(out)
+    Ok(out.into_values().map(|(_, row)| row).collect())
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -1700,6 +1705,37 @@ mod tests {
         assert_eq!(
             total["rates"],
             json!([{"currency": "USD", "rate": "510.0000", "source": "bccr", "date": "09/10/26"}])
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_manual_table_rate_and_a_typed_one_make_one_row(pool: PgPool) {
+        sqlx::query!(
+            "INSERT INTO fx_rate (day, base, quote, buy, sell, source)
+             VALUES ('2026-10-09', 'USD', 'CRC', 500, 510, 'manual')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (app, fx, o) = setup(pool).await;
+        budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
+        let body = json!({"name": "Dolares", "currency": "USD"});
+        let usd = ok(&app, &o, Method::POST, "/api/accounts", Some(body)).await["id"].clone();
+        for (key, at, typed) in [
+            ("table", "2026-10-10T12:00:00-06:00", None),
+            ("typed", "2026-10-12T12:00:00-06:00", Some("520")),
+        ] {
+            let body = json!({"account_id": usd, "kind": "expense", "amount": "1",
+                              "category_id": fx.own_cat, "occurred_at": at,
+                              "fx_override": typed, "idempotency_key": key});
+            ok(&app, &o, Method::POST, "/api/entries", Some(body)).await;
+        }
+        let uri = "/api/budgets/total?month=2026-10";
+        let total = ok(&app, &o, Method::GET, uri, None).await;
+        assert_eq!(total["spent"], "2030.00");
+        assert_eq!(
+            total["rates"],
+            json!([{"currency": "USD", "rate": "520.0000", "source": "manual", "date": "12/10/26"}])
         );
     }
 }

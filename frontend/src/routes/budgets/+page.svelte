@@ -171,7 +171,7 @@
 				<Info class="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
 				<div>
 					<p>{t('budgets.rates')}</p>
-					{#each sum.rates as r (r.currency + r.source)}<p class="num text-muted">{formatMoney('1', r.currency, i18n.lang, 0)} = {formatMoney(r.rate, 'CRC', i18n.lang)} · {t(`fx.source.${r.source}` as Key)} · {r.date}</p>{/each}
+					{#each sum.rates as r}<p class="num text-muted">{formatMoney('1', r.currency, i18n.lang, 0)} = {formatMoney(r.rate, 'CRC', i18n.lang)} · {t(`fx.source.${r.source}` as Key)} · {r.date}</p>{/each}
 				</div>
 			</div>
 		{/if}
