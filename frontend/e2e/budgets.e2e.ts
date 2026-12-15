@@ -228,3 +228,49 @@ test('delete_from_the_edit_form', async ({ page }, info) => {
 	await page.getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByText('No budgets yet.')).toBeVisible();
 });
+
+test('share_view_and_revoke', async ({ page }, info) => {
+	const owner = await makeUser(page, uniq(`e2e-bshare-owner-${info.project.name}@example.test`));
+	const other = await makeUser(page, uniq(`e2e-bshare-other-${info.project.name}@example.test`));
+	const login = async (user: { email: string; password: string }) => {
+		const response = await page.request.post('/api/auth/login', { data: user, headers: { origin: origin(info) } });
+		expect(response.ok(), await response.text()).toBe(true);
+	};
+	await login(owner);
+	const account = (await post(page, info, '/api/accounts', { name: 'E2E private', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	const food = (await post(page, info, '/api/categories', { name: 'E2E shared food', kind: 'expense' })) as { id: string };
+	await post(page, info, '/api/entries', { kind: 'expense', amount: '40.00', account_id: account.id, category_id: food.id, occurred_at: crAt('10:00', crToday()), idempotency_key: crypto.randomUUID() });
+	await post(page, info, '/api/budgets', { name: 'E2E shared budget', category_id: food.id, limit: '100.00' });
+
+	await page.goto('/budgets');
+	await page.getByRole('button', { name: 'Edit E2E shared budget' }).click();
+	await expect(page.getByText('Whoever receives it will see the total spent')).toBeVisible();
+	await page.getByLabel('Share with email').fill('nobody@example.test');
+	await page.getByRole('button', { name: 'Add person' }).click();
+	await expect(page.getByRole('alert')).toContainText('No active user has that email.');
+	await page.getByLabel('Share with email').fill(other.email);
+	await page.getByRole('button', { name: 'Add person' }).click();
+	await expect(page.getByText(other.email)).toBeVisible();
+	await noHorizontalScroll(page);
+
+	await login(other);
+	await page.goto('/budgets');
+	const card = page.getByRole('article').filter({ hasText: 'E2E shared budget' });
+	await expect(card).toContainText('Shared by');
+	await expect(card).toContainText('₡40.00');
+	await expect(card.getByRole('button', { name: /^Edit / })).toHaveCount(0);
+	await card.getByRole('button', { name: 'Show 1 expense' }).click();
+	await expect(card).toContainText('1 expense on accounts not shared with you');
+	await expect(card).not.toContainText('E2E private');
+	await noHorizontalScroll(page);
+
+	await login(owner);
+	await page.goto('/budgets');
+	await page.getByRole('button', { name: 'Edit E2E shared budget' }).click();
+	await page.getByRole('button', { name: `Remove ${other.email}` }).click();
+	await expect(page.getByText('Not shared with anyone.')).toBeVisible();
+
+	await login(other);
+	await page.goto('/budgets');
+	await expect(page.getByText('E2E shared budget')).toHaveCount(0);
+});

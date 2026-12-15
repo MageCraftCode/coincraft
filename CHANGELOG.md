@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - On Budgets, each budget lists the expenses it counts under its bar (each opens the entry), and a total card adds up all budgets with the excess when over. New endpoints `GET /api/budgets/total`, `GET /api/budgets/{id}/expenses` and `GET /api/entries/{id}`; budgets carry `expense_count`.
 - An **About** tab in Settings shows the version and build, what is new in the installed version (its CHANGELOG section, in English), links to the documentation and repository, and the database and server connection state. The version line at the bottom of the other tabs links to it. New signed-in endpoint `GET /api/about`; `GET /api/health` is unchanged.
+- Budget sharing (migration 0061): the owner shares a budget read-only by email from its form; the person sees the same bar, totals, expenses on accounts they can see, daily chart and history, and only a count and sum for expenses on accounts they cannot see. Shared budgets count in their total card. New endpoints `GET/PUT /api/budgets/{id}/shares` and `DELETE /api/budgets/{id}/shares/{user_id}`; `GET /api/budgets/{id}/expenses` now returns `{items, hidden}`; budgets carry `currency`, `shared` and `owner_name`, the total `shared_count`.
 
 ### Changed
 
@@ -23,6 +24,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Updated the mail library (lettre 0.11.26) for five published advisories (RUSTSEC-2026-0665 to 0669: SMTP command and header injection, line-ending denial of service, and two in features CoinCraft does not use).
 - Updated `ecdsa` to 0.17.1 (RUSTSEC-2026-0675, private key disclosure in P-521 prehash signing). CoinCraft has no P-521 code and was not affected.
+
+### Upgrading
+
+- Migration 0061 adds the `budget_share` table and the `pw_budget_owner()` function; nothing to do. `GET /api/budgets/{id}/expenses` changed shape (a list became `{items, hidden}`): update any client that reads it.
 
 ## [2026.12.2] - 2026-12-08
 

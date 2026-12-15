@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import Busy from '#lib/ui/Busy.svelte';
 	import Loader from '#lib/ui/Loader.svelte';
-	import { ChevronDown, ChevronUp, CircleAlert, Info, Pencil, PiggyBank, Plus, RotateCcw, Trash2, X } from '@lucide/svelte';
+	import { ChevronDown, ChevronUp, CircleAlert, Info, Lock, Pencil, PiggyBank, Plus, RotateCcw, Trash2, TriangleAlert, Users, X } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, t, type Key } from '#lib/i18n.svelte.ts';
 	import { formatMoney } from '#lib/money.ts';
@@ -26,15 +26,16 @@
 	let currency = $state('CRC');
 	let name = $state(''), categoryId = $state(''), limit = $state(''), carry = $state(true), override = $state(''), accountIds = $state<string[]>([]), allAccounts = $state(true);
 	let hint = $state<Schemas['HintOut'] | null>(null);
+	let shares = $state<Schemas['BudgetShareOut'][]>([]), shareEmail = $state(''), shareError = $state('');
 	/** Expanded cards, and what each shows (expenses, daily chart, history), fetched on first opening. */
 	let open = $state<Record<string, boolean>>({});
-	let expenses = $state<Record<string, { rows?: Schemas['EntryOut'][]; detail?: Schemas['BudgetDetail']; failed?: boolean; all?: boolean }>>({});
+	let expenses = $state<Record<string, { rows?: Schemas['EntryOut'][]; hidden?: Schemas['HiddenOut'] | null; detail?: Schemas['BudgetDetail']; failed?: boolean; all?: boolean }>>({});
 	let latest = 0, latestHint = 0, shownMonth = '', shownPlanned = period.includePlanned, today = $state('');
 
 	const month = $derived(period.month ?? '');
-	const money = (amount: string) => formatMoney(amount, currency, i18n.lang);
+	const money = (amount: string, cur = currency) => formatMoney(amount, cur, i18n.lang);
 	const isZero = (amount: string) => /^0(?:\.0+)?$/.test(amount);
-	const leftLabel = (b: { left: string }) => t(b.left.startsWith('-') ? 'budgets.over' : 'budgets.remaining', { amount: money(b.left.replace('-', '')) });
+	const leftLabel = (b: { left: string }, cur = currency) => t(b.left.startsWith('-') ? 'budgets.over' : 'budgets.remaining', { amount: money(b.left.replace('-', ''), cur) });
 	const tone = (status: Schemas['Status']) => status === 'over' ? 'bg-expf' : status === 'warn' ? 'bg-amber-700 dark:bg-amber-400' : 'bg-budf';
 	const textTone = (status: Schemas['Status']) => status === 'over' ? 'text-exp' : status === 'warn' ? 'text-warn' : 'text-bud';
 	const historyMonth = (value: string) => new Intl.DateTimeFormat(i18n.lang === 'es' ? 'es-CR' : 'en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${value}-01T00:00:00Z`));
@@ -71,8 +72,8 @@
 		expenses[id] = {};
 		try {
 			const params = { path: { id }, query: { month, ...plannedQuery() } };
-			const [rows, detail] = await Promise.all([ok(client.GET('/budgets/{id}/expenses', { params })), ok(client.GET('/budgets/{id}', { params }))]);
-			if (mine === latest) expenses[id] = { rows, detail };
+			const [list, detail] = await Promise.all([ok(client.GET('/budgets/{id}/expenses', { params })), ok(client.GET('/budgets/{id}', { params }))]);
+			if (mine === latest) expenses[id] = { rows: list.items, hidden: list.hidden, detail };
 		} catch { if (mine === latest) expenses[id] = { failed: true }; }
 	}
 	function toggle(id: string) {
@@ -80,13 +81,26 @@
 		if (open[id] && (!expenses[id] || expenses[id].failed)) void loadExpenses(id);
 	}
 	function fill(budget: Schemas['BudgetDetail'] | null) {
-		selected = budget; name = budget?.name ?? ''; categoryId = budget?.category.id ?? ''; limit = budget?.limit ?? ''; carry = budget?.carry_on ?? false; override = budget?.carry ?? ''; accountIds = budget?.account_ids ?? []; allAccounts = !accountIds.length; hint = null; view = 'form'; if (categoryId) void loadHint(categoryId);
+		selected = budget; name = budget?.name ?? ''; categoryId = budget?.category.id ?? ''; limit = budget?.limit ?? ''; carry = budget?.carry_on ?? false; override = budget?.carry ?? ''; accountIds = budget?.account_ids ?? []; allAccounts = !accountIds.length; hint = null; shares = []; shareEmail = ''; shareError = ''; view = 'form'; if (budget) void loadShares(budget.id); if (categoryId) void loadHint(categoryId);
 	}
 	async function edit(id: string) {
 		if (saving) return; saving = true;
 		const mine = latest;
 		try { const data = await ok(client.GET('/budgets/{id}', { params: { path: { id }, query: { month, ...plannedQuery() } } })); if (mine === latest) { error = ''; fill(data); } }
 		catch (err) { error = errorText(codeOf(err)); } finally { saving = false; }
+	}
+	async function loadShares(id: string) {
+		try { shares = await ok(client.GET('/budgets/{id}/shares', { params: { path: { id } } })); } catch (err) { error = errorText(codeOf(err)); }
+	}
+	async function addShare(event: SubmitEvent) {
+		event.preventDefault(); if (!selected || !shareEmail.trim()) return; shareError = '';
+		try { await ok(client.PUT('/budgets/{id}/shares', { params: { path: { id: selected.id } }, body: { email: shareEmail.trim() } })); shareEmail = ''; await loadShares(selected.id); }
+		catch (err) { shareError = errorText(codeOf(err)); }
+	}
+	async function removeShare(share: Schemas['BudgetShareOut']) {
+		if (!selected) return; shareError = '';
+		try { await ok(client.DELETE('/budgets/{id}/shares/{user_id}', { params: { path: { id: selected.id, user_id: share.user_id } } })); shares = shares.filter((row) => row.user_id !== share.user_id); }
+		catch (err) { shareError = errorText(codeOf(err)); }
 	}
 	async function loadHint(category: string) {
 		const mine = ++latestHint; hint = null;
@@ -149,6 +163,21 @@
 				{/if}
 				<div class="flex flex-wrap gap-3"><button class="min-h-11 rounded-lg bg-acc px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={saving} aria-busy={saving}><Busy busy={saving} label={t('common.saving')}>{t('common.save')}</Busy></button><button type="button" class="min-h-11 rounded-lg px-4 text-sm font-semibold" onclick={() => (view = 'list')}>{t('common.cancel')}</button>{#if selected}<button type="button" class="ml-auto inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-semibold text-exp" disabled={saving} onclick={() => void remove()}><Trash2 class="size-4" aria-hidden="true" />{t('common.delete')}</button>{/if}</div>
 			</form>
+			{#if selected}
+				<section class="mx-auto mt-4 max-w-xl space-y-3 rounded-xl border border-line/60 bg-surface p-4 lg:p-6" aria-labelledby="budget-share">
+					<h2 id="budget-share" class="text-xl font-semibold">{t('budgets.share_title')}</h2>
+					<p id="share-warning" class="flex items-start gap-2 rounded-lg border border-warn p-3 text-sm"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" /><span>{t('budgets.share_warning', { category: selected.category.name })}</span></p>
+					<p class="text-sm text-muted">{t('budgets.share_readonly')}</p>
+					<form class="space-y-3" onsubmit={addShare}>
+						<label class="flex flex-col gap-1"><span>{t('sharing.email')}</span><input class="min-h-11 rounded-lg border border-line bg-surface2 px-3" type="email" aria-describedby="share-warning" aria-invalid={!!shareError} bind:value={shareEmail} /></label>
+						{#if shareError}<p role="alert" class="text-sm text-exp">{shareError}</p>{/if}
+						<button class="min-h-11 w-full rounded-lg bg-acc px-4 text-sm font-semibold text-white sm:w-auto">{t('sharing.add')}</button>
+					</form>
+					{#if shares.length}
+						<ul>{#each shares as share (share.user_id)}<li class="flex items-center gap-2 border-t border-line/60 py-3"><span class="min-w-0 flex-1 break-all">{share.email}</span><button type="button" class="min-h-11 rounded-lg border border-exp px-3 text-exp" aria-label={t('sharing.remove_named', { email: share.email })} onclick={() => void removeShare(share)}>{t('sharing.remove')}</button></li>{/each}</ul>
+					{:else}<p class="text-muted">{t('budgets.share_empty')}</p>{/if}
+				</section>
+			{/if}
 		{/if}
 	</div>
 </Shell>
@@ -166,6 +195,7 @@
 		</div>
 		<div class="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-1 text-sm"><span class="num text-muted">{sum.percent} %{over ? ` · ${t('budgets.total_over_count', { n: String(sum.over_count), total: String(sum.budget_count) })}` : ''}</span><span class="num inline-flex items-center gap-1 font-semibold {textTone(sum.status)}">{#if over}<CircleAlert class="size-4" aria-hidden="true" />{/if}{leftLabel(sum)}</span></div>
 		{#if over}<p class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted"><span class="inline-flex items-center gap-1.5"><span class="inline-block h-2.5 w-4 rounded-sm bg-expf"></span>{t('budgets.within')}</span><span class="inline-flex items-center gap-1.5"><span class="inline-block h-2.5 w-4 rounded-sm" style={stripe}></span>{t('budgets.excess', { amount: money(excess) })}</span></p>{/if}
+		{#if sum.shared_count}<p class="mt-3 flex items-center gap-2 text-sm text-muted"><Users class="size-4" aria-hidden="true" />{t(sum.shared_count === 1 ? 'budgets.shared_count_one' : 'budgets.shared_count', { n: String(sum.shared_count) })}</p>{/if}
 		{#if sum.rates.length}
 			<div class="mt-4 flex items-start gap-2.5 border-t border-line/60 pt-3 text-sm">
 				<Info class="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
@@ -180,19 +210,21 @@
 
 {#snippet card(budget: Schemas['BudgetOut'])}
 	{@const state = expenses[budget.id]}
+	{@const bm = (amount: string) => money(amount, budget.currency)}
 	{@const category = categories.find((c) => c.id === budget.category.id)}
 	<article class="rounded-xl border border-line/60 bg-surface p-4" aria-labelledby="budget-{budget.id}">
 		<div class="flex gap-3">
 			<span class="grid size-9 shrink-0 place-items-center rounded-full text-white" style="background:{fallbackColors[0]}"><PiggyBank class="size-4" aria-hidden="true" /></span>
 			<div class="min-w-0 flex-1">
 				<h3 id="budget-{budget.id}" class="font-semibold">{budget.name}</h3>
-				<p class="text-xs text-muted">{budget.category.name} · {t('budgets.meta_limit', { amount: money(budget.limit) })} · {span(budget)}</p>
-				{#if !isZero(budget.carry)}<p class="mt-0.5 inline-flex items-center gap-1 text-xs text-muted"><RotateCcw class="size-3" aria-hidden="true" />{t('budgets.available', { available: money(budget.available), limit: money(budget.limit), carry: money(budget.carry.replace('-', '')), sign: budget.carry.startsWith('-') ? '−' : '+' })}</p>{/if}
+				{#if budget.shared}<p class="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface2 px-2 py-0.5 text-xs"><Users class="size-3" aria-hidden="true" />{t('budgets.shared_by', { name: budget.owner_name ?? '' })}</p>{/if}
+				<p class="text-xs text-muted">{budget.category.name} · {t('budgets.meta_limit', { amount: bm(budget.limit) })} · {span(budget)}</p>
+				{#if !isZero(budget.carry)}<p class="mt-0.5 inline-flex items-center gap-1 text-xs text-muted"><RotateCcw class="size-3" aria-hidden="true" />{t('budgets.available', { available: bm(budget.available), limit: bm(budget.limit), carry: bm(budget.carry.replace('-', '')), sign: budget.carry.startsWith('-') ? '−' : '+' })}</p>{/if}
 			</div>
-			<button type="button" class="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label={t('budgets.edit_named', { name: budget.name })} disabled={saving} onclick={() => void edit(budget.id)}><Pencil class="size-4" aria-hidden="true" /></button>
+			{#if !budget.shared}<button type="button" class="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-surface2" aria-label={t('budgets.edit_named', { name: budget.name })} disabled={saving} onclick={() => void edit(budget.id)}><Pencil class="size-4" aria-hidden="true" /></button>{/if}
 		</div>
 		<div class="mt-3 h-2.5 overflow-hidden rounded-full bg-surface2" role="progressbar" aria-valuenow={Math.min(budget.percent, 100)} aria-valuetext="{budget.percent} %" aria-valuemin="0" aria-valuemax="100" aria-labelledby="budget-{budget.id}"><div class="h-full rounded-full {tone(budget.status)}" style="width:{Math.min(budget.percent, 100)}%"></div></div>
-		<div class="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-sm"><span class="num whitespace-nowrap text-muted">{money(budget.spent)} · {budget.percent} %</span><span class="num inline-flex items-center gap-1 font-semibold whitespace-nowrap {textTone(budget.status)}">{#if budget.status === 'over'}<CircleAlert class="size-4" aria-hidden="true" />{/if}{leftLabel(budget)}</span></div>
+		<div class="mt-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-sm"><span class="num whitespace-nowrap text-muted">{bm(budget.spent)} · {budget.percent} %</span><span class="num inline-flex items-center gap-1 font-semibold whitespace-nowrap {textTone(budget.status)}">{#if budget.status === 'over'}<CircleAlert class="size-4" aria-hidden="true" />{/if}{leftLabel(budget, budget.currency)}</span></div>
 		{#if !budget.expense_count}
 			<p class="mt-2 flex min-h-11 items-center gap-2 border-t border-line/60 pt-1 text-sm text-muted"><PiggyBank class="size-4" aria-hidden="true" />{t('budgets.no_expenses')}</p>
 		{/if}
@@ -207,9 +239,10 @@
 				{@const detail = state.detail}
 				{@const rest = state.all ? 0 : state.rows.length - PAGE}
 				{#if state.rows.length}<ul class="-mx-4 divide-y divide-line/60 border-t border-line/60">{#each state.all ? state.rows : state.rows.slice(0, PAGE) as entry (entry.id)}<li><EntryRow {entry} {category} href="/expenses?entry={entry.id}" /></li>{/each}</ul>{/if}
+				{#if state.hidden}<p class="-mx-4 flex items-center gap-2 border-t border-line/60 px-4 py-3 text-sm text-muted"><Lock class="size-4 shrink-0" aria-hidden="true" />{t(state.hidden.count === 1 ? 'budgets.hidden_one' : 'budgets.hidden', { n: String(state.hidden.count), amount: money(state.hidden.amount, state.hidden.currency) })}</p>{/if}
 				{#if rest > 0}<button type="button" class="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold" onclick={() => (state.all = true)}><ChevronDown class="size-4" aria-hidden="true" />{t(rest === 1 ? 'budgets.rest_one' : 'budgets.rest', { n: String(rest) })}</button>{/if}
 				<section class="mt-3 rounded-xl border border-line/60 bg-surface p-4"><h4 class="mb-3 font-semibold">{t('budgets.daily')}</h4><DailyBars days={dailyDays(detail.from, detail.to, detail.days)} {today} /></section>
-				<section class="mt-3 rounded-xl border border-line/60 bg-surface p-4"><h4 class="mb-3 font-semibold">{t('budgets.history')}</h4><ul class="space-y-2">{#each detail.history as item (item.month)}<li class="flex justify-between gap-3 text-sm"><span>{historyMonth(item.month)}</span><span class="num text-muted">{money(item.spent)} / {money(item.available)}</span></li>{/each}</ul></section>
+				<section class="mt-3 rounded-xl border border-line/60 bg-surface p-4"><h4 class="mb-3 font-semibold">{t('budgets.history')}</h4><ul class="space-y-2">{#each detail.history as item (item.month)}<li class="flex justify-between gap-3 text-sm"><span>{historyMonth(item.month)}</span><span class="num text-muted">{bm(item.spent)} / {bm(item.available)}</span></li>{/each}</ul></section>
 			{/if}
 		</div>
 	</article>
