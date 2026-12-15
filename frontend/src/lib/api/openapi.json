@@ -2879,6 +2879,53 @@
         }
       }
     },
+    "/budgets/total": {
+      "get": {
+        "summary": "`GET /api/budgets/total?month=`: spent against available over the budgets the list shows.",
+        "operationId": "get_budgets_total",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`: the financial period starting in that month; the current period when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned expenses in period spending.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetTotalOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/budgets/{id}": {
       "get": {
         "summary": "`GET /api/budgets/{id}?month=`: the month plus its days and 12 months of history.",
@@ -3057,6 +3104,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budgets/{id}/expenses": {
+      "get": {
+        "summary": "`GET /api/budgets/{id}/expenses?month=`: the entries counted in that month's `spent`, newest first.",
+        "operationId": "get_budgets_id_expenses",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`: the financial period starting in that month; the current period when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned expenses in period spending.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EntryOut"
+                  }
                 }
               }
             }
@@ -3450,6 +3556,42 @@
       }
     },
     "/entries/{id}": {
+      "get": {
+        "summary": "`GET /api/entries/{id}`: one entry, for links that point outside the listed period.",
+        "operationId": "get_entries_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "summary": "`DELETE /api/entries/{id}`: a transfer leg takes its pair along. A pair the caller can't\nwrite stays, one-sided, only when the caller owns this leg's account (else 403); a split\nparent takes its parts; a part alone ⇒ 409.",
         "operationId": "delete_entries_id",
@@ -8155,7 +8297,8 @@
           "spent",
           "left",
           "percent",
-          "status"
+          "status",
+          "expense_count"
         ],
         "properties": {
           "available": {
@@ -8168,6 +8311,11 @@
           },
           "category": {
             "$ref": "#/components/schemas/CategoryRef"
+          },
+          "expense_count": {
+            "type": "integer",
+            "description": "Expenses counted in `spent` this month (`GET /budgets/{id}/expenses`).",
+            "minimum": 0
           },
           "from": {
             "type": "string",
@@ -8245,6 +8393,80 @@
           }
         },
         "additionalProperties": false
+      },
+      "BudgetRateOut": {
+        "type": "object",
+        "required": [
+          "currency",
+          "rate",
+          "source",
+          "date"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "`dd/MM/yy`: the rate's day, or the entry's for a rate typed on it."
+          },
+          "rate": {
+            "type": "string",
+            "description": "Colones per unit of `currency`, as applied."
+          },
+          "source": {
+            "type": "string",
+            "description": "`bccr`, `json`, `hacienda` or `manual` (the rate table's, or typed on the entry)."
+          }
+        }
+      },
+      "BudgetTotalOut": {
+        "type": "object",
+        "description": "All of the month's budgets added up, in the viewer's main currency.",
+        "required": [
+          "spent",
+          "available",
+          "left",
+          "percent",
+          "status",
+          "budget_count",
+          "over_count",
+          "rates"
+        ],
+        "properties": {
+          "available": {
+            "type": "string"
+          },
+          "budget_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left": {
+            "type": "string",
+            "description": "`available - spent`, negative when overspent."
+          },
+          "over_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetRateOut"
+            },
+            "description": "The rates behind the foreign-currency expenses counted this month; empty without any. Each\nexpense converts at its own date's rate, so this is the newest one per currency and source."
+          },
+          "spent": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
       },
       "CarryIn": {
         "type": "object",

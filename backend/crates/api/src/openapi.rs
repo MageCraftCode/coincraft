@@ -75,7 +75,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(locations::locations))
         .routes(r!(entries::list, entries::create))
         .routes(r!(entries::projected))
-        .routes(r!(entries::update, entries::delete))
+        .routes(r!(entries::get_one, entries::update, entries::delete))
         .routes(r!(entries::put_split, entries::delete_split))
         .routes(r!(entries::unlink_rule))
         .routes(r!(installments::convert))
@@ -90,6 +90,8 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(exports::delete))
         .routes(r!(budgets::list, budgets::create))
         .routes(r!(budgets::hint))
+        .routes(r!(budgets::total))
+        .routes(r!(budgets::expenses))
         .routes(r!(budgets::get_one, budgets::update, budgets::delete))
         .routes(r!(budgets::put_carry))
         .routes(r!(
@@ -307,6 +309,7 @@ mod tests {
             ("get", "/entries"),
             ("get", "/entries/projected"),
             ("post", "/entries"),
+            ("get", "/entries/{id}"),
             ("patch", "/entries/{id}"),
             ("delete", "/entries/{id}"),
             ("put", "/entries/{id}/split"),
@@ -329,6 +332,8 @@ mod tests {
             ("patch", "/budgets/{id}"),
             ("delete", "/budgets/{id}"),
             ("put", "/budgets/{id}/carry"),
+            ("get", "/budgets/total"),
+            ("get", "/budgets/{id}/expenses"),
             ("get", "/rules"),
             ("post", "/rules"),
             ("patch", "/rules/{id}"),

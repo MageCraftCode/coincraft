@@ -3,7 +3,7 @@
 	import Loader from '#lib/ui/Loader.svelte';
 	import { ChartPie, ChevronDown, ChevronUp, Search } from '@lucide/svelte';
 	import { page } from '$app/state';
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import EntryForm from '#lib/EntryForm.svelte';
 	import { ApiError, client, codeOf, ok, type Schemas } from '#lib/api.ts';
@@ -199,27 +199,37 @@
 		await saved();
 	};
 	// "From ⇄ To": this leg's account and the pair leg's, which can be missing (one-sided transfer) when the other account is not visible.
-	function openEntry(e: Schemas['EntryOut']) {
+	function openEntry(e: Schemas['EntryOut'], pair = entries.find((x) => x.id === e.transfer_pair_id)) {
 		if (e.projection) {
 			if (e.rule_id) void openRule(e.rule_id);
 			return;
 		}
 		if (e.kind !== 'transfer') return void (selected = e);
-		const pair = entries.find((x) => x.id === e.transfer_pair_id);
 		const [out, inn] = e.amount.startsWith('-') ? [e, pair] : [pair, e];
 		transfer = { id: e.id, out, inn };
 	}
-	// A notification's link (?entry=<id>) opens that entry once the list has it.
-	// shortcut: only finds entries in the listed period; the notice is for a just-made entry, so usually this month.
+	// A link (?entry=<id>, from a notification or a budget) opens that entry; one outside the listed
+	// period or accounts is fetched on its own.
 	const linked = $derived(page.url.searchParams.get('entry'));
 	let opened = $state<string | null>(null);
 	$effect(() => {
-		const e = linked && linked !== opened && entries.find((x) => x.id === linked);
-		if (e) {
-			opened = linked;
-			openEntry(e);
-		}
+		if (!linked || linked === opened) return;
+		const e = entries.find((x) => x.id === linked);
+		if (!e && loading) return;
+		opened = linked;
+		if (e) untrack(() => openEntry(e));
+		else void openLinked(linked);
 	});
+	async function openLinked(id: string) {
+		try {
+			const get = (id: string) => ok(client.GET('/entries/{id}', { params: { path: { id } } }));
+			const e = await get(id);
+			// the other leg can be on an account the viewer cannot see: open this one alone
+			openEntry(e, e.transfer_pair_id ? await get(e.transfer_pair_id).catch(() => undefined) : undefined);
+		} catch {
+			// deleted, unshared or a not-yet-recorded occurrence: the list itself is the answer
+		}
+	}
 	function transferName(e: Schemas['EntryOut']): string | undefined {
 		const name = (id?: string) => accounts.find((a) => a.id === id)?.name;
 		const pair = entries.find((x) => x.id === e.transfer_pair_id);

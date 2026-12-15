@@ -3,18 +3,20 @@
 
 use crate::{
     AppState,
-    budgets::{Level, MonthState, chain, spent_by_day},
+    budgets::{Level, MonthState, chain, counted, spent_by_day},
     db::{as_user, as_user_snapshot},
     error::{ApiJson, ApiPath, ApiQuery, AppError},
     money,
     period::{label_of, period_bounds, period_start},
+    routes::entries::EntryOut,
     session::{AuthUser, PlanUser, SessionUser},
-    sharing::{self, Filter},
+    sharing::{self, Filter, ViewEntry},
     state::{local_date, local_midnight},
 };
 use axum::{Json, extract::State, http::StatusCode};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
@@ -74,6 +76,91 @@ pub struct BudgetOut {
     /// Whole percent of `available` spent.
     pub percent: i64,
     pub status: Status,
+    /// Expenses counted in `spent` this month (`GET /budgets/{id}/expenses`).
+    pub expense_count: usize,
+}
+
+/// All of the month's budgets added up, in the viewer's main currency.
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct BudgetTotalOut {
+    pub spent: String,
+    pub available: String,
+    /// `available - spent`, negative when overspent.
+    pub left: String,
+    pub percent: i64,
+    pub status: Status,
+    pub budget_count: usize,
+    pub over_count: usize,
+    /// The rates behind the foreign-currency expenses counted this month; empty without any. Each
+    /// expense converts at its own date's rate, so this is the newest one per currency and source.
+    pub rates: Vec<BudgetRateOut>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct BudgetRateOut {
+    pub currency: String,
+    /// Colones per unit of `currency`, as applied.
+    pub rate: String,
+    /// `bccr`, `json`, `hacienda` or `manual` (the rate table's, or typed on the entry).
+    pub source: String,
+    /// `dd/MM/yy`: the rate's day, or the entry's for a rate typed on it.
+    pub date: String,
+}
+
+async fn rates_used(
+    tx: &mut sqlx::PgConnection,
+    tz: &str,
+    expenses: impl Iterator<Item = &ViewEntry>,
+) -> Result<Vec<BudgetRateOut>, AppError> {
+    let mut newest: BTreeMap<(&str, bool), &ViewEntry> = BTreeMap::new();
+    for e in expenses.filter(|e| e.currency != e.main_currency) {
+        let base = if e.currency == "CRC" {
+            &e.main_currency
+        } else {
+            &e.currency
+        };
+        let seen = newest.entry((base, e.fx_override.is_some())).or_insert(e);
+        if seen.occurred_at < e.occurred_at {
+            *seen = e;
+        }
+    }
+    // A `manual` table rate and one typed on an entry are the same source to the reader: one row.
+    let mut out: BTreeMap<(&str, String), (OffsetDateTime, BudgetRateOut)> = BTreeMap::new();
+    for ((base, _), e) in newest {
+        let (rate, source, day) = match e.fx_override {
+            Some(rate) => (
+                rate,
+                "manual".to_string(),
+                crate::tz::local_date(e.occurred_at, &zone(tz)),
+            ),
+            None => {
+                let on = sharing::cr_date(e.occurred_at);
+                let rates = sharing::load_rates_for(tx, on, on, &[base]).await?;
+                let Some((day, hi, lo)) = sharing::rate_at(&rates, base, on) else {
+                    continue;
+                };
+                let source = sqlx::query_scalar!(
+                    "SELECT source FROM fx_rate WHERE base = $1 AND quote = 'CRC' AND day = $2",
+                    base,
+                    day
+                )
+                .fetch_one(&mut *tx)
+                .await?;
+                (if e.currency == "CRC" { lo } else { hi }, source, day)
+            }
+        };
+        let row = BudgetRateOut {
+            currency: base.to_string(),
+            rate: money::fmt(rate),
+            source: source.clone(),
+            date: crate::dates::fmt_dmy(day),
+        };
+        let key = (base, source);
+        if out.get(&key).is_none_or(|(at, _)| *at < e.occurred_at) {
+            out.insert(key, (e.occurred_at, row));
+        }
+    }
+    Ok(out.into_values().map(|(_, row)| row).collect())
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -235,6 +322,8 @@ pub(crate) struct Computed {
     /// From the first month needed to `until`; empty when the budget starts after `until`.
     pub states: Vec<MonthState>,
     pub days: Vec<(Date, Decimal)>,
+    /// The entries counted in the last month, oldest first.
+    pub expenses: Vec<ViewEntry>,
 }
 
 /// One row of `budget_limit`: everything in force from `from` on.
@@ -298,6 +387,7 @@ pub(crate) async fn compute(
             .map(|_| Computed {
                 states: vec![],
                 days: vec![],
+                expenses: vec![],
             })
             .collect());
     };
@@ -333,23 +423,28 @@ pub(crate) async fn compute(
         .map(|((b, start), vs)| {
             // each version counts the days from its month until the next version's
             let mut days = Vec::new();
+            let mut expenses = Vec::new();
             for (i, v) in vs.iter().enumerate() {
                 let end = vs.get(i + 1).map(|n| n.from);
-                days.extend(
-                    spent_by_day(
-                        &entries,
-                        v.category_id,
-                        v.account_ids.as_deref(),
-                        &zone,
-                        now,
-                        include_planned,
-                    )
-                    .into_iter()
-                    .filter(|(d, _)| {
-                        let l = label_of(*d, start_day);
-                        l >= v.from && end.is_none_or(|e| l < e)
-                    }),
-                );
+                let mut by_day: BTreeMap<Date, Decimal> = BTreeMap::new();
+                for (e, day, amount) in counted(
+                    &entries,
+                    v.category_id,
+                    v.account_ids.as_deref(),
+                    &zone,
+                    now,
+                    include_planned,
+                ) {
+                    let l = label_of(day, start_day);
+                    if l < v.from || end.is_some_and(|n| l >= n) {
+                        continue;
+                    }
+                    *by_day.entry(day).or_default() += amount;
+                    if l == until {
+                        expenses.push(e.clone());
+                    }
+                }
+                days.extend(by_day);
             }
             let l: Vec<_> = vs.iter().map(|v| (v.from, v.limit)).collect();
             let c: Vec<_> = vs.iter().map(|v| (v.from, v.carry)).collect();
@@ -359,12 +454,24 @@ pub(crate) async fn compute(
                 .map(|r| (r.month, r.amount))
                 .collect();
             let states = chain(&l, &o, &days, &c, start, until, start_day);
-            Computed { states, days }
+            Computed {
+                states,
+                days,
+                expenses,
+            }
         })
         .collect())
 }
 
-fn out(b: &Budget, s: &MonthState, start_day: u32) -> BudgetOut {
+fn status(s: &MonthState) -> Status {
+    match s.level() {
+        Level::Ok => Status::Ok,
+        Level::Warn => Status::Warn,
+        Level::Over => Status::Over,
+    }
+}
+
+fn out(b: &Budget, s: &MonthState, expense_count: usize, start_day: u32) -> BudgetOut {
     let (from, to) = period_bounds(s.month.year(), s.month.month() as u32, start_day)
         .unwrap_or((s.month, s.month));
     BudgetOut {
@@ -382,11 +489,8 @@ fn out(b: &Budget, s: &MonthState, start_day: u32) -> BudgetOut {
         spent: money::fmt2(s.spent),
         left: money::fmt2(s.left),
         percent: s.percent(),
-        status: match s.level() {
-            Level::Ok => Status::Ok,
-            Level::Warn => Status::Warn,
-            Level::Over => Status::Over,
-        },
+        status: status(s),
+        expense_count,
     }
 }
 
@@ -401,20 +505,27 @@ fn month_out(s: &MonthState) -> BudgetMonthOut {
     }
 }
 
-/// `GET /api/budgets?month=YYYY-MM`: the budgets that have started by that month.
-#[utoipa::path(get, path = "/budgets", params(MonthQuery), responses((status = 200, body = Vec<BudgetOut>)))]
-pub async fn list(
-    State(st): State<AppState>,
-    u: AuthUser,
-    ApiQuery(q): ApiQuery<MonthQuery>,
-) -> Result<Json<Vec<BudgetOut>>, AppError> {
+fn month_of(q: &MonthQuery, u: &AuthUser, now: OffsetDateTime) -> Result<Date, AppError> {
+    match q.month.as_deref() {
+        Some(m) => parse_month(m),
+        None => Ok(this_month(now, &u.timezone, u.month_start_day)),
+    }
+}
+
+/// The budgets (one, or all started by that month) with their math for the queried month.
+async fn month_budgets(
+    st: &AppState,
+    u: &AuthUser,
+    id: Option<Uuid>,
+    q: &MonthQuery,
+) -> Result<Vec<(Budget, Computed)>, AppError> {
     let now = OffsetDateTime::now_utc();
-    let month = match q.month.as_deref() {
-        Some(m) => parse_month(m)?,
-        None => this_month(now, &u.timezone, u.month_start_day),
-    };
+    let month = month_of(q, u, now)?;
     let mut tx = as_user_snapshot(&st.pool, u.id).await?;
-    let bs = load(&mut tx, None).await?;
+    let bs = load(&mut tx, id).await?;
+    if id.is_some() && bs.is_empty() {
+        return Err(AppError::NotFound);
+    }
     let comp = compute(
         &mut tx,
         &u.timezone,
@@ -426,10 +537,84 @@ pub async fn list(
     )
     .await?;
     tx.commit().await?;
+    Ok(bs.into_iter().zip(comp).collect())
+}
+
+/// `GET /api/budgets?month=YYYY-MM`: the budgets that have started by that month.
+#[utoipa::path(get, path = "/budgets", params(MonthQuery), responses((status = 200, body = Vec<BudgetOut>)))]
+pub async fn list(
+    State(st): State<AppState>,
+    u: AuthUser,
+    ApiQuery(q): ApiQuery<MonthQuery>,
+) -> Result<Json<Vec<BudgetOut>>, AppError> {
     Ok(Json(
-        bs.iter()
-            .zip(comp)
-            .filter_map(|(b, c)| Some(out(b, c.states.last()?, u.month_start_day)))
+        month_budgets(&st, &u, None, &q)
+            .await?
+            .iter()
+            .filter_map(|(b, c)| {
+                Some(out(
+                    b,
+                    c.states.last()?,
+                    c.expenses.len(),
+                    u.month_start_day,
+                ))
+            })
+            .collect(),
+    ))
+}
+
+/// `GET /api/budgets/total?month=`: spent against available over the budgets the list shows.
+#[utoipa::path(get, path = "/budgets/total", params(MonthQuery), responses((status = 200, body = BudgetTotalOut)))]
+pub async fn total(
+    State(st): State<AppState>,
+    u: AuthUser,
+    ApiQuery(q): ApiQuery<MonthQuery>,
+) -> Result<Json<BudgetTotalOut>, AppError> {
+    let all = month_budgets(&st, &u, None, &q).await?;
+    let states: Vec<&MonthState> = all.iter().filter_map(|(_, c)| c.states.last()).collect();
+    let sum = |f: fn(&MonthState) -> Decimal| states.iter().map(|s| f(s)).sum::<Decimal>();
+    let t = MonthState {
+        month: month_of(&q, &u, OffsetDateTime::now_utc())?,
+        limit: sum(|s| s.limit),
+        carry: sum(|s| s.carry),
+        available: sum(|s| s.available),
+        spent: sum(|s| s.spent),
+        left: sum(|s| s.left),
+    };
+    let mut tx = as_user(&st.pool, u.id).await?;
+    let expenses = all.iter().flat_map(|(_, c)| &c.expenses);
+    let rates = rates_used(&mut tx, &u.timezone, expenses).await?;
+    tx.commit().await?;
+    Ok(Json(BudgetTotalOut {
+        rates,
+        spent: money::fmt2(t.spent),
+        available: money::fmt2(t.available),
+        left: money::fmt2(t.left),
+        percent: t.percent(),
+        status: status(&t),
+        budget_count: states.len(),
+        over_count: states.iter().filter(|s| s.level() == Level::Over).count(),
+    }))
+}
+
+/// `GET /api/budgets/{id}/expenses?month=`: the entries counted in that month's `spent`, newest first.
+#[utoipa::path(get, path = "/budgets/{id}/expenses", params(("id" = Uuid, Path), MonthQuery), responses((status = 200, body = Vec<EntryOut>)))]
+pub async fn expenses(
+    State(st): State<AppState>,
+    u: AuthUser,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiQuery(q): ApiQuery<MonthQuery>,
+) -> Result<Json<Vec<EntryOut>>, AppError> {
+    let now = OffsetDateTime::now_utc();
+    let (_, c) = month_budgets(&st, &u, Some(id), &q)
+        .await?
+        .pop()
+        .ok_or(AppError::NotFound)?;
+    Ok(Json(
+        c.expenses
+            .into_iter()
+            .rev()
+            .map(|e| EntryOut::new(e, &u.timezone, now))
             .collect(),
     ))
 }
@@ -468,7 +653,7 @@ pub async fn get_one(
         .last()
         .ok_or(AppError::Validation("before_start_month"))?;
     Ok(Json(BudgetDetail {
-        budget: out(b, s, u.month_start_day),
+        budget: out(b, s, c.expenses.len(), u.month_start_day),
         carry_on: b.carry_on,
         account_ids: b.account_ids.clone(),
         start_month: ym(b.start),
@@ -1376,5 +1561,181 @@ mod tests {
             .clone();
         assert_eq!(gastos, "1300.00");
         assert_eq!(month(&app, &o, &id, "2026-10").await["spent"], gastos);
+    }
+
+    fn amounts(rows: &Value) -> Vec<&str> {
+        rows.as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["amount"].as_str().unwrap())
+            .collect()
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn lists_exactly_the_counted_expenses(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        // the fixture's 1000 is on 15 Oct; September is another period
+        for (k, at, amount) in [
+            ("a", "2026-10-20T12:00:00-06:00", "500"),
+            ("b", "2026-09-30T23:59:00-06:00", "7"),
+        ] {
+            spend(&app, &o, &fx, json!(fx.own_cat), amount, at, k).await;
+        }
+        let id = budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
+        let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
+        let rows = ok(&app, &o, Method::GET, &uri, None).await;
+        assert_eq!(amounts(&rows), ["-500.0000", "-1000.0000"]); // newest first
+        let list = ok(&app, &o, Method::GET, "/api/budgets?month=2026-10", None).await;
+        assert_eq!(
+            (list[0]["expense_count"].as_u64(), list[0]["spent"].as_str()),
+            (Some(2), Some("1500.00"))
+        );
+        for row in rows.as_array().unwrap() {
+            let one = format!("/api/entries/{}", row["id"].as_str().unwrap());
+            assert_eq!(ok(&app, &o, Method::GET, &one, None).await["id"], row["id"]);
+        }
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn total_adds_up_only_my_budgets(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        let e = Auth::Cookie(testutil::login(app.clone(), "editor@x.io", testutil::PW).await);
+        let cat = |a: Auth, name: &'static str| {
+            let app = app.clone();
+            async move {
+                let body = json!({"name": name, "kind": "expense"});
+                ok(&app, &a, Method::POST, "/api/categories", Some(body)).await["id"].clone()
+            }
+        };
+        let (ocio, theirs) = (cat(o.clone(), "Ocio").await, cat(e.clone(), "Viajes").await);
+        budget(&app, &o, json!(fx.own_cat), "2026-10", false).await; // 1000 of 2000
+        budget(&app, &e, theirs, "2026-10", false).await;
+        let uri = "/api/budgets/total?month=2026-10";
+        assert_eq!(
+            ok(&app, &o, Method::GET, uri, None).await,
+            json!({"spent": "1000.00", "available": "2000.00", "left": "1000.00", "percent": 50,
+                   "status": "ok", "budget_count": 1, "over_count": 0, "rates": []})
+        );
+        budget(&app, &o, ocio.clone(), "2026-10", false).await;
+        spend(
+            &app,
+            &o,
+            &fx,
+            ocio,
+            "3500",
+            "2026-10-02T12:00:00-06:00",
+            "o",
+        )
+        .await;
+        assert_eq!(
+            ok(&app, &o, Method::GET, uri, None).await,
+            json!({"spent": "4500.00", "available": "4000.00", "left": "-500.00", "percent": 112,
+                   "status": "over", "budget_count": 2, "over_count": 1, "rates": []})
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn expenses_authz_and_revoked_share(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        let id = budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
+        let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
+        let entry = format!("/api/entries/{}", fx.entry);
+        for (who, a) in testutil::principals(app.clone()).await {
+            let want = match who {
+                "owner" | "bearer_read" => StatusCode::OK,
+                "bearer_write" => StatusCode::FORBIDDEN,
+                "anon" => StatusCode::UNAUTHORIZED,
+                _ => StatusCode::NOT_FOUND,
+            };
+            assert_eq!(
+                call(&app, &a, Method::GET, &uri, None).await.0,
+                want,
+                "{who}"
+            );
+            // the single entry follows the account share, not the budget
+            let want = match who {
+                "editor" | "viewer" => StatusCode::OK,
+                _ => want,
+            };
+            assert_eq!(
+                call(&app, &a, Method::GET, &entry, None).await.0,
+                want,
+                "{who}"
+            );
+        }
+        // an editor's budget counts the shared expense by category name, until the share goes
+        let e = Auth::Cookie(testutil::login(app.clone(), "editor@x.io", testutil::PW).await);
+        let body = json!({"name": "comida", "kind": "expense"});
+        let cat = ok(&app, &e, Method::POST, "/api/categories", Some(body)).await["id"].clone();
+        let id = budget(&app, &e, cat, "2026-10", false).await;
+        let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
+        assert_eq!(
+            amounts(&ok(&app, &e, Method::GET, &uri, None).await),
+            ["-1000.0000"]
+        );
+        let share = format!("/api/accounts/{}/shares/{}", fx.acc, fx.editor);
+        ok(&app, &o, Method::DELETE, &share, None).await;
+        assert_eq!(ok(&app, &e, Method::GET, &uri, None).await, json!([]));
+        assert_eq!(
+            call(&app, &e, Method::GET, &entry, None).await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn total_shows_the_rate_behind_a_foreign_expense(pool: PgPool) {
+        sqlx::query!(
+            "INSERT INTO fx_rate (day, base, quote, buy, sell, source)
+             VALUES ('2026-10-09', 'USD', 'CRC', 500, 510, 'bccr')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (app, fx, o) = setup(pool).await;
+        budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
+        let body = json!({"name": "Dolares", "currency": "USD"});
+        let usd = ok(&app, &o, Method::POST, "/api/accounts", Some(body)).await["id"].clone();
+        let body = json!({"account_id": usd, "kind": "expense", "amount": "2",
+                          "category_id": fx.own_cat, "occurred_at": "2026-10-10T12:00:00-06:00",
+                          "idempotency_key": "usd"});
+        ok(&app, &o, Method::POST, "/api/entries", Some(body)).await;
+        let uri = "/api/budgets/total?month=2026-10";
+        let total = ok(&app, &o, Method::GET, uri, None).await;
+        assert_eq!(total["spent"], "2020.00");
+        assert_eq!(
+            total["rates"],
+            json!([{"currency": "USD", "rate": "510.0000", "source": "bccr", "date": "09/10/26"}])
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_manual_table_rate_and_a_typed_one_make_one_row(pool: PgPool) {
+        sqlx::query!(
+            "INSERT INTO fx_rate (day, base, quote, buy, sell, source)
+             VALUES ('2026-10-09', 'USD', 'CRC', 500, 510, 'manual')"
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (app, fx, o) = setup(pool).await;
+        budget(&app, &o, json!(fx.own_cat), "2026-10", false).await;
+        let body = json!({"name": "Dolares", "currency": "USD"});
+        let usd = ok(&app, &o, Method::POST, "/api/accounts", Some(body)).await["id"].clone();
+        for (key, at, typed) in [
+            ("table", "2026-10-10T12:00:00-06:00", None),
+            ("typed", "2026-10-12T12:00:00-06:00", Some("520")),
+        ] {
+            let body = json!({"account_id": usd, "kind": "expense", "amount": "1",
+                              "category_id": fx.own_cat, "occurred_at": at,
+                              "fx_override": typed, "idempotency_key": key});
+            ok(&app, &o, Method::POST, "/api/entries", Some(body)).await;
+        }
+        let uri = "/api/budgets/total?month=2026-10";
+        let total = ok(&app, &o, Method::GET, uri, None).await;
+        assert_eq!(total["spent"], "2030.00");
+        assert_eq!(
+            total["rates"],
+            json!([{"currency": "USD", "rate": "520.0000", "source": "manual", "date": "12/10/26"}])
+        );
     }
 }
