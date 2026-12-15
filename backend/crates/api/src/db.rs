@@ -42,6 +42,7 @@ async fn with_user(
 
 /// Re-targets an open `as_user` transaction at another user. The admin routes use it, after
 /// `AdminUser` and the password and second factor: an admin acting for a user they delete.
+/// Budget grants must go through `as_owner` (READ ONLY + identity check), never through this directly.
 pub(crate) async fn act_as(tx: &mut sqlx::PgConnection, user: Uuid) -> Result<(), AppError> {
     sqlx::query!(
         "SELECT set_config('app.user_id', $1, true)",
