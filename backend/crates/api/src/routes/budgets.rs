@@ -3,7 +3,7 @@
 
 use crate::{
     AppState,
-    budgets::{Level, MonthState, chain, counted, spent_by_day},
+    budgets::{Level, MonthState, Period, Phase, chain, chain_in, counted, spent_by_day},
     db::{as_user, as_user_snapshot},
     error::{ApiJson, ApiPath, ApiQuery, AppError},
     money,
@@ -86,6 +86,37 @@ pub struct BudgetOut {
     pub shared: bool,
     /// The owner's display name on a shared budget; null when they set none (never their email).
     pub owner_name: Option<String>,
+    pub period_kind: PeriodKind,
+    /// `YYYY-MM-DD`, inclusive local dates of a range budget.
+    pub range_from: Option<String>,
+    pub range_to: Option<String>,
+    /// `YYYY-MM` labels of the chosen financial months; empty unless `period_kind` is `months`.
+    pub months: Vec<String>,
+    /// Where the budget stands in the viewed month. Not `active`: the numbers shown are those of its
+    /// last period (or its limit with nothing spent when it has not started).
+    pub state: PhaseOut,
+    /// `YYYY-MM-DD`: the start of an upcoming budget, the end of an ended one (the first of the
+    /// month for selected months), the next chosen month when `between`.
+    pub state_date: Option<String>,
+    /// Whether the budget adds to the overall total of the viewed month.
+    pub counts_in_total: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PeriodKind {
+    Every,
+    Range,
+    Months,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PhaseOut {
+    Active,
+    Upcoming,
+    Ended,
+    Between,
 }
 
 /// All of the month's budgets added up, in the viewer's main currency.
@@ -101,9 +132,20 @@ pub struct BudgetTotalOut {
     pub over_count: usize,
     /// How many of the budgets are shared with the viewer.
     pub shared_count: usize,
+    /// Budgets of the list that are not active in the viewed month and so are left out.
+    pub outside_count: usize,
+    /// Range budgets active in the viewed month whose total is added in the month they end instead.
+    pub deferred: Vec<DeferredOut>,
     /// The rates behind the foreign-currency expenses counted this month; empty without any. Each
     /// expense converts at its own date's rate, so this is the newest one per currency and source.
     pub rates: Vec<BudgetRateOut>,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct DeferredOut {
+    pub name: String,
+    /// `YYYY-MM`: the month whose total includes it.
+    pub month: String,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -234,6 +276,14 @@ pub struct BudgetIn {
     pub start_month: Option<String>,
     /// A retry with the same key returns the budget already written.
     pub idempotency_key: Option<String>,
+    /// `every` (default), `range` or `months`. A range ignores `start_month` and `carry`; with `months`
+    /// the limit applies to each chosen month.
+    pub period_kind: Option<PeriodKind>,
+    /// `YYYY-MM-DD`, inclusive local dates: required with `range`.
+    pub range_from: Option<String>,
+    pub range_to: Option<String>,
+    /// `YYYY-MM` financial months, 1 to 24: required with `months`.
+    pub months: Option<Vec<String>>,
 }
 
 /// Absent field = unchanged; `account_ids: null` = all accounts.
@@ -251,6 +301,12 @@ pub struct BudgetPatch {
     /// New limit from the current month on; earlier months keep theirs.
     #[serde(default, deserialize_with = "crate::util::double_option")]
     limit: Option<Option<String>>,
+    /// Replaces the whole period with these fields (as on create); absent = unchanged. A new period
+    /// restarts the budget's history: its limit versions collapse into the current limit.
+    period_kind: Option<PeriodKind>,
+    range_from: Option<String>,
+    range_to: Option<String>,
+    months: Option<Vec<String>>,
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -300,6 +356,7 @@ pub(crate) struct Budget {
     pub account_ids: Option<Vec<Uuid>>,
     pub carry_on: bool,
     pub start: Date,
+    pub period: Period,
 }
 
 pub(crate) async fn load(
@@ -308,7 +365,7 @@ pub(crate) async fn load(
 ) -> Result<Vec<Budget>, AppError> {
     Ok(sqlx::query!(
         "SELECT b.id, b.name, b.category_id, c.name AS category_name, b.account_ids, b.carry,
-                b.start_month
+                b.start_month, b.period_kind, b.range_from, b.range_to, b.months
          FROM budget b JOIN category c ON c.id = b.category_id
          WHERE $1::uuid IS NULL OR b.id = $1 ORDER BY b.created_at, b.id",
         id
@@ -324,11 +381,24 @@ pub(crate) async fn load(
         account_ids: r.account_ids,
         carry_on: r.carry,
         start: r.start_month,
+        period: match (r.period_kind.as_str(), r.range_from, r.range_to) {
+            ("range", Some(from), Some(to)) => Period::Range { from, to },
+            ("months", ..) => Period::Months(
+                r.months
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|m| parse_month(m).ok())
+                    .collect(),
+            ),
+            _ => Period::Every,
+        },
     })
     .collect())
 }
 
 pub(crate) struct Computed {
+    /// The limit in force in the latest version: what an upcoming budget shows.
+    pub limit: Decimal,
     /// From the first month needed to `until`; empty when the budget starts after `until`.
     pub states: Vec<MonthState>,
     pub days: Vec<(Date, Decimal)>,
@@ -380,30 +450,55 @@ pub(crate) async fn compute(
                 .collect()
         })
         .collect();
+    let latest: Vec<Decimal> = versions
+        .iter()
+        .map(|v| v.last().map_or(Decimal::ZERO, |v| v.limit))
+        .collect();
+    // The last chosen month at or before `until`: the one a months budget shows.
+    let targets: Vec<Option<Date>> = bs
+        .iter()
+        .map(|b| match &b.period {
+            Period::Every => Some(until),
+            Period::Months(ms) => ms.iter().filter(|m| **m <= until).max().copied(),
+            Period::Range { .. } => None,
+        })
+        .collect();
     let starts: Vec<Date> = bs
         .iter()
         .zip(&versions)
-        .map(|(b, v)| {
-            if v.iter().any(|v| v.carry) {
-                b.start
-            } else {
-                b.start.max(since)
-            }
+        .zip(&targets)
+        .map(|((b, v), target)| match &b.period {
+            Period::Range { from, .. } => label_of(*from, start_day),
+            _ if v.iter().any(|v| v.carry) => b.start,
+            // a months budget also needs its last chosen month, which may be before `since`
+            _ => b.start.max(since.min(target.unwrap_or(since))),
         })
         .collect();
     let Some(first) = starts.iter().filter(|s| **s <= until).min().copied() else {
         return Ok(bs
             .iter()
-            .map(|_| Computed {
+            .zip(&latest)
+            .map(|(_, limit)| Computed {
+                limit: *limit,
                 states: vec![],
                 days: vec![],
                 expenses: vec![],
             })
             .collect());
     };
+    // shortcut: one load covers every budget, so a range that ended long ago widens it back to its first day; load per budget if that gets slow.
+    let last_day = bs
+        .iter()
+        .zip(&starts)
+        .filter_map(|(b, s)| match b.period {
+            Period::Range { to, .. } if *s <= until => to.next_day(),
+            _ => None,
+        })
+        .max();
+    let end = period_start(plus_months(until, 1)?, start_day);
     let (from, to) = (
         local_midnight(period_start(first, start_day), tz),
-        local_midnight(period_start(plus_months(until, 1)?, start_day), tz),
+        local_midnight(last_day.map_or(end, |d| d.max(end)), tz),
     );
     let (Some(from), Some(to)) = (from, to) else {
         return Err(AppError::Validation("invalid_date"));
@@ -430,11 +525,16 @@ pub(crate) async fn compute(
         .iter()
         .zip(starts)
         .zip(&versions)
-        .map(|((b, start), vs)| {
+        .zip(targets.into_iter().zip(latest))
+        .map(|(((b, start), vs), (target, limit))| {
             // each version counts the days from its month until the next version's
             let mut days = Vec::new();
             let mut expenses = Vec::new();
             for (i, v) in vs.iter().enumerate() {
+                // a range has one period: only the latest version applies, whatever its month
+                if matches!(b.period, Period::Range { .. }) && i + 1 != vs.len() {
+                    continue;
+                }
                 let end = vs.get(i + 1).map(|n| n.from);
                 let mut by_day: BTreeMap<Date, Decimal> = BTreeMap::new();
                 for (e, day, amount) in counted(
@@ -446,11 +546,17 @@ pub(crate) async fn compute(
                     include_planned,
                 ) {
                     let l = label_of(day, start_day);
-                    if l < v.from || end.is_some_and(|n| l >= n) {
+                    let in_version = !(l < v.from || end.is_some_and(|n| l >= n));
+                    let inside = match &b.period {
+                        Period::Every => in_version,
+                        Period::Months(ms) => in_version && ms.contains(&l),
+                        Period::Range { from, to } => (*from..=*to).contains(&day),
+                    };
+                    if !inside {
                         continue;
                     }
                     *by_day.entry(day).or_default() += amount;
-                    if l == until {
+                    if matches!(b.period, Period::Range { .. }) || Some(l) == target {
                         expenses.push(e.clone());
                     }
                 }
@@ -463,8 +569,25 @@ pub(crate) async fn compute(
                 .filter(|r| r.budget_id == b.id)
                 .map(|r| (r.month, r.amount))
                 .collect();
-            let states = chain(&l, &o, &days, &c, start, until, start_day);
+            let states = match &b.period {
+                Period::Every => chain(&l, &o, &days, &c, start, until, start_day),
+                Period::Months(ms) => {
+                    chain_in(&l, &o, &days, &c, start, until, start_day, Some(ms))
+                }
+                Period::Range { to, .. } => {
+                    let spent: Decimal = days.iter().map(|(_, a)| *a).sum();
+                    vec![MonthState {
+                        month: label_of(*to, start_day),
+                        limit,
+                        carry: Decimal::ZERO,
+                        available: limit,
+                        spent,
+                        left: limit - spent,
+                    }]
+                }
+            };
             Computed {
+                limit,
                 states,
                 days,
                 expenses,
@@ -481,9 +604,17 @@ fn status(s: &MonthState) -> Status {
     }
 }
 
+/// Local dates `[from, to)` of the period the card shows: the range itself, else the financial month.
+fn window(b: &Budget, s: &MonthState, start_day: u32) -> (Date, Date) {
+    if let Period::Range { from, to } = b.period {
+        return (from, to.next_day().unwrap_or(to));
+    }
+    period_bounds(s.month.year(), s.month.month() as u32, start_day).unwrap_or((s.month, s.month))
+}
+
 fn out(r: &Row, s: &MonthState) -> BudgetOut {
-    let (from, to) = period_bounds(s.month.year(), s.month.month() as u32, r.start_day)
-        .unwrap_or((s.month, s.month));
+    let (from, to) = window(&r.b, s, r.start_day);
+    let (phase, state_date) = r.b.period.phase(r.month, r.b.start, r.start_day);
     let hidden = r.shared.as_ref().map_or(0, |x| x.hidden.count);
     BudgetOut {
         from: from.to_string(),
@@ -505,6 +636,55 @@ fn out(r: &Row, s: &MonthState) -> BudgetOut {
         currency: r.currency.clone(),
         shared: r.shared.is_some(),
         owner_name: r.shared.as_ref().and_then(|x| x.owner_name.clone()),
+        period_kind: match r.b.period {
+            Period::Every => PeriodKind::Every,
+            Period::Range { .. } => PeriodKind::Range,
+            Period::Months(_) => PeriodKind::Months,
+        },
+        range_from: match r.b.period {
+            Period::Range { from, .. } => Some(from.to_string()),
+            _ => None,
+        },
+        range_to: match r.b.period {
+            Period::Range { to, .. } => Some(to.to_string()),
+            _ => None,
+        },
+        months: match &r.b.period {
+            Period::Months(ms) => ms.iter().map(|m| ym(*m)).collect(),
+            _ => vec![],
+        },
+        state: match phase {
+            Phase::Active => PhaseOut::Active,
+            Phase::Upcoming => PhaseOut::Upcoming,
+            Phase::Ended => PhaseOut::Ended,
+            Phase::Between => PhaseOut::Between,
+        },
+        state_date: state_date.map(|d| d.to_string()),
+        counts_in_total: r.b.period.counts_in_total(r.month, r.b.start, r.start_day),
+    }
+}
+
+impl Row {
+    /// The state the card shows: the last period at or before the viewed month, or for a budget that
+    /// has not started its limit with nothing spent. None for a monthly budget not started yet (not listed).
+    fn shown(&self) -> Option<MonthState> {
+        if let Some(s) = self.c.states.last() {
+            return Some(s.clone());
+        }
+        let month = match &self.b.period {
+            Period::Every => return None,
+            Period::Range { to, .. } => label_of(*to, self.start_day),
+            Period::Months(ms) => *ms.first()?,
+        };
+        let limit = self.c.limit;
+        Some(MonthState {
+            month,
+            limit,
+            carry: Decimal::ZERO,
+            available: limit,
+            spent: Decimal::ZERO,
+            left: limit,
+        })
     }
 }
 
@@ -718,7 +898,7 @@ pub async fn list(
         gather(&st, &u, None, &q, 0)
             .await?
             .iter()
-            .filter_map(|r| Some(out(r, r.c.states.last()?)))
+            .filter_map(|r| Some(out(r, &r.shown()?)))
             .collect(),
     ))
 }
@@ -739,13 +919,33 @@ pub async fn total(
         .await?;
     let today = sharing::cr_date(now);
     let table = sharing::load_rates(&mut tx, today, today).await?;
-    let mut rates =
-        rates_used(&mut tx, &u.timezone, all.iter().flat_map(|r| &r.c.expenses)).await?;
+    let mut rates = rates_used(
+        &mut tx,
+        &u.timezone,
+        all.iter()
+            .filter(|r| r.b.period.counts_in_total(r.month, r.b.start, r.start_day))
+            .flat_map(|r| &r.c.expenses),
+    )
+    .await?;
     let mut states: Vec<MonthState> = Vec::new();
+    let mut outside_count = 0;
+    let mut deferred = Vec::new();
     for r in &all {
-        let Some(s) = r.c.states.last() else { continue };
+        let Some(s) = r.shown() else { continue };
+        let (phase, _) = r.b.period.phase(r.month, r.b.start, r.start_day);
+        if phase != Phase::Active {
+            outside_count += 1;
+            continue;
+        }
+        if !r.b.period.counts_in_total(r.month, r.b.start, r.start_day) {
+            deferred.push(DeferredOut {
+                name: r.b.name.clone(),
+                month: ym(s.month),
+            });
+            continue;
+        }
         if r.currency == main {
-            states.push(s.clone());
+            states.push(s);
             continue;
         }
         // shortcut: only CRC<->USD/EUR pairs convert; a budget without a rate is left out of the total.
@@ -810,6 +1010,8 @@ pub async fn total(
         budget_count: states.len(),
         over_count: states.iter().filter(|s| s.level() == Level::Over).count(),
         shared_count: all.iter().filter(|r| r.shared.is_some()).count(),
+        outside_count,
+        deferred,
     }))
 }
 
@@ -856,12 +1058,11 @@ pub async fn expenses(
     };
     // The owner's view only named which entries count; each is read again as the viewer sees it.
     let counted: HashSet<Uuid> = r.c.expenses.iter().map(|e| e.id).collect();
-    let (Some(from), Some(to)) = (
-        local_midnight(period_start(r.month, r.start_day), &r.tz),
-        plus_months(r.month, 1)
-            .ok()
-            .and_then(|m| local_midnight(period_start(m, r.start_day), &r.tz)),
-    ) else {
+    let Some(shown) = r.shown() else {
+        return Err(AppError::NotFound);
+    };
+    let (from, to) = window(&r.b, &shown, r.start_day);
+    let (Some(from), Some(to)) = (local_midnight(from, &r.tz), local_midnight(to, &r.tz)) else {
         return Err(AppError::Validation("invalid_date"));
     };
     let mut tx = as_user_snapshot(&st.pool, u.id).await?;
@@ -904,12 +1105,11 @@ pub async fn get_one(
         .await?
         .pop()
         .ok_or(AppError::NotFound)?;
-    let s =
-        r.c.states
-            .last()
-            .ok_or(AppError::Validation("before_start_month"))?;
+    let s = r
+        .shown()
+        .ok_or(AppError::Validation("before_start_month"))?;
     Ok(Json(BudgetDetail {
-        budget: out(&r, s),
+        budget: out(&r, &s),
         carry_on: r.b.carry_on,
         account_ids: r.b.account_ids.clone(),
         start_month: ym(r.b.start),
@@ -917,7 +1117,9 @@ pub async fn get_one(
             .c
             .days
             .iter()
-            .filter(|(d, _)| label_of(*d, r.start_day) == r.month)
+            .filter(|(d, _)| {
+                matches!(r.b.period, Period::Range { .. }) || label_of(*d, r.start_day) == s.month
+            })
             .map(|(d, a)| BudgetDayOut {
                 date: d.to_string(),
                 spent: money::fmt2(*a),
@@ -1088,6 +1290,73 @@ fn check_name(n: &str) -> Result<String, AppError> {
     Ok(n.to_string())
 }
 
+const MAX_MONTHS: usize = 24;
+
+/// The period a request describes. Fields that do not belong to the kind are refused rather than
+/// ignored, so a client never believes it set something it did not.
+fn parse_period(
+    kind: Option<PeriodKind>,
+    from: Option<&str>,
+    to: Option<&str>,
+    months: Option<&[String]>,
+) -> Result<Period, AppError> {
+    let date =
+        |s: &str| crate::dates::try_parse_iso(s).map_err(|_| AppError::Validation("invalid_date"));
+    match kind.unwrap_or(PeriodKind::Every) {
+        PeriodKind::Every if from.is_none() && to.is_none() && months.is_none() => {
+            Ok(Period::Every)
+        }
+        PeriodKind::Range if months.is_none() => {
+            let (Some(from), Some(to)) = (from, to) else {
+                return Err(AppError::Validation("invalid_date"));
+            };
+            let (from, to) = (date(from)?, date(to)?);
+            if to < from {
+                return Err(AppError::Validation("range_end_before_start"));
+            }
+            Ok(Period::Range { from, to })
+        }
+        PeriodKind::Months if from.is_none() && to.is_none() => {
+            let mut ms = months
+                .unwrap_or_default()
+                .iter()
+                .map(|m| parse_month(m))
+                .collect::<Result<Vec<_>, _>>()?;
+            ms.sort();
+            ms.dedup();
+            if ms.is_empty() {
+                return Err(AppError::Validation("months_empty"));
+            }
+            if ms.len() > MAX_MONTHS {
+                return Err(AppError::Validation("too_many_months"));
+            }
+            Ok(Period::Months(ms))
+        }
+        _ => Err(AppError::Validation("invalid_period")),
+    }
+}
+
+/// The columns a period is stored in, and the first month of the budget's limit history.
+type PeriodRow = (
+    &'static str,
+    Option<Date>,
+    Option<Date>,
+    Option<Vec<String>>,
+);
+
+fn period_row(p: &Period) -> PeriodRow {
+    match p {
+        Period::Every => ("every", None, None, None),
+        Period::Range { from, to } => ("range", Some(*from), Some(*to), None),
+        Period::Months(ms) => (
+            "months",
+            None,
+            None,
+            Some(ms.iter().map(|m| ym(*m)).collect()),
+        ),
+    }
+}
+
 /// `POST /api/budgets`
 #[utoipa::path(post, path = "/budgets", request_body = BudgetIn, responses((status = 201, body = Created)))]
 pub async fn create(
@@ -1097,10 +1366,23 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Created>), AppError> {
     let name = check_name(&b.name)?;
     let limit = limit_amount(&b.limit)?;
-    let start = match b.start_month.as_deref() {
-        Some(m) => parse_month(m)?,
-        None => this_month(OffsetDateTime::now_utc(), &u.timezone, u.month_start_day),
+    let period = parse_period(
+        b.period_kind,
+        b.range_from.as_deref(),
+        b.range_to.as_deref(),
+        b.months.as_deref(),
+    )?;
+    let start = match (&period, b.start_month.as_deref()) {
+        (Period::Range { from, .. }, _) => label_of(*from, u.month_start_day),
+        (Period::Months(ms), _) => ms[0],
+        (Period::Every, Some(m)) => parse_month(m)?,
+        (Period::Every, None) => {
+            this_month(OffsetDateTime::now_utc(), &u.timezone, u.month_start_day)
+        }
     };
+    // a range is one period: nothing to carry into
+    let carry = b.carry && !matches!(period, Period::Range { .. });
+    let (kind, range_from, range_to, months) = period_row(&period);
     let mut tx = as_user(&st.pool, u.id).await?;
     // shortcut: check-then-insert; two simultaneous retries answer 409 for the loser (clients retry), upgrade to ON CONFLICT if it shows.
     if let Some(k) = &b.idempotency_key {
@@ -1117,14 +1399,19 @@ pub async fn create(
     }
     check_refs(&mut tx, Some(b.category_id), b.account_ids.as_deref()).await?;
     let id = sqlx::query_scalar!(
-        "INSERT INTO budget (owner_id, name, category_id, account_ids, carry, start_month, idempotency_key)
-         VALUES (pw_uid(), $1, $2, $3, $4, $5, $6) RETURNING id",
+        "INSERT INTO budget (owner_id, name, category_id, account_ids, carry, start_month, idempotency_key,
+                             period_kind, range_from, range_to, months)
+         VALUES (pw_uid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
         name,
         b.category_id,
         b.account_ids.as_deref(),
-        b.carry,
+        carry,
         start,
-        b.idempotency_key
+        b.idempotency_key,
+        kind,
+        range_from,
+        range_to,
+        months.as_deref()
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -1134,7 +1421,7 @@ pub async fn create(
         id,
         start,
         limit,
-        b.carry,
+        carry,
         b.category_id,
         b.account_ids.as_deref()
     )
@@ -1156,42 +1443,93 @@ pub async fn update(
     use crate::util::present;
     let name = present(p.name)?.as_deref().map(check_name).transpose()?;
     let limit = present(p.limit)?.as_deref().map(limit_amount).transpose()?;
-    let (category, carry) = (present(p.category_id)?, present(p.carry)?);
+    let (category, mut carry) = (present(p.category_id)?, present(p.carry)?);
+    let new_period = match p.period_kind {
+        Some(k) => Some(parse_period(
+            Some(k),
+            p.range_from.as_deref(),
+            p.range_to.as_deref(),
+            p.months.as_deref(),
+        )?),
+        None if p.range_from.is_some() || p.range_to.is_some() || p.months.is_some() => {
+            return Err(AppError::Validation("invalid_period"));
+        }
+        None => None,
+    };
     let mut tx = as_user(&st.pool, u.id).await?;
-    let start = sqlx::query_scalar!("SELECT start_month FROM budget WHERE id = $1", id)
-        .fetch_optional(&mut *tx)
+    let now_b = load(&mut tx, Some(id))
         .await?
+        .pop()
         .ok_or(AppError::NotFound)?;
+    // the same period again changes nothing, and must not collapse the limit history
+    let new_period = new_period.filter(|n| *n != now_b.period);
+    let range = matches!(
+        new_period.as_ref().unwrap_or(&now_b.period),
+        Period::Range { .. }
+    );
+    if range {
+        carry = Some(false);
+    }
+    let start = match &new_period {
+        Some(Period::Range { from, .. }) => label_of(*from, u.month_start_day),
+        Some(Period::Months(ms)) => ms[0],
+        _ => now_b.start,
+    };
     check_refs(
         &mut tx,
         category,
         p.account_ids.as_ref().and_then(|a| a.as_deref()),
     )
     .await?;
+    let (kind, range_from, range_to, months) = match &new_period {
+        Some(n) => period_row(n),
+        None => period_row(&now_b.period),
+    };
     sqlx::query!(
         "UPDATE budget SET name = COALESCE($2, name), category_id = COALESCE($3, category_id),
-                account_ids = CASE WHEN $4 THEN $5 ELSE account_ids END, carry = COALESCE($6, carry)
+                account_ids = CASE WHEN $4 THEN $5 ELSE account_ids END, carry = COALESCE($6, carry),
+                period_kind = $7, range_from = $8, range_to = $9, months = $10, start_month = $11
          WHERE id = $1",
         id,
         name,
         category,
         p.account_ids.is_some(),
         p.account_ids.as_ref().and_then(|a| a.as_deref()),
-        carry
+        carry,
+        kind,
+        range_from,
+        range_to,
+        months.as_deref(),
+        start
     )
     .execute(&mut *tx)
     .await?;
-    if limit.is_some() || category.is_some() || carry.is_some() || p.account_ids.is_some() {
+    if limit.is_some()
+        || category.is_some()
+        || carry.is_some()
+        || p.account_ids.is_some()
+        || new_period.is_some()
+    {
         // everything else stays as it was in the version in force this month
-        let from = this_month(OffsetDateTime::now_utc(), &u.timezone, u.month_start_day).max(start);
+        let at =
+            this_month(OffsetDateTime::now_utc(), &u.timezone, u.month_start_day).max(now_b.start);
         let cur = sqlx::query!(
             "SELECT amount, carry, category_id, account_ids FROM budget_limit
              WHERE budget_id = $1 AND from_month <= $2 ORDER BY from_month DESC LIMIT 1",
             id,
-            from
+            at
         )
         .fetch_one(&mut *tx)
         .await?;
+        // a new period starts its own history: one version from its first month
+        let from = if new_period.is_some() {
+            sqlx::query!("DELETE FROM budget_limit WHERE budget_id = $1", id)
+                .execute(&mut *tx)
+                .await?;
+            start
+        } else {
+            at
+        };
         let accounts = match &p.account_ids {
             Some(a) => a.as_deref(),
             None => cur.account_ids.as_deref(),
@@ -1205,7 +1543,7 @@ pub async fn update(
             id,
             from,
             limit.unwrap_or(cur.amount),
-            carry.unwrap_or(cur.carry),
+            if range { false } else { carry.unwrap_or(cur.carry) },
             category.unwrap_or(cur.category_id),
             accounts
         )
@@ -2491,5 +2829,538 @@ mod tests {
                 .iter()
                 .all(|b| b["spent"] == "1300.00")
         );
+    }
+
+    const PERIOD_DOWN: &str = include_str!("../../../../migrations/0062_budget_period.down.sql");
+    const PERIOD_UP: &str = include_str!("../../../../migrations/0062_budget_period.up.sql");
+
+    async fn period_budget(app: &axum::Router, o: &Auth, cat: Value, extra: Value) -> String {
+        let mut body = json!({"name": "Periodo", "category_id": cat, "limit": "2000"});
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        ok(app, o, Method::POST, "/api/budgets", Some(body)).await["id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    async fn list_of(app: &axum::Router, a: &Auth, m: &str) -> Value {
+        ok(
+            app,
+            a,
+            Method::GET,
+            &format!("/api/budgets?month={m}"),
+            None,
+        )
+        .await
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_range_counts_only_entries_inside_it_by_local_date(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        // 14 Sep 23:59 and 16 Nov 00:00 local are just outside; 15 Nov 23:59:59 local is
+        // already 16 Nov in UTC and still inside. The fixture's 1000 on 15 Oct is inside.
+        for (k, amount, at) in [
+            ("a", "7", "2026-09-14T23:59:00-06:00"),
+            ("b", "10", "2026-09-15T00:00:00-06:00"),
+            ("c", "20", "2026-10-20T12:00:00-06:00"),
+            ("d", "30", "2026-11-15T23:59:59-06:00"),
+            ("e", "40", "2026-11-16T00:00:00-06:00"),
+        ] {
+            spend(&app, &o, &fx, json!(fx.own_cat), amount, at, k).await;
+        }
+        let id = period_budget(
+            &app,
+            &o,
+            json!(fx.own_cat),
+            json!({"period_kind": "range", "range_from": "2026-09-15", "range_to": "2026-11-15",
+                   "carry": true}),
+        )
+        .await;
+        let nov = list_of(&app, &o, "2026-11").await;
+        let b = &nov[0];
+        assert_eq!(b["id"], id.as_str());
+        assert_eq!(b["spent"], "1060.00");
+        assert_eq!(
+            (b["carry"].as_str(), b["limit"].as_str()),
+            (Some("0.00"), Some("2000.00"))
+        );
+        assert_eq!(
+            (b["from"].as_str(), b["to"].as_str()),
+            (Some("2026-09-15"), Some("2026-11-16"))
+        );
+        assert_eq!(
+            (b["period_kind"].as_str(), b["state"].as_str()),
+            (Some("range"), Some("active"))
+        );
+        assert_eq!(b["counts_in_total"], true);
+        assert_eq!(b["expense_count"], 4);
+        // the whole range shows in each month it touches, but adds to the total only where it ends
+        let oct = list_of(&app, &o, "2026-10").await;
+        assert_eq!(
+            (oct[0]["spent"].as_str(), oct[0]["counts_in_total"].clone()),
+            (Some("1060.00"), json!(false))
+        );
+        let t = ok(
+            &app,
+            &o,
+            Method::GET,
+            "/api/budgets/total?month=2026-10",
+            None,
+        )
+        .await;
+        assert_eq!(
+            (t["budget_count"].clone(), t["spent"].as_str()),
+            (json!(0), Some("0.00"))
+        );
+        assert_eq!(t["deferred"][0]["name"], "Periodo");
+        assert_eq!(t["deferred"][0]["month"], "2026-11");
+        let t = ok(
+            &app,
+            &o,
+            Method::GET,
+            "/api/budgets/total?month=2026-11",
+            None,
+        )
+        .await;
+        assert_eq!(
+            (t["budget_count"].clone(), t["spent"].as_str()),
+            (json!(1), Some("1060.00"))
+        );
+        // after it ends the final numbers stay; before it starts only the limit shows
+        let dec = list_of(&app, &o, "2026-12").await;
+        assert_eq!(
+            (
+                dec[0]["state"].as_str(),
+                dec[0]["state_date"].as_str(),
+                dec[0]["spent"].as_str()
+            ),
+            (Some("ended"), Some("2026-11-15"), Some("1060.00"))
+        );
+        let aug = list_of(&app, &o, "2026-08").await;
+        assert_eq!(
+            (
+                aug[0]["state"].as_str(),
+                aug[0]["state_date"].as_str(),
+                aug[0]["spent"].as_str(),
+                aug[0]["limit"].as_str()
+            ),
+            (
+                Some("upcoming"),
+                Some("2026-09-15"),
+                Some("0.00"),
+                Some("2000.00")
+            )
+        );
+        let t = ok(
+            &app,
+            &o,
+            Method::GET,
+            "/api/budgets/total?month=2026-12",
+            None,
+        )
+        .await;
+        assert_eq!(t["outside_count"], 1);
+        // the dropdown lists the range's entries whichever month is viewed
+        let ex = ok(
+            &app,
+            &o,
+            Method::GET,
+            &format!("/api/budgets/{id}/expenses?month=2026-12"),
+            None,
+        )
+        .await;
+        assert_eq!(ex["items"].as_array().unwrap().len(), 4);
+        let d = month(&app, &o, &id, "2026-10").await;
+        assert_eq!(d["days"].as_array().unwrap().len(), 4);
+        assert_eq!(d["history"].as_array().unwrap().len(), 1);
+        assert_eq!(d["carry_on"], false);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_months_budget_counts_only_its_months_and_carries_only_when_asked(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        spend(
+            &app,
+            &o,
+            &fx,
+            json!(fx.own_cat),
+            "100",
+            "2026-08-10T12:00:00-06:00",
+            "a",
+        )
+        .await;
+        spend(
+            &app,
+            &o,
+            &fx,
+            json!(fx.own_cat),
+            "200",
+            "2026-09-10T12:00:00-06:00",
+            "b",
+        )
+        .await;
+        let plain = period_budget(
+            &app,
+            &o,
+            json!(fx.own_cat),
+            json!({"period_kind": "months", "months": ["2026-10", "2026-08", "2026-08"]}),
+        )
+        .await;
+        let carrying = period_budget(
+            &app,
+            &o,
+            json!(fx.own_cat),
+            json!({"period_kind": "months", "months": ["2026-08", "2026-10"], "carry": true}),
+        )
+        .await;
+        let row = |l: &Value, id: &str| {
+            l.as_array()
+                .unwrap()
+                .iter()
+                .find(|b| b["id"] == id)
+                .unwrap()
+                .clone()
+        };
+        let aug = list_of(&app, &o, "2026-08").await;
+        assert_eq!(row(&aug, &plain)["months"], json!(["2026-08", "2026-10"]));
+        assert_eq!(row(&aug, &plain)["spent"], "100.00");
+        // September is not chosen: the card keeps August's numbers and is out of the total
+        let sep = list_of(&app, &o, "2026-09").await;
+        let b = row(&sep, &plain);
+        assert_eq!(
+            (
+                b["state"].as_str(),
+                b["state_date"].as_str(),
+                b["spent"].as_str(),
+                b["counts_in_total"].clone()
+            ),
+            (
+                Some("between"),
+                Some("2026-10-01"),
+                Some("100.00"),
+                json!(false)
+            )
+        );
+        let oct = list_of(&app, &o, "2026-10").await;
+        let (p, c) = (row(&oct, &plain), row(&oct, &carrying));
+        assert_eq!(
+            (
+                p["spent"].as_str(),
+                p["carry"].as_str(),
+                p["available"].as_str()
+            ),
+            (Some("1000.00"), Some("0.00"), Some("2000.00"))
+        );
+        // 1900 left in August carries to October, over the unchosen September
+        assert_eq!(
+            (c["carry"].as_str(), c["available"].as_str()),
+            (Some("1900.00"), Some("3900.00"))
+        );
+        assert_eq!(p["counts_in_total"], true);
+        let nov = list_of(&app, &o, "2026-11").await;
+        assert_eq!(
+            (
+                row(&nov, &plain)["state"].as_str(),
+                row(&nov, &plain)["state_date"].as_str()
+            ),
+            (Some("ended"), Some("2026-10-01"))
+        );
+        let jul = list_of(&app, &o, "2026-07").await;
+        assert_eq!(row(&jul, &plain)["state"], "upcoming");
+        let d = month(&app, &o, &plain, "2026-10").await;
+        let months: Vec<_> = d["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|h| h["month"].as_str().unwrap())
+            .collect();
+        assert_eq!(months, ["2026-08", "2026-10"]);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn period_validation_and_editing_a_period(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        let cat = json!(fx.own_cat);
+        let many: Vec<String> = (0..25)
+            .map(|i| format!("{}-{:02}", 2026 + i / 12, i % 12 + 1))
+            .collect();
+        for (extra, code) in [
+            (
+                json!({"period_kind": "range", "range_from": "2026-11-15", "range_to": "2026-11-14"}),
+                "range_end_before_start",
+            ),
+            (
+                json!({"period_kind": "range", "range_from": "2026-11-15"}),
+                "invalid_date",
+            ),
+            (
+                json!({"period_kind": "range", "range_from": "15/11/26", "range_to": "2026-11-16"}),
+                "invalid_date",
+            ),
+            (
+                json!({"period_kind": "months", "months": []}),
+                "months_empty",
+            ),
+            (json!({"period_kind": "months"}), "months_empty"),
+            (
+                json!({"period_kind": "months", "months": many}),
+                "too_many_months",
+            ),
+            (
+                json!({"period_kind": "months", "months": ["2026-13"]}),
+                "invalid_date",
+            ),
+            (
+                json!({"period_kind": "range", "range_from": "2026-11-15", "range_to": "2026-11-16", "months": ["2026-11"]}),
+                "invalid_period",
+            ),
+            (json!({"months": ["2026-11"]}), "invalid_period"),
+        ] {
+            let mut body = json!({"name": "x", "category_id": cat, "limit": "1"});
+            body.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let (s, b) = call(&app, &o, Method::POST, "/api/budgets", Some(body)).await;
+            assert_eq!(
+                (s, b["code"].as_str()),
+                (StatusCode::BAD_REQUEST, Some(code)),
+                "{extra}"
+            );
+        }
+        // a limit change keeps the period; a new period restarts the history
+        let id = period_budget(
+            &app,
+            &o,
+            cat.clone(),
+            json!({"start_month": "2026-08", "carry": true}),
+        )
+        .await;
+        let url = format!("/api/budgets/{id}");
+        let (s, b) = call(
+            &app,
+            &o,
+            Method::PATCH,
+            &url,
+            Some(json!({"period_kind": "range", "range_from": "2026-11-15"})),
+        )
+        .await;
+        assert_eq!(
+            (s, b["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_date"))
+        );
+        let (s, b) = call(
+            &app,
+            &o,
+            Method::PATCH,
+            &url,
+            Some(json!({"range_to": "2026-11-15"})),
+        )
+        .await;
+        assert_eq!(
+            (s, b["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_period"))
+        );
+        ok(
+            &app,
+            &o,
+            Method::PATCH,
+            &url,
+            Some(json!({"limit": "2500"})),
+        )
+        .await;
+        let d = month(&app, &o, &id, "2026-11").await;
+        assert_eq!(
+            (d["period_kind"].as_str(), d["carry_on"].clone()),
+            (Some("every"), json!(true))
+        );
+        ok(&app, &o, Method::PATCH, &url, Some(json!({"period_kind": "range", "range_from": "2026-11-15", "range_to": "2026-12-15", "carry": true}))).await;
+        let d = month(&app, &o, &id, "2026-12").await;
+        assert_eq!(
+            (
+                d["period_kind"].as_str(),
+                d["carry_on"].clone(),
+                d["limit"].as_str(),
+                d["range_to"].as_str()
+            ),
+            (
+                Some("range"),
+                json!(false),
+                Some("2500.00"),
+                Some("2026-12-15")
+            )
+        );
+        ok(
+            &app,
+            &o,
+            Method::PATCH,
+            &url,
+            Some(json!({"period_kind": "months", "months": ["2026-12"]})),
+        )
+        .await;
+        let d = month(&app, &o, &id, "2026-12").await;
+        assert_eq!(
+            (
+                d["period_kind"].as_str(),
+                d["range_from"].clone(),
+                d["months"].clone()
+            ),
+            (Some("months"), Value::Null, json!(["2026-12"]))
+        );
+        ok(
+            &app,
+            &o,
+            Method::PATCH,
+            &url,
+            Some(json!({"period_kind": "every"})),
+        )
+        .await;
+        let d = month(&app, &o, &id, "2026-12").await;
+        assert_eq!(
+            (d["period_kind"].as_str(), d["months"].clone()),
+            (Some("every"), json!([]))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_sees_the_period_fields_and_cannot_change_them(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        let id = period_budget(
+            &app,
+            &o,
+            json!(fx.own_cat),
+            json!({"period_kind": "months", "months": ["2026-10", "2027-02"]}),
+        )
+        .await;
+        ok(
+            &app,
+            &o,
+            Method::PUT,
+            &format!("/api/budgets/{id}/shares"),
+            Some(json!({"email": "viewer@x.io"})),
+        )
+        .await;
+        let v = Auth::Cookie(testutil::login(app.clone(), "viewer@x.io", testutil::PW).await);
+        let l = list_of(&app, &v, "2026-11").await;
+        assert_eq!(
+            (
+                l[0]["shared"].clone(),
+                l[0]["period_kind"].as_str(),
+                l[0]["months"].clone(),
+                l[0]["state"].as_str(),
+                l[0]["state_date"].as_str()
+            ),
+            (
+                json!(true),
+                Some("months"),
+                json!(["2026-10", "2027-02"]),
+                Some("between"),
+                Some("2027-02-01")
+            )
+        );
+        assert_eq!(l[0]["spent"], "1000.00");
+        let (s, _) = call(
+            &app,
+            &v,
+            Method::PATCH,
+            &format!("/api/budgets/{id}"),
+            Some(json!({"period_kind": "every"})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        let l = list_of(&app, &o, "2026-11").await;
+        assert_eq!(l[0]["period_kind"], "months");
+    }
+
+    /// The previous schema (migration 0062 reverted) holds a budget with its limit; migrating forward
+    /// keeps it a monthly budget with the same numbers, and the shape CHECK refuses nonsense.
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn an_existing_budget_is_unchanged_by_the_period_migration(pool: PgPool) {
+        let (app, fx, o) = setup(pool.clone()).await;
+        spend(
+            &app,
+            &o,
+            &fx,
+            json!(fx.own_cat),
+            "500",
+            "2026-10-20T12:00:00-06:00",
+            "a",
+        )
+        .await;
+        let id = budget(&app, &o, json!(fx.own_cat), "2026-09", true).await;
+        let before = list_of(&app, &o, "2026-10").await;
+        sqlx::raw_sql(PERIOD_DOWN).execute(&pool).await.unwrap();
+        let old: i64 = sqlx::query_scalar("SELECT count(*) FROM budget")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(old, 1);
+        sqlx::raw_sql(PERIOD_UP).execute(&pool).await.unwrap();
+        let (kind, from, to, months): (
+            String,
+            Option<time::Date>,
+            Option<time::Date>,
+            Option<Vec<String>>,
+        ) = sqlx::query_as("SELECT period_kind, range_from, range_to, months FROM budget")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            (kind.as_str(), from, to, months),
+            ("every", None, None, None)
+        );
+        let after = list_of(&app, &o, "2026-10").await;
+        for k in [
+            "id",
+            "spent",
+            "limit",
+            "carry",
+            "available",
+            "left",
+            "percent",
+            "from",
+            "to",
+        ] {
+            assert_eq!(before[0][k], after[0][k], "{k}");
+        }
+        assert_eq!(
+            (
+                after[0]["state"].as_str(),
+                after[0]["counts_in_total"].clone(),
+                after[0]["months"].clone()
+            ),
+            (Some("active"), json!(true), json!([]))
+        );
+        assert_eq!(after[0]["id"], id.as_str());
+        for bad in [
+            "UPDATE budget SET period_kind = 'range'",
+            "UPDATE budget SET period_kind = 'range', range_from = '2026-02-01', range_to = '2026-01-01', carry = false",
+            "UPDATE budget SET period_kind = 'range', range_from = '2026-01-01', range_to = '2026-02-01'",
+            "UPDATE budget SET period_kind = 'months', months = '{}'",
+            "UPDATE budget SET months = '{2026-01}'",
+            "UPDATE budget SET period_kind = 'other'",
+        ] {
+            assert!(sqlx::query(bad).execute(&pool).await.is_err(), "{bad}");
+        }
+        let many: Vec<String> = (0..25)
+            .map(|i| format!("{}-{:02}", 2026 + i / 12, i % 12 + 1))
+            .collect();
+        let too_many =
+            sqlx::query("UPDATE budget SET period_kind = 'months', months = $1").bind(many);
+        assert!(too_many.execute(&pool).await.is_err());
+        // the policies are the ones from before: owner-only, forced
+        let n: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM pg_policies WHERE tablename = 'budget'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(n, 1);
+        let forced: bool =
+            sqlx::query_scalar("SELECT relforcerowsecurity FROM pg_class WHERE relname = 'budget'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(forced);
     }
 }

@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - On Budgets, each budget lists the expenses it counts under its bar (each opens the entry), and a total card adds up all budgets with the excess when over. New endpoints `GET /api/budgets/total`, `GET /api/budgets/{id}/expenses` and `GET /api/entries/{id}`; budgets carry `expense_count`.
 - An **About** tab in Settings shows the version and build, what is new in the installed version (its CHANGELOG section, in English), links to the documentation and repository, and the database and server connection state. The version line at the bottom of the other tabs links to it. New signed-in endpoint `GET /api/about`; `GET /api/health` is unchanged.
 - Budget sharing (migration 0061): the owner shares a budget read-only by email from its form; the person sees the same bar, totals, expenses on accounts they can see, daily chart and history, and only a count and sum for expenses on accounts they cannot see. Shared budgets count in their total card. New endpoints `GET/PUT /api/budgets/{id}/shares` and `DELETE /api/budgets/{id}/shares/{user_id}`; `GET /api/budgets/{id}/expenses` now returns `{items, hidden}`; budgets carry `currency`, `shared` and `owner_name`, the total `shared_count`.
+- Budgets can apply to a date range or to chosen months (migration 0062), not only to every month: a quarterly bill, a Christmas season, a one-month budget. A range has one limit and counts by local date; chosen months (up to 24) each get the limit, and carry-over is off unless you choose it. Budgets outside their period move to an **Outside this month** group and stay out of the total. Existing budgets keep repeating monthly, unchanged. `POST`/`PATCH /api/budgets` take `period_kind`, `range_from`, `range_to` and `months` (new errors `range_end_before_start`, `months_empty`, `too_many_months`, `invalid_period`); budgets carry the same fields plus `state`, `state_date` and `counts_in_total`, and `GET /api/budgets/total` adds `outside_count` and `deferred`.
 
 ### Changed
 
@@ -28,6 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
+- Migration 0062 adds the period columns to `budget` (`period_kind` defaults to `every`, so every existing budget is unchanged), with CHECK constraints; owner scoping and row-level security are untouched. Nothing to do.
 - Migration 0061 adds the `budget_share` table and the `pw_budget_owner()` function; nothing to do. `GET /api/budgets/{id}/expenses` changed shape (a list became `{items, hidden}`): update any client that reads it.
 
 ## [2026.12.2] - 2026-12-08
