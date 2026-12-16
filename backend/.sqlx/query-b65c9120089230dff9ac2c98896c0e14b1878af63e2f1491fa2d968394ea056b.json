@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known, description,\n                            transfer_pair_id, created_by, source)\n         SELECT $2, 'transfer', $3, $4, occurred_at, time_known, description, id, $5, source\n         FROM entry WHERE id = $1 RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Numeric",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b65c9120089230dff9ac2c98896c0e14b1878af63e2f1491fa2d968394ea056b"
+}

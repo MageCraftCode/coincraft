@@ -1331,6 +1331,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/entries/{id}/convert-to-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,
+         *     keeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are
+         *     dropped (a transfer has none). 201 converted; an entry that already is a transfer gets 409 `already_transfer`
+         *     and nothing changes.
+         */
+        post: operations["post_entries_id_convert_to_transfer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/entries/{id}/installments": {
         parameters: {
             query?: never;
@@ -2507,6 +2529,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transfers/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /api/transfers/suggest`: the received amount a cross-currency transfer would get at the day's rate. */
+        get: operations["get_transfers_suggest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transfers/{id}": {
         parameters: {
             query?: never;
@@ -3020,6 +3059,12 @@ export interface components {
              * @description 2-60.
              */
             installments: number;
+        };
+        ConvertToTransferIn: {
+            /** @description Required when the destination's currency differs from the entry's; else it may only repeat the amount. */
+            amount_to?: string | null;
+            /** Format: uuid */
+            to_account: string;
         };
         CountsOut: {
             /** Format: int64 */
@@ -4478,6 +4523,10 @@ export interface components {
             endpoint: string;
             label: string;
             p256dh: string;
+        };
+        SuggestOut: {
+            /** @description `amount` in `to` at that day's rate, 2 decimals; null when no rate covers the pair (only CRC with USD/EUR does). */
+            amount?: string | null;
         };
         SummaryOut: {
             /** @description Sorted by sum descending, then name. */
@@ -7902,6 +7951,47 @@ export interface operations {
             };
         };
     };
+    post_entries_id_convert_to_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertToTransferIn"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferOut"];
+                };
+            };
+            /** @description Already a transfer: nothing changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     post_entries_id_installments: {
         parameters: {
             query?: never;
@@ -10605,6 +10695,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransferOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_transfers_suggest: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                amount: string;
+                /** @description `YYYY-MM-DD`, Costa Rica date; the latest rate on or before it is used. */
+                date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */

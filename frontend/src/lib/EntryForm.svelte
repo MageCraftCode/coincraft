@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Busy from '#lib/ui/Busy.svelte';
 	import { tick, untrack } from 'svelte';
-	import { BellRing, CalendarClock, Check, ChevronDown, ChevronRight, LocateFixed, Plus, Split, X } from '@lucide/svelte';
+	import { ArrowLeftRight, BellRing, CalendarClock, Check, ChevronDown, ChevronRight, LocateFixed, Lock, Plus, Split, X } from '@lucide/svelte';
 	import Attachments from '#lib/Attachments.svelte';
 	import { ApiError, client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { localInputNow } from '#lib/date.ts';
@@ -19,6 +19,8 @@
 	import { deleteButton, label, row, sheet } from '#lib/ui/formStyles.ts';
 	import CategoryGrid from '#lib/ui/CategoryGrid.svelte';
 	import ConvertDialog from '#lib/ui/ConvertDialog.svelte';
+	import ConvertToTransferDialog from '#lib/ui/ConvertToTransferDialog.svelte';
+	import { showToast } from '#lib/toast.svelte.ts';
 	import DeletePlanDialog from '#lib/ui/DeletePlanDialog.svelte';
 	import EditPlanDialog from '#lib/ui/EditPlanDialog.svelte';
 	import InstallmentPicker from '#lib/ui/InstallmentPicker.svelte';
@@ -76,7 +78,7 @@
 		plazos = $state(false),
 		instN = $state(12),
 		plan = $state<Schemas['PlanOut'] | null>(null),
-		planDialog = $state<'convert' | 'payoff' | 'edit' | 'delete' | null>(null),
+		planDialog = $state<'convert' | 'payoff' | 'edit' | 'delete' | 'transfer' | null>(null),
 		splitting = $state(false),
 		parts = $state([
 			{ amount: '', category_id: '', description: '' },
@@ -110,6 +112,10 @@
 	// The Pago section is for new expenses; an existing one can become a plan; an installment entry shows its plan.
 	const showPago = $derived(!entry && kind === 'expense');
 	const canConvert = $derived(!!entry && writable && entry.kind === 'expense' && !entry.installment && !entry.is_split_parent && !entry.split_parent_id);
+	// "Pago entre tus cuentas": offered on every expense the user can write, with the reason when it cannot be converted (never hidden).
+	const transferTargets = $derived(entry ? accounts.filter((a) => a.id !== entry.account_id && !a.archived && a.access !== 'view') : []);
+	const showTransfer = $derived(loaded && !!entry && entry.kind === 'expense' && accounts.some((a) => a.id === entry.account_id && a.access !== 'view'));
+	const transferBlock = $derived(!entry ? '' : offlineMode ? 'offline' : entry.installment ? 'installment' : entry.is_split_parent || entry.split_parent_id ? 'split' : entry.rule_id ? 'rule' : !transferTargets.length ? 'noaccount' : '');
 	// The keypad gives way to the Save button whenever the form has more to scroll through.
 	const compact = $derived(more || (showPago && plazos) || !!entry?.installment);
 	// A split part carries no plan: only its parent tells that it is a cuota, whose deletion the server always refuses.
@@ -244,6 +250,10 @@
 		if (entry) await onsaved(entry);
 		dialog.close();
 	}
+	async function transferDone() {
+		if (entry) showToast(t('conv.done', { amount: formatMoney(entry.amount.replace(/^-/, ''), entry.currency, i18n.lang) }));
+		await planDone();
+	}
 	async function undoPayoff() {
 		if (offlineMode || !plan) return;
 		error = '';
@@ -335,6 +345,19 @@
 
 					</fieldset>
 
+					{#if showTransfer}
+						<div class="space-y-2">
+							<p class={label}>{t('conv.section')}</p>
+							{#if transferBlock}
+								<button type="button" aria-disabled="true" aria-describedby="conv-why" class="{row} text-muted"><ArrowLeftRight class="size-5" aria-hidden="true" /><span class="flex-1">{t('conv.row')}</span><Lock class="size-4" aria-hidden="true" /></button>
+								<p id="conv-why" class="text-xs text-muted"><span class="font-semibold text-ink">{t('conv.blocked')}</span> {t(`conv.why_${transferBlock}` as 'conv.why_rule')}</p>
+							{:else}
+								<button type="button" aria-haspopup="dialog" class={row} onclick={() => (planDialog = 'transfer')}><ArrowLeftRight class="size-5 text-muted" aria-hidden="true" /><span class="flex-1">{t('conv.row')}</span><ChevronRight class="size-4 text-muted" aria-hidden="true" /></button>
+								<p class="text-xs text-muted">{t('conv.hint')}</p>
+							{/if}
+						</div>
+					{/if}
+
 					{#if !more}
 						<button type="button" class="flex min-h-11 w-full items-center justify-center gap-2 text-sm font-semibold text-muted" onclick={() => (more = true)}><ChevronDown class="size-4" aria-hidden="true" />{t('entry.show_more')}</button>
 					{:else}
@@ -392,6 +415,7 @@
 		</div>
 	</form>
 	{#if planDialog === 'convert' && entry}<ConvertDialog {entry} onclose={() => (planDialog = null)} onconverted={planDone} />{/if}
+	{#if planDialog === 'transfer' && entry}<ConvertToTransferDialog {entry} {accounts} onclose={() => (planDialog = null)} onconverted={transferDone} />{/if}
 	{#if planDialog === 'payoff' && plan && entry && timezone}<PayoffDialog {plan} name={entry.description || entry.category?.name || ''} {timezone} onclose={() => (planDialog = null)} onpaid={planDone} />{/if}
 	{#if planDialog === 'delete' && plan && entry}<DeletePlanDialog {plan} name={entry.description || entry.category?.name || ''} onclose={() => (planDialog = null)} ondeleted={planDone} />{/if}
 	{#if planDialog === 'edit' && plan && entry}<EditPlanDialog {plan} {entry} categories={shown} {tags} oncreatetag={createTag} onclose={() => (planDialog = null)} onsaved={planDone} />{/if}
