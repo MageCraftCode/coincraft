@@ -19,7 +19,7 @@
 		{@render children()}
 		{#if error}<p role="alert" class="text-sm text-exp">{error}</p>{/if}
 	</div>
-	<div class="flex flex-col-reverse gap-2 pt-5 sm:flex-row sm:justify-end">
+	<div class="sticky bottom-0 -mx-5 -mb-5 flex flex-col-reverse gap-2 bg-surface px-5 pb-5 pt-5 sm:flex-row sm:justify-end">
 		<button type="button" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line px-4 text-sm font-semibold" onclick={() => dialog.close()}>{t('common.cancel')}</button>
 		{@render actions()}
 	</div>

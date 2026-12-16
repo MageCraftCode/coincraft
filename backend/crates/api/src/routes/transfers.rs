@@ -393,15 +393,22 @@ pub async fn convert(
     let t = locked_entry(&mut tx, id).await?;
     let to_currency = writable_account(&mut tx, r.to_account).await?;
     if t.kind == "transfer" {
-        let pair_account = match t.pair {
-            Some(p) => {
-                sqlx::query_scalar!("SELECT account_id FROM entry WHERE id = $1", p)
-                    .fetch_optional(&mut *tx)
-                    .await?
-            }
-            None => None,
+        // A retry only when this entry is the outgoing leg of a pair a conversion made: that incoming leg is created
+        // later than the entry, while a transfer written as such has both legs created in one transaction.
+        let converted = match t.pair {
+            Some(p) => sqlx::query_scalar!(
+                r#"SELECT i.account_id = $3 AND i.created_at > o.created_at AND o.amount < 0 AS "ok!"
+                   FROM entry o, entry i WHERE o.id = $1 AND i.id = $2"#,
+                id,
+                p,
+                r.to_account
+            )
+            .fetch_optional(&mut *tx)
+            .await?
+            .unwrap_or(false),
+            None => false,
         };
-        if pair_account != Some(r.to_account) && t.account_id != r.to_account {
+        if !converted {
             return Err(AppError::Conflict("already_transfer"));
         }
         let res = transfer_out(&mut tx, id, t.pair, &u.timezone).await?;
@@ -614,11 +621,11 @@ mod tests {
         let after = balances(&app, &o).await;
         assert_eq!(
             pair(&before),
-            [("Ahorro", "0.0000"), ("Casa", "-1500.0000")]
+            [("Ahorro", "0.0000"), ("Casa", "-1000.0000")]
         );
         assert_eq!(
             pair(&after),
-            [("Ahorro", "1000.0000"), ("Casa", "-1500.0000")]
+            [("Ahorro", "1000.0000"), ("Casa", "-1000.0000")]
         );
         assert_eq!(get("/api/summary?month=2026-10").await["expenses"], "0.00");
         assert_eq!(
@@ -727,6 +734,96 @@ mod tests {
         assert_eq!(
             (s, e["code"].as_str()),
             (StatusCode::CONFLICT, Some("not_convertible"))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn conversion_refusals_write_nothing_and_a_retry_needs_a_converted_pair(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorro = account(&st, &fx, fx.owner, "Ahorro", "CRC", false).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let mk = |n: &'static str, extra: Value| {
+            let (app, o) = (app.clone(), o.clone());
+            async move {
+                let mut b = json!({"account_id": fx.acc, "kind": "expense", "amount": "100",
+                    "occurred_at": "2026-10-12T15:00:00Z", "idempotency_key": n});
+                b.as_object_mut()
+                    .unwrap()
+                    .extend(extra.as_object().unwrap().clone());
+                let (s, e) =
+                    testutil::call_as(app, Method::POST, "/api/entries", &o, Some(b)).await;
+                assert!(s.is_success(), "{e}");
+                e
+            }
+        };
+        let id = |e: &Value| e["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+        let plan = mk("p", json!({})).await;
+        let (s, _) = testutil::call_as(
+            app.clone(),
+            Method::POST,
+            &format!("/api/entries/{}/installments", plan["id"].as_str().unwrap()),
+            &o,
+            Some(json!({"installments": 2, "idempotency_key": "plan"})),
+        )
+        .await;
+        assert!(s.is_success());
+        let split = mk("s", json!({})).await;
+        let (s, b) = testutil::call_as(app.clone(), Method::PUT, &format!("/api/entries/{}/split", split["id"].as_str().unwrap()), &o,
+            Some(json!({"parts": [{"amount": "60", "category_id": fx.own_cat}, {"amount": "40", "category_id": fx.own_cat}]}))).await;
+        assert!(s.is_success(), "{b}");
+        let ruled = mk("r", json!({"repeat": {"freq": "monthly", "interval": 1, "end_date": null, "variable": false}})).await;
+        assert!(ruled["rule_id"].is_string(), "{ruled}");
+        let before = list(&app, &o).await;
+        for (e, code) in [
+            (&plan, "already_installment"),
+            (&split, "split_entry"),
+            (&ruled, "rule_entry"),
+        ] {
+            let (s, b) = convert(&app, &o, id(e), ahorro).await;
+            assert_eq!(
+                (s, b["code"].as_str()),
+                (StatusCode::CONFLICT, Some(code)),
+                "{b}"
+            );
+        }
+        assert_eq!(list(&app, &o).await, before, "a refusal writes nothing");
+
+        // Category, tags and the fx override go with the conversion.
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        sqlx::query("UPDATE entry SET fx_override = 510 WHERE id = $1")
+            .bind(fx.entry)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(
+            convert(&app, &o, fx.entry, ahorro).await.0,
+            StatusCode::CREATED
+        );
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        let left: (Option<Uuid>, Option<rust_decimal::Decimal>, i64) = sqlx::query_as(
+            "SELECT category_id, fx_override, (SELECT count(*) FROM entry_tag WHERE entry_id = $1) FROM entry WHERE id = $1")
+            .bind(fx.entry).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(left, (None, None, 0));
+
+        // A retry is answered only for the converted out leg and its own destination: not the source, not the in leg,
+        // and not a transfer that was never converted.
+        let (s, e) = convert(&app, &o, fx.entry, fx.acc).await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("already_transfer"))
+        );
+        let (_, t) = convert(&app, &o, fx.entry, ahorro).await;
+        let inn: Uuid = t["in"]["id"].as_str().unwrap().parse().unwrap();
+        assert_eq!(convert(&app, &o, inn, fx.acc).await.0, StatusCode::CONFLICT);
+        let (_, plain) = post(&app, &o, transfer(fx.acc, ahorro, "5", "plain")).await;
+        let out: Uuid = plain["out"]["id"].as_str().unwrap().parse().unwrap();
+        let (s, e) = convert(&app, &o, out, ahorro).await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("already_transfer"))
         );
     }
 

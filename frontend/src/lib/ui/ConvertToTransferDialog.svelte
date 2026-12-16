@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Busy from '#lib/ui/Busy.svelte';
-	import { ArrowLeftRight, ArrowRight, ChevronDown, CircleMinus, Landmark, Lock, TriangleAlert } from '@lucide/svelte';
+	import { ArrowLeftRight, ArrowRight, ChevronDown, CircleMinus, Info, Landmark, Lock, TriangleAlert } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { formatMoney, parseKeypad, unsigned } from '#lib/money.ts';
@@ -15,6 +15,7 @@
 	let to = $state(''),
 		received = $state(''),
 		error = $state(''),
+		info = $state(''),
 		busy = $state(false);
 	const dest = $derived(accounts.find((a) => a.id === to));
 	const cross = $derived(!!dest && dest.currency !== entry.currency);
@@ -44,11 +45,15 @@
 		if (!valid || busy) return;
 		busy = true;
 		error = '';
+		info = '';
 		try {
 			await ok(client.POST('/entries/{id}/convert-to-transfer', { params: { path: { id: entry.id } }, body: { to_account: to, amount_to: cross ? receivedOk : undefined } }));
 			await onconverted();
 		} catch (err) {
-			error = errorText(codeOf(err));
+			// Already converted: the goal is met, so it is information, not a failure.
+			const code = codeOf(err);
+			if (code === 'already_transfer') info = errorText(code);
+			else error = errorText(code);
 			busy = false;
 		}
 	}
@@ -87,6 +92,7 @@
 		</div>
 	{/if}
 	{@render locked(t('conv.when'), entry.when)}
+	{#if info}<p role="status" class="flex items-start gap-2 rounded-lg bg-surface2 px-3 py-2.5 text-sm"><Info class="mt-0.5 size-4 shrink-0 text-acct" aria-hidden="true" />{info}</p>{/if}
 	<section aria-labelledby="conv-changes" class="rounded-xl bg-surface2 p-3">
 		<h4 id="conv-changes" class="mb-2 text-sm font-semibold">{t('conv.changes')}</h4>
 		{#if !dest}

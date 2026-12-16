@@ -1161,7 +1161,8 @@ pub async fn delete(
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<super::OkOut>, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
-    let t = writable_entry(&mut tx, id).await?;
+    // Locked: a conversion to a transfer running at the same time must finish first, or only one leg would go.
+    let t = locked_entry(&mut tx, id).await?;
     if t.split_parent.is_some() {
         return Err(AppError::Conflict("split_part"));
     }

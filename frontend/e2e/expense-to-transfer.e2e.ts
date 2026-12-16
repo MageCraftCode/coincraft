@@ -69,6 +69,6 @@ test('convert_is_blocked_for_an_installment_entry_with_a_visible_reason', async 
 	const row = sheet.getByRole('button', { name: 'Convert to transfer' });
 	await expect(row).toHaveAttribute('aria-disabled', 'true');
 	await expect(sheet.locator('#conv-why')).toContainText('it is an installment purchase');
-	await row.click();
+	await row.click({ force: true });
 	await expect(page.getByRole('dialog', { name: 'Convert to transfer' })).toHaveCount(0);
 });
