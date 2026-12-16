@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT NULLIF(display_name, '') AS name, timezone, month_start_day, main_currency\n               FROM app_user WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "timezone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "timezone"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "month_start_day",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "month_start_day"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "main_currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_user",
+            "name": "main_currency"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "0c16996ee787b47e754a4a8edc84e22e8d627e0f064e4e6664b232f0ff37cd04"
+}

@@ -2881,7 +2881,7 @@
     },
     "/budgets/total": {
       "get": {
-        "summary": "`GET /api/budgets/total?month=`: spent against available over the budgets the list shows.",
+        "summary": "`GET /api/budgets/total?month=`: spent against available over the budgets the list shows, in the\nviewer's main currency (a shared budget in another currency at the latest rate).",
         "operationId": "get_budgets_total",
         "parameters": [
           {
@@ -3159,10 +3159,141 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "$ref": "#/components/schemas/BudgetExpensesOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budgets/{id}/shares": {
+      "get": {
+        "summary": "`GET /api/budgets/{id}/shares`: who the owner shared the budget with.",
+        "operationId": "get_budgets_id_shares",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/EntryOut"
+                    "$ref": "#/components/schemas/BudgetShareOut"
                   }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "`PUT /api/budgets/{id}/shares`: grant a read-only view to the user with that email (again: no change).",
+        "operationId": "put_budgets_id_shares",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetShareReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetShareOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budgets/{id}/shares/{user_id}": {
+      "delete": {
+        "summary": "`DELETE /api/budgets/{id}/shares/{user_id}`: revoke at once.",
+        "operationId": "delete_budgets_id_shares_user_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -8200,6 +8331,32 @@
           }
         ]
       },
+      "BudgetExpensesOut": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "hidden": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HiddenOut",
+                "description": "A shared budget's expenses on accounts the viewer cannot see: how many and their sum, nothing else."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "description": "The counted expenses the viewer can see, newest first."
+          }
+        }
+      },
       "BudgetIn": {
         "type": "object",
         "required": [
@@ -8298,7 +8455,9 @@
           "left",
           "percent",
           "status",
-          "expense_count"
+          "expense_count",
+          "currency",
+          "shared"
         ],
         "properties": {
           "available": {
@@ -8312,9 +8471,13 @@
           "category": {
             "$ref": "#/components/schemas/CategoryRef"
           },
+          "currency": {
+            "type": "string",
+            "description": "The currency of every amount: the owner's main currency."
+          },
           "expense_count": {
             "type": "integer",
-            "description": "Expenses counted in `spent` this month (`GET /budgets/{id}/expenses`).",
+            "description": "Expenses counted in `spent` this month: the rows of `GET /budgets/{id}/expenses` plus, on a shared\nbudget, the ones on accounts the viewer cannot see.",
             "minimum": 0
           },
           "from": {
@@ -8335,10 +8498,21 @@
           "name": {
             "type": "string"
           },
+          "owner_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owner's display name on a shared budget; null when they set none (never their email)."
+          },
           "percent": {
             "type": "integer",
             "format": "int64",
             "description": "Whole percent of `available` spent."
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Someone else owns it and shared it with the viewer, read-only."
           },
           "spent": {
             "type": "string"
@@ -8420,6 +8594,38 @@
           }
         }
       },
+      "BudgetShareOut": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "display_name"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "BudgetShareReq": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "BudgetTotalOut": {
         "type": "object",
         "description": "All of the month's budgets added up, in the viewer's main currency.",
@@ -8431,6 +8637,7 @@
           "status",
           "budget_count",
           "over_count",
+          "shared_count",
           "rates"
         ],
         "properties": {
@@ -8459,6 +8666,11 @@
               "$ref": "#/components/schemas/BudgetRateOut"
             },
             "description": "The rates behind the foreign-currency expenses counted this month; empty without any. Each\nexpense converts at its own date's rate, so this is the newest one per currency and source."
+          },
+          "shared_count": {
+            "type": "integer",
+            "description": "How many of the budgets are shared with the viewer.",
+            "minimum": 0
           },
           "spent": {
             "type": "string"
@@ -10217,6 +10429,27 @@
           "version": {
             "type": "string",
             "description": "Crate version. The build commit is not public: it is in `/api/me`."
+          }
+        }
+      },
+      "HiddenOut": {
+        "type": "object",
+        "required": [
+          "count",
+          "amount",
+          "currency"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "Their sum in the budget's currency, 2 decimals."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "currency": {
+            "type": "string"
           }
         }
       },

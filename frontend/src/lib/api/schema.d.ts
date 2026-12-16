@@ -1106,7 +1106,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** `GET /api/budgets/total?month=`: spent against available over the budgets the list shows. */
+        /**
+         * `GET /api/budgets/total?month=`: spent against available over the budgets the list shows, in the
+         *     viewer's main currency (a shared budget in another currency at the latest rate).
+         */
         get: operations["get_budgets_total"];
         put?: never;
         post?: never;
@@ -1170,6 +1173,41 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budgets/{id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /api/budgets/{id}/shares`: who the owner shared the budget with. */
+        get: operations["get_budgets_id_shares"];
+        /** `PUT /api/budgets/{id}/shares`: grant a read-only view to the user with that email (again: no change). */
+        put: operations["put_budgets_id_shares"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budgets/{id}/shares/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** `DELETE /api/budgets/{id}/shares/{user_id}`: revoke at once. */
+        delete: operations["delete_budgets_id_shares_user_id"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2781,6 +2819,11 @@ export interface components {
             /** @description `YYYY-MM`. */
             start_month: string;
         };
+        BudgetExpensesOut: {
+            hidden?: components["schemas"]["HiddenOut"] | null;
+            /** @description The counted expenses the viewer can see, newest first. */
+            items: components["schemas"]["EntryOut"][];
+        };
         BudgetIn: {
             /** @description None = all accounts. */
             account_ids?: string[] | null;
@@ -2811,7 +2854,12 @@ export interface components {
             /** @description Carried in from earlier months (signed). */
             carry: string;
             category: components["schemas"]["CategoryRef"];
-            /** @description Expenses counted in `spent` this month (`GET /budgets/{id}/expenses`). */
+            /** @description The currency of every amount: the owner's main currency. */
+            currency: string;
+            /**
+             * @description Expenses counted in `spent` this month: the rows of `GET /budgets/{id}/expenses` plus, on a shared
+             *     budget, the ones on accounts the viewer cannot see.
+             */
             expense_count: number;
             /** @description Local dates `YYYY-MM-DD` of the financial period shown; `to` is exclusive. */
             from: string;
@@ -2821,11 +2869,15 @@ export interface components {
             left: string;
             limit: string;
             name: string;
+            /** @description The owner's display name on a shared budget; null when they set none (never their email). */
+            owner_name?: string | null;
             /**
              * Format: int64
              * @description Whole percent of `available` spent.
              */
             percent: number;
+            /** @description Someone else owns it and shared it with the viewer, read-only. */
+            shared: boolean;
             spent: string;
             status: components["schemas"]["Status"];
             to: string;
@@ -2849,6 +2901,15 @@ export interface components {
             /** @description `bccr`, `json`, `hacienda` or `manual` (the rate table's, or typed on the entry). */
             source: string;
         };
+        BudgetShareOut: {
+            display_name: string;
+            email: string;
+            /** Format: uuid */
+            user_id: string;
+        };
+        BudgetShareReq: {
+            email: string;
+        };
         /** @description All of the month's budgets added up, in the viewer's main currency. */
         BudgetTotalOut: {
             available: string;
@@ -2863,6 +2924,8 @@ export interface components {
              *     expense converts at its own date's rate, so this is the newest one per currency and source.
              */
             rates: components["schemas"]["BudgetRateOut"][];
+            /** @description How many of the budgets are shared with the viewer. */
+            shared_count: number;
             spent: string;
             status: components["schemas"]["Status"];
         };
@@ -3375,6 +3438,12 @@ export interface components {
             status: string;
             /** @description Crate version. The build commit is not public: it is in `/api/me`. */
             version: string;
+        };
+        HiddenOut: {
+            /** @description Their sum in the budget's currency, 2 decimals. */
+            amount: string;
+            count: number;
+            currency: string;
         };
         HintOut: {
             mean: string;
@@ -7324,7 +7393,102 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EntryOut"][];
+                    "application/json": components["schemas"]["BudgetExpensesOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_budgets_id_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetShareOut"][];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_budgets_id_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetShareReq"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetShareOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_budgets_id_shares_user_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */

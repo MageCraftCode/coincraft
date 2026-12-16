@@ -93,6 +93,8 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(budgets::total))
         .routes(r!(budgets::expenses))
         .routes(r!(budgets::get_one, budgets::update, budgets::delete))
+        .routes(r!(budgets::shares, budgets::put_share))
+        .routes(r!(budgets::delete_share))
         .routes(r!(budgets::put_carry))
         .routes(r!(
             bank_import::get_source,
@@ -293,6 +295,9 @@ mod tests {
             ("get", "/accounts/{id}/shares"),
             ("put", "/accounts/{id}/shares"),
             ("delete", "/accounts/{id}/shares/{user_id}"),
+            ("get", "/budgets/{id}/shares"),
+            ("put", "/budgets/{id}/shares"),
+            ("delete", "/budgets/{id}/shares/{user_id}"),
             ("get", "/categories"),
             ("post", "/categories"),
             ("patch", "/categories/{id}"),
