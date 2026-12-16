@@ -66,6 +66,8 @@
 	const monthYear = (label: string) => `${monthName(label)} ${label.slice(0, 4)}`;
 	const crossText = (from: string, to: string) => { const labels = touched(from, to); return t('budgets.range_crosses', { months: list(labels.length > 4 ? [monthYear(labels[0]), monthYear(labels[labels.length - 1])] : labels.map((label) => monthName(label))), last: monthYear(labels[labels.length - 1]) }); };
 	const rangeDays = $derived(rangeFrom && rangeTo && rangeFrom <= rangeTo ? Math.round((Date.parse(rangeTo) - Date.parse(rangeFrom)) / 864e5) + 1 : 0);
+	/** The form's period differs from the stored one: saving restarts the budget's limit history. */
+	const periodChanged = $derived(!!selected && (periodKind !== selected.period_kind || (periodKind === 'range' && (rangeFrom !== selected.range_from || rangeTo !== selected.range_to)) || (periodKind === 'months' && chosen.join() !== selected.months.join())));
 	const limitKey = $derived(periodKind === 'range' ? 'budgets.limit_range' : periodKind === 'months' ? 'budgets.limit_months' : 'budgets.limit');
 	/** Does another budget of mine on the same category cover any of the days this one would? */
 	const overlapping = $derived.by(() => {
@@ -170,7 +172,7 @@
 		catch { if (mine === latestHint) hint = null; }
 	}
 	async function save(event: SubmitEvent) {
-		event.preventDefault(); if (!categoryId || saving) return; saving = true; fieldError = {}; error = '';
+		event.preventDefault(); if (!categoryId || saving || (periodChanged && !confirm(t('budgets.period_change_confirm')))) return; saving = true; fieldError = {}; error = '';
 		try { const body = { name: name.trim(), category_id: categoryId, limit, carry: periodKind !== 'range' && carry, account_ids: allAccounts ? null : accountIds, period_kind: periodKind, ...(periodKind === 'range' ? { range_from: rangeFrom, range_to: rangeTo } : {}), ...(periodKind === 'months' ? { months: chosen } : {}) }; if (selected) await ok(client.PATCH('/budgets/{id}', { params: { path: { id: selected.id } }, body })); else await ok(client.POST('/budgets', { body })); view = 'list'; await load(); }
 		catch (err) {
 			const code = codeOf(err);
@@ -234,7 +236,8 @@
 						{/each}
 					</div>
 				</fieldset>
-				{#if overlapping}<p id="period-overlap" class="flex items-start gap-2 rounded-lg border border-warn p-3 text-sm"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" /><span>{t('budgets.overlap', { category: overlapping.category.name })}</span></p>{/if}
+				{#if periodChanged}<p class="flex items-start gap-2 text-sm text-muted"><Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t('budgets.period_change_hint')}</p>{/if}
+					{#if overlapping}<p id="period-overlap" class="flex items-start gap-2 rounded-lg border border-warn p-3 text-sm"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" /><span>{t('budgets.overlap', { category: overlapping.category.name })}</span></p>{/if}
 				{#if periodKind === 'range'}
 					<fieldset class="space-y-3"><legend class="mb-1">{t('budgets.dates')}</legend>
 						{#each [['from', 'budgets.from'], ['to', 'budgets.to']] as const as [which, key] (which)}

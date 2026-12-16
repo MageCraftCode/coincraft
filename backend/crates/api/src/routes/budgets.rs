@@ -406,6 +406,19 @@ pub(crate) struct Computed {
     pub expenses: Vec<ViewEntry>,
 }
 
+/// Sorted, disjoint `[from, to)` windows covering exactly the given ones (touching ones join).
+fn merge_windows(mut w: Vec<(Date, Date)>) -> Vec<(Date, Date)> {
+    w.sort();
+    let mut out: Vec<(Date, Date)> = Vec::new();
+    for (from, to) in w {
+        match out.last_mut() {
+            Some(last) if from <= last.1 => last.1 = last.1.max(to),
+            _ => out.push((from, to)),
+        }
+    }
+    out
+}
+
 /// One row of `budget_limit`: everything in force from `from` on.
 struct Version {
     from: Date,
@@ -474,7 +487,24 @@ pub(crate) async fn compute(
             _ => b.start.max(since.min(target.unwrap_or(since))),
         })
         .collect();
-    let Some(first) = starts.iter().filter(|s| **s <= until).min().copied() else {
+    // Each budget loads only the days its own period can need; ended ones stop at their end and
+    // never reach to now. Windows that touch merge, so the common case stays one query.
+    let end = period_start(plus_months(until, 1)?, start_day);
+    let wins: Vec<(Date, Date)> = bs
+        .iter()
+        .zip(&starts)
+        .zip(&targets)
+        .filter(|((_, s), _)| **s <= until)
+        .filter_map(|((b, s), target)| match &b.period {
+            Period::Every => Some((period_start(*s, start_day), end)),
+            Period::Range { from, to } => Some((*from, to.next_day()?)),
+            Period::Months(_) => {
+                let last = period_start(plus_months((*target)?, 1).ok()?, start_day);
+                Some((period_start(*s, start_day), last))
+            }
+        })
+        .collect();
+    if wins.is_empty() {
         return Ok(bs
             .iter()
             .zip(&latest)
@@ -485,35 +515,26 @@ pub(crate) async fn compute(
                 expenses: vec![],
             })
             .collect());
-    };
-    // shortcut: one load covers every budget, so a range that ended long ago widens it back to its first day; load per budget if that gets slow.
-    let last_day = bs
-        .iter()
-        .zip(&starts)
-        .filter_map(|(b, s)| match b.period {
-            Period::Range { to, .. } if *s <= until => to.next_day(),
-            _ => None,
-        })
-        .max();
-    let end = period_start(plus_months(until, 1)?, start_day);
-    let (from, to) = (
-        local_midnight(period_start(first, start_day), tz),
-        local_midnight(last_day.map_or(end, |d| d.max(end)), tz),
-    );
-    let (Some(from), Some(to)) = (from, to) else {
-        return Err(AppError::Validation("invalid_date"));
-    };
-    let entries = super::planned_entries::load(
-        tx,
-        &Filter {
-            from: Some(from),
-            to: Some(to),
-            ..Filter::default()
-        },
-        now,
-        Some(include_planned),
-    )
-    .await?;
+    }
+    let mut entries = Vec::new();
+    for (from, to) in merge_windows(wins) {
+        let (Some(from), Some(to)) = (local_midnight(from, tz), local_midnight(to, tz)) else {
+            return Err(AppError::Validation("invalid_date"));
+        };
+        entries.extend(
+            super::planned_entries::load(
+                tx,
+                &Filter {
+                    from: Some(from),
+                    to: Some(to),
+                    ..Filter::default()
+                },
+                now,
+                Some(include_planned),
+            )
+            .await?,
+        );
+    }
     let overrides = sqlx::query!(
         "SELECT budget_id, month, amount FROM budget_carry_override WHERE budget_id = ANY($1)",
         &ids
@@ -1059,7 +1080,11 @@ pub async fn expenses(
     // The owner's view only named which entries count; each is read again as the viewer sees it.
     let counted: HashSet<Uuid> = r.c.expenses.iter().map(|e| e.id).collect();
     let Some(shown) = r.shown() else {
-        return Err(AppError::NotFound);
+        // a monthly budget not started yet has counted nothing
+        return Ok(Json(BudgetExpensesOut {
+            items: vec![],
+            hidden: None,
+        }));
     };
     let (from, to) = window(&r.b, &shown, r.start_day);
     let (Some(from), Some(to)) = (local_midnight(from, &r.tz), local_midnight(to, &r.tz)) else {
@@ -1300,8 +1325,13 @@ fn parse_period(
     to: Option<&str>,
     months: Option<&[String]>,
 ) -> Result<Period, AppError> {
-    let date =
-        |s: &str| crate::dates::try_parse_iso(s).map_err(|_| AppError::Validation("invalid_date"));
+    // same years as `parse_month`: anything wider can fail the local-midnight maths downstream
+    let date = |s: &str| {
+        crate::dates::try_parse_iso(s)
+            .ok()
+            .filter(|d| (2000..=2100).contains(&d.year()))
+            .ok_or(AppError::Validation("invalid_date"))
+    };
     match kind.unwrap_or(PeriodKind::Every) {
         PeriodKind::Every if from.is_none() && to.is_none() && months.is_none() => {
             Ok(Period::Every)
@@ -1317,8 +1347,11 @@ fn parse_period(
             Ok(Period::Range { from, to })
         }
         PeriodKind::Months if from.is_none() && to.is_none() => {
+            let months = months.unwrap_or_default();
+            if months.len() > MAX_MONTHS {
+                return Err(AppError::Validation("too_many_months"));
+            }
             let mut ms = months
-                .unwrap_or_default()
                 .iter()
                 .map(|m| parse_month(m))
                 .collect::<Result<Vec<_>, _>>()?;
@@ -1473,7 +1506,11 @@ pub async fn update(
     let start = match &new_period {
         Some(Period::Range { from, .. }) => label_of(*from, u.month_start_day),
         Some(Period::Months(ms)) => ms[0],
-        _ => now_b.start,
+        // back to every month: from now on, not from a range or month picked before
+        Some(Period::Every) => {
+            this_month(OffsetDateTime::now_utc(), &u.timezone, u.month_start_day)
+        }
+        None => now_b.start,
     };
     check_refs(
         &mut tx,
@@ -1521,9 +1558,12 @@ pub async fn update(
         )
         .fetch_one(&mut *tx)
         .await?;
-        // a new period starts its own history: one version from its first month
+        // a new period starts its own history: one version from its first month, no manual carries
         let from = if new_period.is_some() {
             sqlx::query!("DELETE FROM budget_limit WHERE budget_id = $1", id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query!("DELETE FROM budget_carry_override WHERE budget_id = $1", id)
                 .execute(&mut *tx)
                 .await?;
             start
@@ -2831,6 +2871,12 @@ mod tests {
         );
     }
 
+    type PeriodCols = (
+        String,
+        Option<time::Date>,
+        Option<time::Date>,
+        Option<Vec<String>>,
+    );
     const PERIOD_DOWN: &str = include_str!("../../../../migrations/0062_budget_period.down.sql");
     const PERIOD_UP: &str = include_str!("../../../../migrations/0062_budget_period.up.sql");
 
@@ -2854,6 +2900,26 @@ mod tests {
             None,
         )
         .await
+    }
+
+    #[test]
+    fn windows_merge_only_when_they_touch() {
+        use super::merge_windows;
+        let d = |s: &str| testutil::day(s);
+        let w = merge_windows(vec![
+            (d("2026-11-01"), d("2026-12-01")),
+            (d("2024-01-01"), d("2024-02-01")),
+            (d("2026-12-01"), d("2027-01-01")),
+            (d("2026-11-10"), d("2026-11-20")),
+        ]);
+        // an old range does not drag the load across the years in between
+        assert_eq!(
+            w,
+            vec![
+                (d("2024-01-01"), d("2024-02-01")),
+                (d("2026-11-01"), d("2027-01-01"))
+            ]
+        );
     }
 
     #[sqlx::test(migrations = "../../migrations")]
@@ -3290,27 +3356,60 @@ mod tests {
         .await;
         let id = budget(&app, &o, json!(fx.own_cat), "2026-09", true).await;
         let before = list_of(&app, &o, "2026-10").await;
+        // populated period rows: reverting loses their period, as documented
+        period_budget(
+            &app,
+            &o,
+            json!(fx.own_cat),
+            json!({"period_kind": "range", "range_from": "2026-09-15", "range_to": "2026-11-15"}),
+        )
+        .await;
+        period_budget(
+            &app,
+            &o,
+            json!(fx.own_cat),
+            json!({"period_kind": "months", "months": ["2026-10"]}),
+        )
+        .await;
         sqlx::raw_sql(PERIOD_DOWN).execute(&pool).await.unwrap();
+        // a row written by the previous schema
+        sqlx::query(
+            "INSERT INTO budget (id, owner_id, name, category_id, carry, start_month)
+             VALUES ('00000000-0000-0000-0000-0000000000aa', $1, 'Old', $2, false, '2026-05-01')",
+        )
+        .bind(fx.owner)
+        .bind(fx.own_cat)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO budget_limit (budget_id, from_month, amount, carry, category_id) VALUES ('00000000-0000-0000-0000-0000000000aa', '2026-05-01', 700, false, $1)")
+            .bind(fx.own_cat)
+            .execute(&pool)
+            .await
+            .unwrap();
         let old: i64 = sqlx::query_scalar("SELECT count(*) FROM budget")
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(old, 1);
+        assert_eq!(old, 4);
         sqlx::raw_sql(PERIOD_UP).execute(&pool).await.unwrap();
-        let (kind, from, to, months): (
-            String,
-            Option<time::Date>,
-            Option<time::Date>,
-            Option<Vec<String>>,
-        ) = sqlx::query_as("SELECT period_kind, range_from, range_to, months FROM budget")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert_eq!(
-            (kind.as_str(), from, to, months),
-            ("every", None, None, None)
+        let rows: Vec<PeriodCols> =
+            sqlx::query_as("SELECT period_kind, range_from, range_to, months FROM budget")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(rows.len(), 4);
+        assert!(
+            rows.iter()
+                .all(|r| *r == ("every".to_string(), None, None, None))
         );
         let after = list_of(&app, &o, "2026-10").await;
+        let mine = after
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["id"] == id.as_str())
+            .unwrap();
         for k in [
             "id",
             "spent",
@@ -3322,19 +3421,35 @@ mod tests {
             "from",
             "to",
         ] {
-            assert_eq!(before[0][k], after[0][k], "{k}");
+            assert_eq!(before[0][k], mine[k], "{k}");
         }
         assert_eq!(
             (
-                after[0]["state"].as_str(),
-                after[0]["counts_in_total"].clone(),
-                after[0]["months"].clone()
+                mine["state"].as_str(),
+                mine["counts_in_total"].clone(),
+                mine["months"].clone()
             ),
             (Some("active"), json!(true), json!([]))
         );
-        assert_eq!(after[0]["id"], id.as_str());
+        let old = after
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["name"] == "Old")
+            .unwrap();
+        assert_eq!(
+            (old["limit"].as_str(), old["period_kind"].as_str()),
+            (Some("700.00"), Some("every"))
+        );
+        sqlx::query("DELETE FROM budget WHERE id <> $1")
+            .bind(id.parse::<uuid::Uuid>().unwrap())
+            .execute(&pool)
+            .await
+            .unwrap();
         for bad in [
             "UPDATE budget SET period_kind = 'range'",
+            "UPDATE budget SET period_kind = 'range', range_from = '0001-01-01', range_to = '2026-01-01', carry = false",
+            "UPDATE budget SET period_kind = 'range', range_from = '2026-01-01', range_to = '9999-12-31', carry = false",
             "UPDATE budget SET period_kind = 'range', range_from = '2026-02-01', range_to = '2026-01-01', carry = false",
             "UPDATE budget SET period_kind = 'range', range_from = '2026-01-01', range_to = '2026-02-01'",
             "UPDATE budget SET period_kind = 'months', months = '{}'",
