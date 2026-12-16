@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pw_budget_owner($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pw_budget_owner",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5d89ce0d41e7469d48b3d1d9a703439461010efa8b0bb7037853160a64df6b45"
+}

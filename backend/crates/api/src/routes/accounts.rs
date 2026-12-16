@@ -701,6 +701,27 @@ pub struct ShareReq {
     permission: String,
 }
 
+/// The active user an email names, for a share; budget sharing uses it too.
+pub(super) async fn share_target(
+    tx: &mut sqlx::PgConnection,
+    me: Uuid,
+    email: &str,
+) -> Result<Uuid, AppError> {
+    // shortcut: tells the owner whether an email has an account; fine on an invite-only instance; return a uniform response if open sign-up is ever added.
+    let target = sqlx::query_scalar!(
+        "SELECT id FROM app_user WHERE email = $1 AND NOT disabled",
+        normalize_email(email)
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFoundCode("user_not_found"))?;
+    // After the lookup, so any spelling of the caller's own email is caught.
+    if target == me {
+        return Err(AppError::Validation("cannot_share_with_self"));
+    }
+    Ok(target)
+}
+
 #[utoipa::path(put, path = "/accounts/{id}/shares", params(("id" = Uuid, Path)), request_body = ShareReq, responses((status = 200, body = ShareSet)))]
 pub async fn put_share(
     State(st): State<AppState>,
@@ -717,18 +738,7 @@ pub async fn put_share(
     }
     let mut tx = as_user(&st.pool, u.id).await?;
     require_owner(&mut tx, acc).await?;
-    // shortcut: tells the owner whether an email has an account; fine on an invite-only instance; return a uniform response if open sign-up is ever added.
-    let target = sqlx::query_scalar!(
-        "SELECT id FROM app_user WHERE email = $1 AND NOT disabled",
-        normalize_email(&r.email)
-    )
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(AppError::NotFoundCode("user_not_found"))?;
-    // After the lookup, so any spelling of the caller's own email is caught.
-    if target == u.id {
-        return Err(AppError::Validation("cannot_share_with_self"));
-    }
+    let target = share_target(&mut tx, u.id, &r.email).await?;
     sqlx::query!(
         "INSERT INTO account_share (account_id, user_id, permission) VALUES ($1, $2, $3)
          ON CONFLICT (account_id, user_id) DO UPDATE SET permission = EXCLUDED.permission",
