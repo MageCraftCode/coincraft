@@ -158,6 +158,8 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(notifications::dismiss))
         .routes(r!(transfers::create))
         .routes(r!(transfers::update))
+        .routes(r!(transfers::convert))
+        .routes(r!(transfers::suggest))
         .routes(r!(secrets::settings))
         .routes(r!(secrets::put_fx, secrets::delete_fx))
         .routes(r!(admin::fx_status))
@@ -351,6 +353,8 @@ mod tests {
             ("post", "/notifications/{id}/dismiss"),
             ("post", "/transfers"),
             ("patch", "/transfers/{id}"),
+            ("post", "/entries/{id}/convert-to-transfer"),
+            ("get", "/transfers/suggest"),
             ("get", "/push/key"),
             ("post", "/me/push-subscriptions"),
             ("delete", "/me/push-subscriptions/{id}"),

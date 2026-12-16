@@ -4,13 +4,13 @@
 	import { t } from '#lib/i18n.svelte.ts';
 
 	// Small modal of the installment flows: title, body, stacked actions.
-	let { title, error = '', onclose, children, actions }: { title: string; error?: string; onclose: () => void; children: Snippet; actions: Snippet } = $props();
+	let { title, error = '', wide = false, onclose, children, actions }: { title: string; error?: string; wide?: boolean; onclose: () => void; children: Snippet; actions: Snippet } = $props();
 	let dialog: HTMLDialogElement;
 	const id = `plan-dialog-${Math.random().toString(36).slice(2, 8)}`;
 	$effect(() => dialog.showModal());
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={id} onclose={onclose} onclick={(e) => e.target === dialog && dialog.close()} class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-xl border border-line bg-surface p-5 text-ink shadow-2xl backdrop:bg-scrim">
+<dialog bind:this={dialog} aria-labelledby={id} onclose={onclose} onclick={(e) => e.target === dialog && dialog.close()} class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] {wide ? 'max-w-lg' : 'max-w-md'} overflow-y-auto rounded-xl border border-line bg-surface p-5 text-ink shadow-2xl backdrop:bg-scrim">
 	<div class="flex items-start justify-between gap-3">
 		<h3 {id} class="text-lg font-semibold">{title}</h3>
 		<button type="button" class="-mr-2 -mt-2 grid size-11 place-items-center text-muted" aria-label={t('entry.close')} onclick={() => dialog.close()}><X class="size-5" aria-hidden="true" /></button>

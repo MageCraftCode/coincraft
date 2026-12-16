@@ -3762,6 +3762,64 @@
         }
       }
     },
+    "/entries/{id}/convert-to-transfer": {
+      "post": {
+        "summary": "`POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,\nkeeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are\ndropped (a transfer has none). 201 converted, 200 it already is a transfer to that account (nothing changes).",
+        "operationId": "post_entries_id_convert_to_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertToTransferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Retry: already a transfer to that account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/entries/{id}/installments": {
       "post": {
         "summary": "`POST /api/entries/{id}/installments`: the expense (its amount is the total) becomes cuota 1, keeping\nits id, bank link and key; cuotas 2..n are created. 201 new, 200 retry.",
@@ -7192,6 +7250,68 @@
         }
       }
     },
+    "/transfers/suggest": {
+      "get": {
+        "summary": "`GET /api/transfers/suggest`: the received amount a cross-currency transfer would get at the day's rate.",
+        "operationId": "get_transfers_suggest",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amount",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "description": "`YYYY-MM-DD`, Costa Rica date; the latest rate on or before it is used.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/transfers/{id}": {
       "patch": {
         "summary": "`PATCH /api/transfers/{leg}`: either leg addresses the pair; both change in one tx.\n`amount` is the outgoing side, `amount_to` the incoming one (same rules as create).",
@@ -8814,6 +8934,26 @@
             "type": "integer",
             "format": "int32",
             "description": "2-60."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConvertToTransferIn": {
+        "type": "object",
+        "required": [
+          "to_account"
+        ],
+        "properties": {
+          "amount_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when the destination's currency differs from the entry's; else it may only repeat the amount."
+          },
+          "to_account": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "additionalProperties": false
@@ -13536,6 +13676,18 @@
           },
           "p256dh": {
             "type": "string"
+          }
+        }
+      },
+      "SuggestOut": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`amount` in `to` at that day's rate, 2 decimals; null when no rate covers the pair (only CRC with USD/EUR does)."
           }
         }
       },

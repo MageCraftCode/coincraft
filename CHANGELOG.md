@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- An expense can be converted into a transfer in place (same entry id and history) from **Payment between your accounts** in its edit sheet: it stops counting as spending and a matching incoming leg is created on the chosen account. New endpoints `POST /api/entries/{id}/convert-to-transfer` and `GET /api/transfers/suggest`. No migration.
 - On Budgets, each budget lists the expenses it counts under its bar (each opens the entry), and a total card adds up all budgets with the excess when over. New endpoints `GET /api/budgets/total`, `GET /api/budgets/{id}/expenses` and `GET /api/entries/{id}`; budgets carry `expense_count`.
 - An **About** tab in Settings shows the version and build, what is new in the installed version (its CHANGELOG section, in English), links to the documentation and repository, and the database and server connection state. The version line at the bottom of the other tabs links to it. New signed-in endpoint `GET /api/about`; `GET /api/health` is unchanged.
 
