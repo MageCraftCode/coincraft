@@ -375,9 +375,10 @@ pub struct ConvertToTransferIn {
 
 /// `POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,
 /// keeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are
-/// dropped (a transfer has none). 201 converted, 200 it already is a transfer to that account (nothing changes).
+/// dropped (a transfer has none). 201 converted; an entry that already is a transfer gets 409 `already_transfer`
+/// and nothing changes.
 #[utoipa::path(post, path = "/entries/{id}/convert-to-transfer", params(("id" = Uuid, Path)), request_body = ConvertToTransferIn,
-    responses((status = 201, body = TransferOut), (status = 200, description = "Retry: already a transfer to that account", body = TransferOut)))]
+    responses((status = 201, body = TransferOut), (status = 409, description = "Already a transfer: nothing changed")))]
 pub async fn convert(
     State(st): State<AppState>,
     WriteUser(u): WriteUser,
@@ -393,27 +394,8 @@ pub async fn convert(
     let t = locked_entry(&mut tx, id).await?;
     let to_currency = writable_account(&mut tx, r.to_account).await?;
     if t.kind == "transfer" {
-        // A retry only when this entry is the outgoing leg of a pair a conversion made: that incoming leg is created
-        // later than the entry, while a transfer written as such has both legs created in one transaction.
-        let converted = match t.pair {
-            Some(p) => sqlx::query_scalar!(
-                r#"SELECT i.account_id = $3 AND i.created_at > o.created_at AND o.amount < 0 AS "ok!"
-                   FROM entry o, entry i WHERE o.id = $1 AND i.id = $2"#,
-                id,
-                p,
-                r.to_account
-            )
-            .fetch_optional(&mut *tx)
-            .await?
-            .unwrap_or(false),
-            None => false,
-        };
-        if !converted {
-            return Err(AppError::Conflict("already_transfer"));
-        }
-        let res = transfer_out(&mut tx, id, t.pair, &u.timezone).await?;
-        tx.commit().await?;
-        return Ok((StatusCode::OK, Json(res)));
+        // Converting is not retried as a success: a second request changes nothing and says why.
+        return Err(AppError::Conflict("already_transfer"));
     }
     let cur = sqlx::query!(
         "SELECT installment_plan_id, rule_id, currency FROM entry WHERE id = $1",
@@ -634,9 +616,12 @@ mod tests {
         );
         assert_eq!(get("/api/budgets?month=2026-10").await[0]["spent"], "0.00");
 
-        // A second request changes nothing; another destination is refused.
+        // A second request changes nothing, whatever the destination.
         let (s, again) = convert(&app, &o, fx.entry, ahorro).await;
-        assert_eq!((s, &again), (StatusCode::OK, &t));
+        assert_eq!(
+            (s, again["code"].as_str()),
+            (StatusCode::CONFLICT, Some("already_transfer"))
+        );
         assert_eq!(balances(&app, &o).await, after);
         let other = account(&st, &fx, fx.owner, "Otra", "CRC", false).await;
         let (s, e) = convert(&app, &o, fx.entry, other).await;
@@ -798,24 +783,20 @@ mod tests {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(
-            convert(&app, &o, fx.entry, ahorro).await.0,
-            StatusCode::CREATED
-        );
+        let (s, t) = convert(&app, &o, fx.entry, ahorro).await;
+        assert_eq!(s, StatusCode::CREATED);
         let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
         let left: (Option<Uuid>, Option<rust_decimal::Decimal>, i64) = sqlx::query_as(
             "SELECT category_id, fx_override, (SELECT count(*) FROM entry_tag WHERE entry_id = $1) FROM entry WHERE id = $1")
             .bind(fx.entry).fetch_one(&mut *tx).await.unwrap();
         assert_eq!(left, (None, None, 0));
 
-        // A retry is answered only for the converted out leg and its own destination: not the source, not the in leg,
-        // and not a transfer that was never converted.
+        // Every leg of every transfer answers 409, converted or not.
         let (s, e) = convert(&app, &o, fx.entry, fx.acc).await;
         assert_eq!(
             (s, e["code"].as_str()),
             (StatusCode::CONFLICT, Some("already_transfer"))
         );
-        let (_, t) = convert(&app, &o, fx.entry, ahorro).await;
         let inn: Uuid = t["in"]["id"].as_str().unwrap().parse().unwrap();
         assert_eq!(convert(&app, &o, inn, fx.acc).await.0, StatusCode::CONFLICT);
         let (_, plain) = post(&app, &o, transfer(fx.acc, ahorro, "5", "plain")).await;

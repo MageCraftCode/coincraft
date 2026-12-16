@@ -1161,8 +1161,24 @@ pub async fn delete(
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<super::OkOut>, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
-    // Locked: a conversion to a transfer running at the same time must finish first, or only one leg would go.
-    let t = locked_entry(&mut tx, id).await?;
+    // Both legs are locked in id order (two deletes from opposite legs must not deadlock), and a conversion to a
+    // transfer running at the same time must finish first: the pair is read again once the lock is held.
+    let mut t = writable_entry(&mut tx, id).await?;
+    for _ in 0..2 {
+        let ids: Vec<Uuid> = std::iter::once(id).chain(t.pair).collect();
+        sqlx::query!(
+            "SELECT id FROM entry WHERE id = ANY($1) ORDER BY id FOR UPDATE",
+            &ids
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        let again = writable_entry(&mut tx, id).await?;
+        let settled = again.pair == t.pair;
+        t = again;
+        if settled {
+            break;
+        }
+    }
     if t.split_parent.is_some() {
         return Err(AppError::Conflict("split_part"));
     }

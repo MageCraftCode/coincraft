@@ -54,7 +54,7 @@ test('convert_keeps_the_id_and_leaves_the_spending', async ({ page }, info) => {
 	expect(accounts.find((a) => a.name === 'E2E Checking')!.balance).toBe('-85000.0000');
 	// A second request changes nothing.
 	const again = await page.request.post(`/api/entries/${e.id}/convert-to-transfer`, { data: { to_account: s.card }, headers: { origin: origin(info) } });
-	expect(again.status()).toBe(200);
+	expect(again.status()).toBe(409);
 	// Reopened, it is the ordinary transfer sheet without the conversion row.
 	await page.goto('/entries');
 	await page.getByRole('button', { name: /E2E Card payment/ }).first().click();

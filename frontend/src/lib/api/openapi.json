@@ -3895,7 +3895,7 @@
     },
     "/entries/{id}/convert-to-transfer": {
       "post": {
-        "summary": "`POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,\nkeeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are\ndropped (a transfer has none). 201 converted, 200 it already is a transfer to that account (nothing changes).",
+        "summary": "`POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,\nkeeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are\ndropped (a transfer has none). 201 converted; an entry that already is a transfer gets 409 `already_transfer`\nand nothing changes.",
         "operationId": "post_entries_id_convert_to_transfer",
         "parameters": [
           {
@@ -3919,16 +3919,6 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "Retry: already a transfer to that account",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransferOut"
-                }
-              }
-            }
-          },
           "201": {
             "content": {
               "application/json": {
@@ -3937,6 +3927,9 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Already a transfer: nothing changed"
           },
           "default": {
             "description": "Error: `code` is stable, `message` is English text",

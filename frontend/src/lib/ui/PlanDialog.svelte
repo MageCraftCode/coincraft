@@ -15,7 +15,7 @@
 		<h3 {id} class="text-lg font-semibold">{title}</h3>
 		<button type="button" class="-mr-2 -mt-2 grid size-11 place-items-center text-muted" aria-label={t('entry.close')} onclick={() => dialog.close()}><X class="size-5" aria-hidden="true" /></button>
 	</div>
-	<div class="mt-3 space-y-4">
+	<div class="mt-3 space-y-4 pb-3">
 		{@render children()}
 		{#if error}<p role="alert" class="text-sm text-exp">{error}</p>{/if}
 	</div>

@@ -1343,7 +1343,8 @@ export interface paths {
         /**
          * `POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,
          *     keeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are
-         *     dropped (a transfer has none). 201 converted, 200 it already is a transfer to that account (nothing changes).
+         *     dropped (a transfer has none). 201 converted; an entry that already is a transfer gets 409 `already_transfer`
+         *     and nothing changes.
          */
         post: operations["post_entries_id_convert_to_transfer"];
         delete?: never;
@@ -7965,15 +7966,6 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Retry: already a transfer to that account */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TransferOut"];
-                };
-            };
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -7981,6 +7973,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TransferOut"];
                 };
+            };
+            /** @description Already a transfer: nothing changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error: `code` is stable, `message` is English text */
             default: {

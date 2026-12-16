@@ -108,6 +108,6 @@
 		{/if}
 	</section>
 	{#snippet actions()}
-		<button type="button" disabled={!valid || busy} class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-acc px-4 text-sm font-semibold text-white disabled:opacity-55" onclick={convert} aria-busy={busy}><Busy {busy} label={t('common.working')}><ArrowLeftRight class="size-4" aria-hidden="true" />{t('conv.go')}</Busy></button>
+		<button type="button" disabled={!valid || busy || !!info} class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-acc px-4 text-sm font-semibold text-white disabled:opacity-55" onclick={convert} aria-busy={busy}><Busy {busy} label={t('common.working')}><ArrowLeftRight class="size-4" aria-hidden="true" />{t('conv.go')}</Busy></button>
 	{/snippet}
 </PlanDialog>
