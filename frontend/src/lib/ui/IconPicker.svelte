@@ -62,7 +62,8 @@
 </button>
 
 <dialog bind:this={dialog} aria-labelledby="icon-picker-title" onclick={(e) => e.target === dialog && dialog.close()} class="fixed inset-x-0 bottom-0 m-0 mt-auto h-[85dvh] max-h-none w-full max-w-none flex-col rounded-t-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-scrim open:flex sm:m-auto sm:h-[80dvh] sm:max-w-2xl sm:rounded-2xl">
-	<div class="flex flex-col gap-3 px-4 pb-2 pt-4 sm:px-5">
+	<span class="mx-auto mt-2 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden="true"></span>
+	<div class="flex flex-col gap-3 px-4 pb-2 pt-2 sm:px-5 sm:pt-4">
 		<div class="flex items-center justify-between gap-3">
 			<h3 id="icon-picker-title" class="text-lg font-semibold">{t('icon.choose')}</h3>
 			<button type="button" class="-mr-2 grid size-11 place-items-center text-muted" aria-label={t('entry.close')} onclick={() => dialog.close()}><X class="size-5" aria-hidden="true" /></button>
@@ -76,7 +77,7 @@
 		</label>
 		<p role="status" aria-live="polite" class="text-sm text-muted">{status}</p>
 	</div>
-	<div class="min-h-0 flex-1 overflow-y-auto border-t border-line/60 px-4 sm:px-5">
+	<div class="min-h-0 flex-1 scroll-pt-10 overflow-y-auto border-t border-line/60 px-4 sm:px-5">
 		{#if !sections.length}
 			<div class="flex flex-col items-center gap-2 py-10 text-center">
 				<Search class="size-8 text-muted" aria-hidden="true" />
@@ -89,7 +90,7 @@
 				{#each sections as s (s.id)}
 					<div role="group" aria-labelledby="icon-g-{s.id}">
 						<h4 id="icon-g-{s.id}" class="sticky top-0 z-10 flex justify-between bg-surface py-2 text-xs font-semibold uppercase tracking-wide text-muted"><span>{t(`icon.g.${s.id}` as Key)}</span><span>{s.icons.length}</span></h4>
-						<div class="grid gap-1 pb-3" style="grid-template-columns:repeat(auto-fill,minmax(44px,1fr))">
+						<div class="grid gap-1 pb-3 pt-1.5" style="grid-template-columns:repeat(auto-fill,minmax(44px,1fr))">
 							{#each s.icons as k (k)}
 								{@const Icon = CATEGORY_ICONS[k]}
 								<button type="button" role="radio" data-icon={k} aria-checked={picked === k} aria-label={label(k)} tabindex={stop === k ? 0 : -1} class="relative grid size-11 place-items-center justify-self-center rounded-lg {picked === k ? 'bg-surface2 ring-2 ring-acc' : 'text-muted hover:text-ink'}" onclick={() => ((picked = k), (cur = k))} onkeydown={(e) => onkey(e, k)} onfocus={() => (cur = k)}>

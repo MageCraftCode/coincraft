@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { crAtFrom } from './crtime';
@@ -142,3 +143,6 @@ export async function planned(page: Page, action: 'flip' | 'expect-on' | 'expect
 	await page.keyboard.press('Escape');
 	await expect(panel).toHaveCount(0);
 }
+
+/** Run one SQL statement on the dev database, for state the API refuses to create (e.g. an imported icon name). */
+export const sql = (statement: string) => execFileSync('docker', ['compose', '-f', '../compose.dev.yml', 'exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'coincraft', '-d', 'coincraft', '-c', statement]);
