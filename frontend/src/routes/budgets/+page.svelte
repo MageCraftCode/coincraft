@@ -237,7 +237,7 @@
 					</div>
 				</fieldset>
 				{#if periodChanged}<p class="flex items-start gap-2 text-sm text-muted"><Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t('budgets.period_change_hint')}</p>{/if}
-					{#if overlapping}<p id="period-overlap" class="flex items-start gap-2 rounded-lg border border-warn p-3 text-sm"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" /><span>{t('budgets.overlap', { category: overlapping.category.name })}</span></p>{/if}
+				{#if overlapping}<p id="period-overlap" class="flex items-start gap-2 rounded-lg border border-warn p-3 text-sm"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-warn" aria-hidden="true" /><span>{t('budgets.overlap', { category: overlapping.category.name })}</span></p>{/if}
 				{#if periodKind === 'range'}
 					<fieldset class="space-y-3"><legend class="mb-1">{t('budgets.dates')}</legend>
 						{#each [['from', 'budgets.from'], ['to', 'budgets.to']] as const as [which, key] (which)}
@@ -271,7 +271,7 @@
 				{#if periodKind === 'range'}
 					<p class="flex items-start gap-2 text-sm text-muted"><Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />{t('budgets.range_no_carry')}</p>
 				{:else}
-					<label class="flex items-start gap-3"><input class="mt-1 size-5 accent-acct" type="checkbox" aria-label={t(periodKind === 'months' ? 'budgets.carry_months' : 'budgets.carry')} bind:checked={carry} /><span><span class="block font-medium">{t(periodKind === 'months' ? 'budgets.carry_months' : 'budgets.carry')}</span><span class="block text-sm text-muted">{t(periodKind === 'months' ? 'budgets.carry_months_hint' : 'budgets.carry_hint')}</span></span></label>
+					<label class="flex min-h-11 cursor-pointer items-start gap-3 py-2"><input class="mt-0.5 size-5 accent-acct" type="checkbox" aria-label={t(periodKind === 'months' ? 'budgets.carry_months' : 'budgets.carry')} bind:checked={carry} /><span><span class="block font-medium">{t(periodKind === 'months' ? 'budgets.carry_months' : 'budgets.carry')}</span><span class="block text-sm text-muted">{t(periodKind === 'months' ? 'budgets.carry_months_hint' : 'budgets.carry_hint')}</span></span></label>
 				{/if}
 				{#if selected?.carry_on && periodKind !== 'range'}
 					<div class="border-t border-line/60 pt-4">

@@ -1413,8 +1413,11 @@ pub async fn create(
             this_month(OffsetDateTime::now_utc(), &u.timezone, u.month_start_day)
         }
     };
-    // a range is one period: nothing to carry into
-    let carry = b.carry && !matches!(period, Period::Range { .. });
+    // a range is one period: nothing to carry into, so asking for it is refused
+    if b.carry && matches!(period, Period::Range { .. }) {
+        return Err(AppError::Validation("invalid_period"));
+    }
+    let carry = b.carry;
     let (kind, range_from, range_to, months) = period_row(&period);
     let mut tx = as_user(&st.pool, u.id).await?;
     // shortcut: check-then-insert; two simultaneous retries answer 409 for the loser (clients retry), upgrade to ON CONFLICT if it shows.
@@ -1501,6 +1504,10 @@ pub async fn update(
         Period::Range { .. }
     );
     if range {
+        if carry == Some(true) {
+            return Err(AppError::Validation("invalid_period"));
+        }
+        // switching to a range resets a carry the budget had
         carry = Some(false);
     }
     let start = match &new_period {
@@ -2359,7 +2366,7 @@ mod tests {
         assert_eq!(
             ok(&app, &o, Method::GET, uri, None).await,
             json!({"spent": "1000.00", "available": "2000.00", "left": "1000.00", "percent": 50,
-                   "status": "ok", "budget_count": 1, "over_count": 0, "shared_count": 0, "rates": []})
+                   "status": "ok", "budget_count": 1, "over_count": 0, "shared_count": 0, "outside_count": 0, "deferred": [], "rates": []})
         );
         budget(&app, &o, ocio.clone(), "2026-10", false).await;
         spend(
@@ -2375,7 +2382,7 @@ mod tests {
         assert_eq!(
             ok(&app, &o, Method::GET, uri, None).await,
             json!({"spent": "4500.00", "available": "4000.00", "left": "-500.00", "percent": 112,
-                   "status": "over", "budget_count": 2, "over_count": 1, "shared_count": 0, "rates": []})
+                   "status": "over", "budget_count": 2, "over_count": 1, "shared_count": 0, "outside_count": 0, "deferred": [], "rates": []})
         );
     }
 
@@ -2871,6 +2878,63 @@ mod tests {
         );
     }
 
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn a_period_change_drops_manual_carries(pool: PgPool) {
+        let (app, fx, o) = setup(pool.clone()).await;
+        let id = period_budget(
+            &app,
+            &o,
+            json!(fx.own_cat),
+            json!({"start_month": "2026-08", "carry": true}),
+        )
+        .await;
+        ok(
+            &app,
+            &o,
+            Method::PUT,
+            &format!("/api/budgets/{id}/carry?month=2026-10"),
+            Some(json!({"amount": "500"})),
+        )
+        .await;
+        let n = || sqlx::query_scalar::<_, i64>("SELECT count(*) FROM budget_carry_override");
+        assert_eq!(n().fetch_one(&pool).await.unwrap(), 1);
+        // the same period again changes nothing
+        ok(
+            &app,
+            &o,
+            Method::PATCH,
+            &format!("/api/budgets/{id}"),
+            Some(json!({"period_kind": "every"})),
+        )
+        .await;
+        assert_eq!(n().fetch_one(&pool).await.unwrap(), 1);
+        ok(
+            &app,
+            &o,
+            Method::PATCH,
+            &format!("/api/budgets/{id}"),
+            Some(json!({"period_kind": "months", "months": ["2026-10"]})),
+        )
+        .await;
+        assert_eq!(n().fetch_one(&pool).await.unwrap(), 0);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn expenses_of_a_monthly_budget_not_started_yet_is_an_empty_list(pool: PgPool) {
+        let (app, _, o, v, id, _) = shared_setup(pool).await;
+        for a in [&o, &v] {
+            let b = ok(
+                &app,
+                a,
+                Method::GET,
+                &format!("/api/budgets/{id}/expenses?month=2026-08"),
+                None,
+            )
+            .await;
+            assert_eq!(b["items"], json!([]));
+        }
+    }
+
     type PeriodCols = (
         String,
         Option<time::Date>,
@@ -2940,8 +3004,7 @@ mod tests {
             &app,
             &o,
             json!(fx.own_cat),
-            json!({"period_kind": "range", "range_from": "2026-09-15", "range_to": "2026-11-15",
-                   "carry": true}),
+            json!({"period_kind": "range", "range_from": "2026-09-15", "range_to": "2026-11-15"}),
         )
         .await;
         let nov = list_of(&app, &o, "2026-11").await;
@@ -3171,6 +3234,10 @@ mod tests {
             ),
             (json!({"period_kind": "months"}), "months_empty"),
             (
+                json!({"period_kind": "range", "range_from": "2026-11-15", "range_to": "2026-11-16", "carry": true}),
+                "invalid_period",
+            ),
+            (
                 json!({"period_kind": "months", "months": many}),
                 "too_many_months",
             ),
@@ -3241,7 +3308,17 @@ mod tests {
             (d["period_kind"].as_str(), d["carry_on"].clone()),
             (Some("every"), json!(true))
         );
-        ok(&app, &o, Method::PATCH, &url, Some(json!({"period_kind": "range", "range_from": "2026-11-15", "range_to": "2026-12-15", "carry": true}))).await;
+        let to_range =
+            json!({"period_kind": "range", "range_from": "2026-11-15", "range_to": "2026-12-15"});
+        // asking a range to carry is refused; switching to one resets the carry it had
+        let mut carrying = to_range.clone();
+        carrying["carry"] = json!(true);
+        let (s, b) = call(&app, &o, Method::PATCH, &url, Some(carrying)).await;
+        assert_eq!(
+            (s, b["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_period"))
+        );
+        ok(&app, &o, Method::PATCH, &url, Some(to_range)).await;
         let d = month(&app, &o, &id, "2026-12").await;
         assert_eq!(
             (
