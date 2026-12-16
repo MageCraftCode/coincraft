@@ -50,11 +50,162 @@ fn check_kind(k: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Icons the picker offers (Lucide kebab-case names). Keep equal to CATEGORY_ICONS in
+/// frontend/src/lib/categoryIcons.ts; frontend/tests/category-icons.test.mjs checks it.
+/// Checked only when a write sets an icon, so categories imported with another name still list and patch.
+const ICONS: &[&str] = &[
+    "utensils",
+    "shopping-cart",
+    "coffee",
+    "pizza",
+    "beer",
+    "wine",
+    "cake",
+    "apple",
+    "cooking-pot",
+    "ice-cream-cone",
+    "sandwich",
+    "croissant",
+    "fish",
+    "carrot",
+    "cup-soda",
+    "salad",
+    "egg-fried",
+    "house",
+    "wifi",
+    "wrench",
+    "zap",
+    "sofa",
+    "bed-double",
+    "lamp",
+    "bath",
+    "shower-head",
+    "hammer",
+    "paintbrush",
+    "droplet",
+    "flame",
+    "trash",
+    "key-round",
+    "washing-machine",
+    "refrigerator",
+    "plug",
+    "lightbulb",
+    "sprout",
+    "car",
+    "bus",
+    "fuel",
+    "train-front",
+    "tram-front",
+    "bike",
+    "motorbike",
+    "car-taxi-front",
+    "truck",
+    "ship",
+    "parking-meter",
+    "circle-parking",
+    "traffic-cone",
+    "heart-pulse",
+    "pill",
+    "stethoscope",
+    "syringe",
+    "hospital",
+    "ambulance",
+    "bandage",
+    "activity",
+    "glasses",
+    "eye",
+    "scissors",
+    "clapperboard",
+    "tv",
+    "dumbbell",
+    "audio-lines",
+    "gamepad-2",
+    "book-open",
+    "popcorn",
+    "ticket",
+    "palette",
+    "camera",
+    "headphones",
+    "guitar",
+    "trophy",
+    "party-popper",
+    "dices",
+    "mic",
+    "credit-card",
+    "landmark",
+    "banknote",
+    "wallet",
+    "arrow-left-right",
+    "tag",
+    "piggy-bank",
+    "receipt",
+    "percent",
+    "hand-coins",
+    "coins",
+    "chart-line",
+    "calculator",
+    "shield-check",
+    "badge-dollar-sign",
+    "file-text",
+    "repeat",
+    "wallet-cards",
+    "briefcase",
+    "phone",
+    "laptop",
+    "monitor",
+    "smartphone",
+    "printer",
+    "building",
+    "store",
+    "handshake",
+    "package",
+    "clipboard-list",
+    "mail",
+    "hard-hat",
+    "graduation-cap",
+    "book",
+    "notebook-pen",
+    "school",
+    "library",
+    "pencil",
+    "backpack",
+    "languages",
+    "flask-conical",
+    "baby",
+    "users",
+    "shirt",
+    "heart",
+    "hand-heart",
+    "blocks",
+    "puzzle",
+    "paw-print",
+    "dog",
+    "cat",
+    "bone",
+    "bird",
+    "rabbit",
+    "turtle",
+    "gift",
+    "sparkles",
+    "flower-2",
+    "heart-handshake",
+    "candy",
+    "shopping-bag",
+    "gem",
+    "plane",
+    "hotel",
+    "luggage",
+    "map",
+    "tent",
+    "mountain",
+    "umbrella",
+    "globe",
+    "sailboat",
+    "compass",
+];
+
 fn check_icon(i: &str) -> Result<(), AppError> {
-    let ok = (1..=40).contains(&i.len())
-        && i.bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    if !ok {
+    if !ICONS.contains(&i) {
         return Err(AppError::Validation("invalid_icon"));
     }
     Ok(())
@@ -217,11 +368,6 @@ pub async fn update_category(
         crate::util::present(r.archived)?,
     );
     name.as_deref().map(check_name).transpose()?;
-    r.icon
-        .as_ref()
-        .and_then(|i| i.as_deref())
-        .map(check_icon)
-        .transpose()?;
     r.color
         .as_ref()
         .and_then(|c| c.as_deref())
@@ -229,6 +375,12 @@ pub async fn update_category(
         .transpose()?;
     let mut tx = as_user(&st.pool, u.id).await?;
     own_category(&mut tx, id).await?;
+    // Re-sending the stored icon is not a change, so an imported name outside the list never blocks other edits.
+    if let Some(i) = r.icon.as_ref().and_then(|i| i.as_deref())
+        && category_out(&mut tx, id).await?.icon.as_deref() != Some(i)
+    {
+        check_icon(i)?;
+    }
     sqlx::query!(
         "UPDATE category SET name = COALESCE($2, name),
                 icon = CASE WHEN $3 THEN $4 ELSE icon END,
@@ -443,7 +595,7 @@ mod tests {
             Method::POST,
             "/api/categories",
             Some(&c),
-            Some(json!({"name": "Bebidas", "kind": "expense", "icon": "cup", "color": "#aabbcc"})),
+            Some(json!({"name": "Bebidas", "kind": "expense", "icon": "cup-soda", "color": "#aabbcc"})),
         )
         .await;
         assert_eq!(s, StatusCode::CREATED);
@@ -459,7 +611,7 @@ mod tests {
             (
                 Some("Bebidas"),
                 Some("expense"),
-                Some("cup"),
+                Some("cup-soda"),
                 Some("#aabbcc"),
                 Some(false),
                 Some(false)
@@ -547,6 +699,47 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "../../migrations")]
+    async fn icon_is_checked_only_when_it_changes(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let _ = testutil::make_user(&st, "a@x.io", testutil::PW, false).await;
+        let app = crate::app(st, "/nonexistent");
+        let c = testutil::login(app.clone(), "a@x.io", testutil::PW).await;
+        let (s, _, b) = testutil::call(
+            app.clone(),
+            Method::POST,
+            "/api/categories",
+            Some(&c),
+            Some(json!({"name": "Trips", "kind": "expense", "icon": "train-front"})),
+        )
+        .await;
+        assert_eq!(
+            (s, b["icon"].as_str()),
+            (StatusCode::CREATED, Some("train-front"))
+        );
+        let id = b["id"].as_str().unwrap().to_string();
+        // An imported category can carry a name outside the list: raw SQL, as the importer would have left it.
+        sqlx::query("UPDATE category SET icon = 'toll-gate' WHERE id = $1::uuid")
+            .bind(&id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let url = format!("/api/categories/{id}");
+        let patch =
+            |body: Value| testutil::call(app.clone(), Method::PATCH, &url, Some(&c), Some(body));
+        let (s, _, b) = patch(json!({"name": "Tolls"})).await;
+        assert_eq!((s, b["icon"].as_str()), (StatusCode::OK, Some("toll-gate")));
+        let (s, _, _) = patch(json!({"icon": "toll-gate"})).await;
+        assert_eq!(s, StatusCode::OK, "re-sending the stored icon is no change");
+        let (s, _, b) = patch(json!({"icon": "cup"})).await;
+        assert_eq!(
+            (s, b["code"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("invalid_icon"))
+        );
+        let (s, _, b) = patch(json!({"icon": "sailboat"})).await;
+        assert_eq!((s, b["icon"].as_str()), (StatusCode::OK, Some("sailboat")));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
     async fn category_rules(pool: PgPool) {
         let st = testutil::state(pool);
         let fx = testutil::shared_fixture(&st).await;
@@ -578,6 +771,10 @@ mod tests {
             (json!({"name": "x", "kind": "transfer"}), "invalid_kind"),
             (
                 json!({"name": "x", "kind": "expense", "icon": "Cup!"}),
+                "invalid_icon",
+            ),
+            (
+                json!({"name": "x", "kind": "expense", "icon": "cup"}),
                 "invalid_icon",
             ),
             (

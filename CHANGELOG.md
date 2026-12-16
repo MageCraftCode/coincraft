@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Categories offer 148 icons (the 31 existing ones keep their names and look, 117 new) in a searchable picker grouped in 12 sections, with English and Spanish names; it opens as a bottom sheet on a phone and a dialog on desktop, and "Use this icon" confirms. The API now refuses an icon name outside that list with `invalid_icon` when a category is created or its icon changes; categories already saved with another name still list and can be edited. No migration.
 - The budget detail page is gone: its daily spending chart and 12-month history now show under the budget's expenses when you expand it, and the pencil opens its form, which holds delete and the carry override.
 - Links to an entry (`?entry=<id>`) open it even when it is outside the listed period or accounts.
 
