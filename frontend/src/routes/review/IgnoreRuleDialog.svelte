@@ -54,6 +54,9 @@
 				<div><dt class="text-muted">{t('rules.private_ignore.domain')}</dt><dd class="break-words font-medium">{preview.domain}</dd></div>
 				<div><dt class="text-muted">{t('rules.private_ignore.subject')}</dt><dd class="whitespace-pre-wrap break-words font-medium">{preview.subject}</dd></div>
 			</dl>
+			{#if preview.built_in_format}
+				<p class="text-sm text-muted">{t('rules.private_ignore.built_in')}</p>
+			{/if}
 			<div>
 				<h3 class="text-sm font-semibold">{t('rules.private_ignore.matches', { n: String(preview.matches.length) })}</h3>
 				{#if preview.matches.length}
@@ -62,10 +65,12 @@
 							<li class="num px-1 py-1.5">{match.received}</li>
 						{/each}
 					</ul>
+					{#if !preview.built_in_format}
 					<label class="mt-2 flex min-h-11 items-center gap-2 text-sm">
 						<input type="checkbox" class="size-5 shrink-0 accent-[var(--acc)]" bind:checked={moving} disabled={saving} />
 						{t('rules.private_ignore.move')}
 					</label>
+					{/if}
 				{/if}
 			</div>
 		{/if}

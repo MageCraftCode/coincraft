@@ -10831,9 +10831,14 @@
         "required": [
           "domain",
           "subject",
+          "built_in_format",
           "matches"
         ],
         "properties": {
+          "built_in_format": {
+            "type": "boolean",
+            "description": "The sender and subject belong to a built-in bank format: such mail is never ignored, it stays in Review."
+          },
           "domain": {
             "type": "string"
           },

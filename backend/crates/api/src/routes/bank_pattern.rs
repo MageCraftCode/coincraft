@@ -1383,6 +1383,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(preview["matches"].as_array().unwrap().len(), 1);
+        assert_eq!(preview["built_in_format"], true);
         let input = serde_json::from_value(
             json!({"domain": mail.from_domain, "subject": subject, "previewed_ids": ids}),
         )
@@ -1393,7 +1394,9 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
-        assert_eq!(saved["moved"], 1);
+        // a notice sharing the subject of a built-in format is never ignored: both stay in Review
+        assert_eq!(saved["moved"], 0);
+        assert_eq!(e.stored(&e.a).await[0].1, "unparsed");
         assert_eq!(e.stored(&e.a).await[1].1, "unparsed");
     }
 

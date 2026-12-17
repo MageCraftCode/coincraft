@@ -20,7 +20,7 @@
 use crate::anonymize::Map;
 use crate::parse::{
     Format, Hint, Kind, Mail, Outcome, ParsedTxn, classify_mail, decode, labelled, local_dt,
-    normalize_subject, parse_money, ws,
+    may_have_built_in_match, normalize_subject, parse_money, ws,
 };
 use regex::{Regex, RegexBuilder};
 use rust_decimal::Decimal;
@@ -716,7 +716,10 @@ pub fn classify_layers(raw: &[u8], own: &[Pattern], shared: &[Pattern]) -> Outco
     if !matches!(built_in, Outcome::Unparsed { .. }) {
         return built_in;
     }
-    if let Some(p) = own.iter().find(|p| matches_exact(p, &mail)) {
+    // Sender and subject belong to a built-in format that could not read this body (a purchase in a new layout, or a
+    // notice sharing the subject): an ignore rule never hides it, it stays Unparsed for Review.
+    let claimed = may_have_built_in_match(&mail);
+    if let Some(p) = own.iter().find(|p| !claimed && matches_exact(p, &mail)) {
         return apply(p, &mail);
     }
     let layers: &[&[Pattern]] = if mail.domain.is_some() {
@@ -730,6 +733,7 @@ pub fn classify_layers(raw: &[u8], own: &[Pattern], shared: &[Pattern]) -> Outco
             .iter()
             .filter(|p| {
                 p.exact_subject.is_none()
+                    && !(claimed && p.kind == PatternKind::Ignore)
                     && domain_matches(&mail.from_domain, &p.domain)
                     && (mail.domain.is_none() || claimable_own(&p.domain).is_ok())
                     && compile(&p.subject_regex).is_ok_and(|r| r.is_match(&mail.subject))
@@ -1035,9 +1039,10 @@ mod tests {
         );
         let p = review_ignore(&decode(&raw).unwrap(), &Map::default()).unwrap();
         let rules = std::slice::from_ref(&p);
+        // same sender and subject as a built-in format: the rule never hides it, Review sees it
         assert!(matches!(
             classify_with(&raw, rules),
-            Outcome::Ignored { .. }
+            Outcome::Unparsed { .. }
         ));
         assert_eq!(
             txn(classify_with(purchase, rules)).template,
@@ -1045,6 +1050,45 @@ mod tests {
         );
         assert!(!matches_review_ignore(&p, &mail));
         assert!(review_ignore(&mail, &Map::default()).is_err());
+    }
+
+    #[test]
+    fn ignore_rules_never_hide_mail_a_built_in_format_claims() {
+        let purchase = include_bytes!("../tests/fixtures/bncr/purchase-crc.fixture.txt");
+        let known = decode(purchase).unwrap();
+        // a purchase in a layout no template reads, under the built-in sender and subject
+        let moved = eml(
+            &known.from_domain,
+            &known.literal_subject,
+            "<p>Nuevo diseno</p>",
+        );
+        let exact = review_ignore(&decode(&moved).unwrap(), &Map::default()).unwrap();
+        let regex = pat(&format!(
+            r#"{{"domain":"{}","subject_regex":"^Voucher","money_format":"us","kind":"ignore","ignore_reason":"x","fields":null}}"#,
+            known.from_domain
+        ));
+        for rule in [exact, regex] {
+            let rules = std::slice::from_ref(&rule);
+            assert!(matches!(
+                classify_with(&moved, rules),
+                Outcome::Unparsed { .. }
+            ));
+            assert_eq!(
+                txn(classify_with(purchase, rules)).template,
+                "bncr.purchase"
+            );
+        }
+        // another sender and a subject no built-in claims are still ignored
+        let other = eml("otro.example", &known.literal_subject, "");
+        let quiet = eml(&known.from_domain, "Aviso de mantenimiento", "");
+        for raw in [other, quiet] {
+            let rule = review_ignore(&decode(&raw).unwrap(), &Map::default()).unwrap();
+            assert!(matches!(
+                classify_with(&raw, std::slice::from_ref(&rule)),
+                Outcome::Ignored { .. }
+            ));
+        }
+        assert!(may_have_built_in_match(&known));
     }
 
     #[test]

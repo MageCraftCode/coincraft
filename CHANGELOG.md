@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A private ignore rule can no longer hide a purchase when a bank changes its email layout: an email whose sender and subject match a built-in bank format that cannot read it stays in **Not understood** instead of going to **Ignored**, and the rule dialog says so (`IgnorePreview` adds `built_in_format`). Other senders and subjects are ignored as before; existing rules follow the new behavior. No migration.
 - The "New budget" button and the 80 % warning label now have readable contrast.
 
 ### Security
