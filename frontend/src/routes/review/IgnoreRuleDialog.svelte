@@ -58,7 +58,7 @@
 				<p class="text-sm text-muted">{t('rules.private_ignore.built_in')}</p>
 			{/if}
 			<div>
-				<h3 class="text-sm font-semibold">{t('rules.private_ignore.matches', { n: String(preview.matches.length) })}</h3>
+				<h3 class="text-sm font-semibold">{t(preview.built_in_format ? 'rules.private_ignore.matches_kept' : 'rules.private_ignore.matches', { n: String(preview.matches.length) })}</h3>
 				{#if preview.matches.length}
 					<ul class="mt-1 max-h-36 divide-y divide-line/60 overflow-auto text-sm">
 						{#each preview.matches as match (match.id)}
@@ -66,10 +66,10 @@
 						{/each}
 					</ul>
 					{#if !preview.built_in_format}
-					<label class="mt-2 flex min-h-11 items-center gap-2 text-sm">
-						<input type="checkbox" class="size-5 shrink-0 accent-[var(--acc)]" bind:checked={moving} disabled={saving} />
-						{t('rules.private_ignore.move')}
-					</label>
+						<label class="mt-2 flex min-h-11 items-center gap-2 text-sm">
+							<input type="checkbox" class="size-5 shrink-0 accent-[var(--acc)]" bind:checked={moving} disabled={saving} />
+							{t('rules.private_ignore.move')}
+						</label>
 					{/if}
 				{/if}
 			</div>

@@ -1078,6 +1078,15 @@ mod tests {
                 "bncr.purchase"
             );
         }
+        // a learned (non-ignore) pattern may still read a claimed mail
+        let learned = pat(&BASE
+            .replace("banco.example", &known.from_domain)
+            .replace("(?i)^compra", "^Voucher"));
+        let body = eml(&known.from_domain, &known.literal_subject, HTML);
+        assert_eq!(
+            txn(classify_with(&body, std::slice::from_ref(&learned))).template,
+            template_id(&learned)
+        );
         // another sender and a subject no built-in claims are still ignored
         let other = eml("otro.example", &known.literal_subject, "");
         let quiet = eml(&known.from_domain, "Aviso de mantenimiento", "");

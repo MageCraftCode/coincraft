@@ -23,7 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- A private ignore rule can no longer hide a purchase when a bank changes its email layout: an email whose sender and subject match a built-in bank format that cannot read it stays in **Not understood** instead of going to **Ignored**, and the rule dialog says so (`IgnorePreview` adds `built_in_format`). Other senders and subjects are ignored as before; existing rules follow the new behavior. No migration.
+- A private ignore rule can no longer hide a purchase when a bank changes its email layout: an email whose sender and subject match a built-in bank format that cannot read it stays in **Not understood** instead of going to **Ignored**, and the rule dialog says so (`IgnorePreview` adds `built_in_format`). Other senders and subjects are ignored as before; existing rules follow the new behavior for new mail. Mail already ignored by a rule before this version stays ignored; only new mail is protected. No migration.
 - The "New budget" button and the 80 % warning label now have readable contrast.
 
 ### Security
@@ -34,6 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Upgrading
 
+- Mail already ignored by a private ignore rule before this version stays in **Ignored**, including purchases hidden that way; only new mail is protected. Check **Ignored** for purchases you expected. No migration.
 - Migration 0062 adds the period columns to `budget` (`period_kind` defaults to `every`, so every existing budget is unchanged), with CHECK constraints; owner scoping and row-level security are untouched. Nothing to do. Rolling back (the 0062 down migration) turns range and chosen-months budgets into every-month budgets and loses their period data; their limits and entries stay.
 - Migration 0061 adds the `budget_share` table and the `pw_budget_owner()` function; nothing to do. `GET /api/budgets/{id}/expenses` changed shape (a list became `{items, hidden}`): update any client that reads it.
 
