@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Security
 
+- Updated the frontend build tool (vite 8.4.4, GHSA-p4f5-76q4-ffq7: code execution through the dev server). Only a dev server exposed to the network was affected; CoinCraft ships a static build and does not run it in production.
 - Updated the mail library (lettre 0.11.26) for five published advisories (RUSTSEC-2026-0665 to 0669: SMTP command and header injection, line-ending denial of service, and two in features CoinCraft does not use).
 - Updated `ecdsa` to 0.17.1 (RUSTSEC-2026-0675, private key disclosure in P-521 prehash signing). CoinCraft has no P-521 code and was not affected.
 
