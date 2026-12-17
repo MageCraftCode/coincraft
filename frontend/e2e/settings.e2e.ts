@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, PW, crToday, expectUniqueNames, HASH_WAIT, makeUser, signIn, totp, uniq, crAt } from './helpers';
+import { ADMIN, PW, crToday, expectUniqueNames, HASH_WAIT, makeUser, signIn, sql, totp, uniq, crAt } from './helpers';
 
 const post = async (page: Page, path: string, data: object) => {
 	const res = await page.request.post(path, { data, headers: { origin: new URL(test.info().project.use.baseURL!).origin } });
@@ -155,7 +155,11 @@ test('category_crud', async ({ page }, info) => {
 	await page.goto('/settings?tab=categories');
 	await page.getByRole('button', { name: 'New category' }).click();
 	await page.getByLabel('Name', { exact: true }).fill('Mascotas');
-	await page.getByRole('radio', { name: 'heart-pulse' }).click();
+	await page.getByRole('button', { name: /^Tag tag$/ }).click();
+	const picker = page.getByRole('dialog', { name: 'Choose icon' });
+	await picker.getByRole('searchbox').fill('health');
+	await picker.getByRole('radio', { name: 'Health' }).click();
+	await picker.getByRole('button', { name: 'Use this icon' }).click();
 	await page.getByRole('radio', { name: '#ec4899' }).click();
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByText('Mascotas')).toBeVisible();
@@ -257,12 +261,19 @@ test('import_poll_keeps_action_error', async ({ page }, info) => {
 
 test('category_rename_keeps_imported_icon_and_colour', async ({ page }, info) => {
 	await user(page, info, 'imp');
-	// Off-palette colour and an icon the picker does not know, like an externally imported category.
-	const c = (await post(page, '/api/categories', { name: 'Importada', kind: 'expense', icon: 'some-old-icon', color: '#123abc' })) as { id: string };
+	// Off-palette colour and an icon the picker does not know, like an externally imported category: the API refuses to create it, so seed the icon in SQL.
+	const c = (await post(page, '/api/categories', { name: 'Importada', kind: 'expense', color: '#123abc' })) as { id: string };
+	sql(`UPDATE category SET icon = 'some-old-icon' WHERE id = '${c.id}'`);
 	await page.goto('/settings?tab=categories');
 	await page.getByRole('button', { name: 'Edit Importada' }).click();
 	await expect(page.getByRole('radio', { name: '#123abc' })).toHaveAttribute('aria-checked', 'true');
-	await expect(page.getByRole('radio', { name: 'some-old-icon' })).toHaveAttribute('aria-checked', 'true');
+	await expect(page.getByRole('button', { name: 'Imported: «some-old-icon»' })).toBeVisible();
+	await page.getByRole('button', { name: 'Imported: «some-old-icon»' }).click();
+	const picker = page.getByRole('dialog', { name: 'Choose icon' });
+	await expect(picker.getByText('Current icon: «some-old-icon»')).toBeVisible();
+	await expect(picker.getByRole('radio', { checked: true })).toHaveCount(0);
+	await expect(picker.getByRole('button', { name: 'Use this icon' })).toBeDisabled();
+	await picker.getByRole('button', { name: 'Cancel' }).click();
 	await page.getByLabel('Name', { exact: true }).fill('Renombrada');
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(page.getByText('Renombrada')).toBeVisible();

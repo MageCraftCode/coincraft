@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { Archive, ArchiveRestore, Lock, Pencil, Trash2 } from '@lucide/svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
-	import { CATEGORY_ICONS, iconFor } from '#lib/categoryIcons.ts';
+	import { iconFor } from '#lib/categoryIcons.ts';
+	import IconPicker from '#lib/ui/IconPicker.svelte';
 	import { errorText, t } from '#lib/i18n.svelte.ts';
 	import Loader from '#lib/ui/Loader.svelte';
 	import Busy from '#lib/ui/Busy.svelte';
@@ -50,7 +51,6 @@
 		icon = c ? c.icon : 'tag';
 		color = c ? c.color : COLORS[8];
 	}
-	const icons = $derived([...(orig?.icon && !(orig.icon in CATEGORY_ICONS) ? [[orig.icon, iconFor(null)] as const] : []), ...Object.entries(CATEGORY_ICONS)]);
 	const colors = $derived(orig?.color && !COLORS.includes(orig.color) ? [orig.color, ...COLORS] : COLORS);
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
@@ -94,11 +94,7 @@
 		{#snippet editor()}
 			<form onsubmit={(e) => bz.run('cat', () => save(e))} class="{card} flex flex-col gap-3 p-4">
 				<label class="flex flex-col gap-1">{t('common.name')}<input class={input} maxlength="60" required bind:value={name} /></label>
-				<div role="radiogroup" aria-label={t('cat.icon')} class="flex flex-wrap gap-1">
-					{#each icons as [key, Icon] (key)}
-						<button type="button" role="radio" aria-checked={icon === key} aria-label={key} class="grid size-11 place-items-center rounded-lg {icon === key ? 'bg-surface2 ring-2 ring-acc' : 'text-muted'}" onclick={() => (icon = key)}><Icon class="size-5" aria-hidden="true" /></button>
-					{/each}
-				</div>
+				<div class="flex flex-col gap-1">{t('cat.icon')}<IconPicker value={icon} {color} onchange={(v) => (icon = v)} /></div>
 				<div role="radiogroup" aria-label={t('cat.color')} class="flex flex-wrap gap-1">
 					{#each colors as c (c)}
 						<button type="button" role="radio" aria-checked={color === c} aria-label={c} class="grid size-11 place-items-center rounded-full {color === c ? 'ring-2 ring-acc' : ''}" onclick={() => (color = c)}><span class="size-7 rounded-full" style="background:{c}"></span></button>

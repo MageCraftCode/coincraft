@@ -383,7 +383,7 @@ fn raw_tools() -> Vec<(&'static str, &'static str, Value)> {
         ),
         (
             "create_category",
-            "Create a category. `kind` is expense or income. `icon` is a lowercase icon name (a-z, 0-9, -; at most 40 characters), `color` a lowercase #rrggbb hex. A name already in use for that kind returns name_taken: list the categories first.",
+            "Create a category. `kind` is expense or income. `icon` is a Lucide icon name from the app's picker (for example shopping-cart, house, train-front, piggy-bank, paw-print; unknown names are refused with invalid_icon), `color` a lowercase #rrggbb hex. A name already in use for that kind returns name_taken: list the categories first.",
             props(&[
                 ("name", "string"),
                 ("kind", "string"),

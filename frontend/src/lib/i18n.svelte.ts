@@ -2,6 +2,7 @@
 import { adminEn, adminEs } from './i18n.admin.ts';
 import { aiEn, aiEs } from './i18n.assistant.ts';
 import { convEn, convEs } from './i18n.convert.ts';
+import { iconsEn, iconsEs } from './i18n.icons.ts';
 import { instEn, instEs } from './i18n.installments.ts';
 import { rulesEn, rulesEs } from './i18n.rules.ts';
 
@@ -1552,6 +1553,7 @@ const en = {
 	'export.delete_confirm': 'Delete this file?',
 	...aiEn,
 	...convEn,
+	...iconsEn,
 	...instEn,
 	...rulesEn,
 	...adminEn
@@ -3105,6 +3107,7 @@ const es: Record<Key, string> = {
 	'export.delete_confirm': '¿Borrar este archivo?',
 	...aiEs,
 	...convEs,
+	...iconsEs,
 	...instEs,
 	...rulesEs,
 	...adminEs
