@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO budget (owner_id, name, category_id, account_ids, carry, start_month, idempotency_key)\n         VALUES (pw_uid(), $1, $2, $3, $4, $5, $6) RETURNING id",
+  "query": "INSERT INTO budget (owner_id, name, category_id, account_ids, carry, start_month, idempotency_key,\n                             period_kind, range_from, range_to, months)\n         VALUES (pw_uid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -22,12 +22,16 @@
         "UuidArray",
         "Bool",
         "Date",
-        "Text"
+        "Text",
+        "Text",
+        "Date",
+        "Date",
+        "TextArray"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "bd08f81fe382a45b597ebe2c568fbea55893f5a5ee21b871d8401f898d7a0b4e"
+  "hash": "1ba06d706a9a291864a4ea9079646473767dda0b61a8b4279dff3792febb1eb5"
 }

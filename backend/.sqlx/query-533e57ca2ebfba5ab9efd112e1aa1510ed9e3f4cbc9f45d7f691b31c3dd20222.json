@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT b.id, b.name, b.category_id, c.name AS category_name, b.account_ids, b.carry,\n                b.start_month\n         FROM budget b JOIN category c ON c.id = b.category_id\n         WHERE $1::uuid IS NULL OR b.id = $1 ORDER BY b.created_at, b.id",
+  "query": "SELECT b.id, b.name, b.category_id, c.name AS category_name, b.account_ids, b.carry,\n                b.start_month, b.period_kind, b.range_from, b.range_to, b.months\n         FROM budget b JOIN category c ON c.id = b.category_id\n         WHERE $1::uuid IS NULL OR b.id = $1 ORDER BY b.created_at, b.id",
   "describe": {
     "columns": [
       {
@@ -79,6 +79,50 @@
             "name": "start_month"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "period_kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "period_kind"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "range_from",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "range_from"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "range_to",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "range_to"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "months",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "budget",
+            "name": "months"
+          }
+        }
       }
     ],
     "parameters": {
@@ -93,8 +137,12 @@
       false,
       true,
       false,
-      false
+      false,
+      false,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "1b86670a3e60a744b7e46c4dba8ef829de55c7ef69cd87e44aed79e1f9623ec7"
+  "hash": "533e57ca2ebfba5ab9efd112e1aa1510ed9e3f4cbc9f45d7f691b31c3dd20222"
 }

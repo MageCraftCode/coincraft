@@ -2873,7 +2873,13 @@ export interface components {
             idempotency_key?: string | null;
             /** @description Monthly limit, 0 or more. */
             limit: string;
+            /** @description `YYYY-MM` financial months, 1 to 24: required with `months`. */
+            months?: string[] | null;
             name: string;
+            period_kind?: components["schemas"]["PeriodKind"] | null;
+            /** @description `YYYY-MM-DD`, inclusive local dates: required with `range`. */
+            range_from?: string | null;
+            range_to?: string | null;
             /** @description `YYYY-MM`; the current month when absent. */
             start_month?: string | null;
         };
@@ -2893,6 +2899,8 @@ export interface components {
             /** @description Carried in from earlier months (signed). */
             carry: string;
             category: components["schemas"]["CategoryRef"];
+            /** @description Whether the budget adds to the overall total of the viewed month. */
+            counts_in_total: boolean;
             /** @description The currency of every amount: the owner's main currency. */
             currency: string;
             /**
@@ -2907,6 +2915,8 @@ export interface components {
             /** @description `available - spent`, negative when overspent. */
             left: string;
             limit: string;
+            /** @description `YYYY-MM` labels of the chosen financial months; empty unless `period_kind` is `months`. */
+            months: string[];
             name: string;
             /** @description The owner's display name on a shared budget; null when they set none (never their email). */
             owner_name?: string | null;
@@ -2915,9 +2925,23 @@ export interface components {
              * @description Whole percent of `available` spent.
              */
             percent: number;
+            period_kind: components["schemas"]["PeriodKind"];
+            /** @description `YYYY-MM-DD`, inclusive local dates of a range budget. */
+            range_from?: string | null;
+            range_to?: string | null;
             /** @description Someone else owns it and shared it with the viewer, read-only. */
             shared: boolean;
             spent: string;
+            /**
+             * @description Where the budget stands in the viewed month. Not `active`: the numbers shown are those of its
+             *     last period (or its limit with nothing spent when it has not started).
+             */
+            state: components["schemas"]["PhaseOut"];
+            /**
+             * @description `YYYY-MM-DD`: the start of an upcoming budget, the end of an ended one (the first of the
+             *     month for selected months), the next chosen month when `between`.
+             */
+            state_date?: string | null;
             status: components["schemas"]["Status"];
             to: string;
         };
@@ -2929,7 +2953,11 @@ export interface components {
             category_id?: string | null;
             /** @description New limit from the current month on; earlier months keep theirs. */
             limit?: string | null;
+            months?: string[] | null;
             name?: string | null;
+            period_kind?: components["schemas"]["PeriodKind"] | null;
+            range_from?: string | null;
+            range_to?: string | null;
         };
         BudgetRateOut: {
             currency: string;
@@ -2953,8 +2981,12 @@ export interface components {
         BudgetTotalOut: {
             available: string;
             budget_count: number;
+            /** @description Range budgets active in the viewed month whose total is added in the month they end instead. */
+            deferred: components["schemas"]["DeferredOut"][];
             /** @description `available - spent`, negative when overspent. */
             left: string;
+            /** @description Budgets of the list that are not active in the viewed month and so are left out. */
+            outside_count: number;
             over_count: number;
             /** Format: int64 */
             percent: number;
@@ -3132,6 +3164,11 @@ export interface components {
             request: components["schemas"]["AuthorizeParams"];
             /** @description Chosen permissions; `read` is always added. */
             scopes: string[];
+        };
+        DeferredOut: {
+            /** @description `YYYY-MM`: the month whose total includes it. */
+            month: string;
+            name: string;
         };
         DeleteReq: {
             /** @description `ELIMINAR` or `DELETE`. */
@@ -3947,6 +3984,10 @@ export interface components {
             /** @description `YYYY-MM-DD`: cuotas after it are replaced by one entry for what is left. */
             date: string;
         };
+        /** @enum {string} */
+        PeriodKind: "every" | "range" | "months";
+        /** @enum {string} */
+        PhaseOut: "active" | "upcoming" | "ended" | "between";
         PlanMonthOut: {
             /** @description Projected total balance at the end of the month. */
             balance: string;

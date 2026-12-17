@@ -295,3 +295,91 @@ test('share_recipient_leaves', async ({ page }, info) => {
 	await card.getByRole('button', { name: 'Stop receiving E2E leave budget' }).click();
 	await expect(page.getByText('E2E leave budget')).toHaveCount(0);
 });
+
+const longMonth = (value: string) => new Date(`${value}-01T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+async function chooseMonth(page: Page, value: string) {
+	const cell = page.getByRole('checkbox', { name: longMonth(value) });
+	if (!(await cell.isVisible())) await page.getByRole('button', { name: 'Next year' }).click();
+	await cell.click();
+	await expect(cell).toHaveAttribute('aria-checked', 'true');
+}
+
+test('existing_budget_form_opens_on_every_month', async ({ page }, info) => {
+	const { category, budget } = await setup(page, info, 'every');
+	const food = await category('E2E every');
+	await budget('E2E every', food.id, '100.00');
+	await page.goto('/budgets');
+	await expect(page.getByRole('article', { name: 'E2E every' })).toContainText('Every month');
+	await page.getByRole('button', { name: 'Edit E2E every' }).click();
+	await expect(page.getByRole('radio', { name: /Every month/ })).toBeChecked();
+	await expect(page.getByLabel('Monthly limit')).toHaveValue('100.00');
+	await expect(page.getByLabel('Carry leftover')).not.toBeChecked();
+	await noHorizontalScroll(page);
+});
+
+test('budget_for_chosen_months_shows_outside_until_its_month', async ({ page }, info) => {
+	const { category } = await setup(page, info, 'months');
+	await category('E2E quarterly');
+	await page.goto('/budgets');
+	await page.getByRole('button', { name: 'New budget' }).click();
+	await page.getByLabel('Name').fill('E2E quarterly');
+	await page.getByLabel('Category').selectOption({ label: 'E2E quarterly' });
+	await page.getByRole('radio', { name: /Chosen months/ }).check();
+	await expect(page.getByRole('checkbox', { name: /^Carry the leftover to the next chosen month/ })).not.toBeChecked();
+	await page.getByLabel('Limit per chosen month').fill('90.00');
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('alert').filter({ hasText: 'Choose at least one month.' })).toBeVisible();
+	await noHorizontalScroll(page);
+	await chooseMonth(page, month(2));
+	await chooseMonth(page, month(5));
+	await expect(page.getByText('2 months chosen')).toBeVisible();
+	await page.getByRole('button', { name: 'Save' }).click();
+	const group = page.getByRole('button', { name: /Outside this month \(1\)/ });
+	await expect(group).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.getByRole('article', { name: 'E2E quarterly' })).toBeHidden();
+	await expect(page.getByTestId('budgets-total')).toContainText('1 budget outside this month does not count.');
+	await group.click();
+	const card = page.getByRole('article', { name: 'E2E quarterly' });
+	await expect(card).toContainText('limit ₡90.00 per month');
+	await expect(card).toContainText('Starts on');
+	await noHorizontalScroll(page);
+	// in its own month it is a normal card with that month's numbers
+	await nextMonth(page, info);
+	await nextMonth(page, info);
+	await expect(page.getByRole('article', { name: 'E2E quarterly' })).toContainText('₡0.00 · 0 %');
+});
+
+test('budget_for_a_date_range_counts_by_dates_and_validates_them', async ({ page }, info) => {
+	const { category, entry, budget } = await setup(page, info, 'range');
+	const gifts = await category('E2E gifts');
+	await budget('E2E season', gifts.id, '100.00', { period_kind: 'range', range_from: `${currentMonth()}-01`, range_to: crToday() });
+	await entry(gifts.id, '25.00');
+	await page.goto('/budgets');
+	const season = page.getByRole('article', { name: 'E2E season' });
+	await expect(season).toContainText('₡25.00 · 25 %');
+	await expect(season).toContainText('limit ₡100.00 in total');
+	await expect(page.getByTestId('budgets-total')).toContainText('₡25.00');
+	await page.getByRole('button', { name: 'New budget' }).click();
+	await page.getByLabel('Name').fill('E2E old range');
+	await page.getByLabel('Category').selectOption({ label: 'E2E gifts' });
+	// same category, overlapping dates: warns but does not block
+	await page.getByRole('radio', { name: /Date range/ }).check();
+	await expect(page.getByText('Another budget already counts the category E2E gifts in the same period.')).toBeVisible();
+	await page.getByLabel('From').fill('2026-11-15');
+	await page.getByLabel('To', { exact: true }).fill('2026-11-14');
+	await page.getByLabel('Range limit (total)').fill('50.00');
+	await expect(page.getByLabel('Carry leftover')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByRole('alert').filter({ hasText: 'The end date cannot be before the start date.' })).toBeVisible();
+	await noHorizontalScroll(page);
+	await page.getByLabel('To', { exact: true }).fill('2026-11-20');
+	await expect(page.getByText('6 days · from 15/11/26 to 20/11/26, both included')).toBeVisible();
+	await page.getByRole('button', { name: 'Save' }).click();
+	await page.getByRole('button', { name: /Outside this month \(1\)/ }).click();
+	const old = page.getByRole('article', { name: 'E2E old range' });
+	await expect(old).toContainText('15/11/26 - 20/11/26');
+	await expect(old).toContainText('Ended on 20/11/26');
+	await expect(old).toContainText('Final total of the range');
+	await expect(page.getByTestId('budgets-total')).toContainText('1 budget outside this month does not count.');
+});

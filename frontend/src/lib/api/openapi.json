@@ -8507,8 +8507,42 @@
             "type": "string",
             "description": "Monthly limit, 0 or more."
           },
+          "months": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`YYYY-MM` financial months, 1 to 24: required with `months`."
+          },
           "name": {
             "type": "string"
+          },
+          "period_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeriodKind",
+                "description": "`every` (default), `range` or `months`. A range ignores `start_month` and `carry`; with `months`\nthe limit applies to each chosen month."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "range_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`, inclusive local dates: required with `range`."
+          },
+          "range_to": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "start_month": {
             "type": [
@@ -8570,7 +8604,11 @@
           "status",
           "expense_count",
           "currency",
-          "shared"
+          "shared",
+          "period_kind",
+          "months",
+          "state",
+          "counts_in_total"
         ],
         "properties": {
           "available": {
@@ -8583,6 +8621,10 @@
           },
           "category": {
             "$ref": "#/components/schemas/CategoryRef"
+          },
+          "counts_in_total": {
+            "type": "boolean",
+            "description": "Whether the budget adds to the overall total of the viewed month."
           },
           "currency": {
             "type": "string",
@@ -8608,6 +8650,13 @@
           "limit": {
             "type": "string"
           },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`YYYY-MM` labels of the chosen financial months; empty unless `period_kind` is `months`."
+          },
           "name": {
             "type": "string"
           },
@@ -8623,12 +8672,39 @@
             "format": "int64",
             "description": "Whole percent of `available` spent."
           },
+          "period_kind": {
+            "$ref": "#/components/schemas/PeriodKind"
+          },
+          "range_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`, inclusive local dates of a range budget."
+          },
+          "range_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "shared": {
             "type": "boolean",
             "description": "Someone else owns it and shared it with the viewer, read-only."
           },
           "spent": {
             "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PhaseOut",
+            "description": "Where the budget stands in the viewed month. Not `active`: the numbers shown are those of its\nlast period (or its limit with nothing spent when it has not started)."
+          },
+          "state_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`: the start of an upcoming budget, the end of an ended one (the first of the\nmonth for selected months), the next chosen month when `between`."
           },
           "status": {
             "$ref": "#/components/schemas/Status"
@@ -8672,7 +8748,39 @@
             ],
             "description": "New limit from the current month on; earlier months keep theirs."
           },
+          "months": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeriodKind",
+                "description": "Replaces the whole period with these fields (as on create); absent = unchanged. A new period\nrestarts the budget's history: its limit versions collapse into the current limit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "range_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "range_to": {
             "type": [
               "string",
               "null"
@@ -8751,6 +8859,8 @@
           "budget_count",
           "over_count",
           "shared_count",
+          "outside_count",
+          "deferred",
           "rates"
         ],
         "properties": {
@@ -8761,9 +8871,21 @@
             "type": "integer",
             "minimum": 0
           },
+          "deferred": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeferredOut"
+            },
+            "description": "Range budgets active in the viewed month whose total is added in the month they end instead."
+          },
           "left": {
             "type": "string",
             "description": "`available - spent`, negative when overspent."
+          },
+          "outside_count": {
+            "type": "integer",
+            "description": "Budgets of the list that are not active in the viewed month and so are left out.",
+            "minimum": 0
           },
           "over_count": {
             "type": "integer",
@@ -9336,6 +9458,22 @@
               "type": "string"
             },
             "description": "Chosen permissions; `read` is always added."
+          }
+        }
+      },
+      "DeferredOut": {
+        "type": "object",
+        "required": [
+          "name",
+          "month"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`: the month whose total includes it."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -12084,6 +12222,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "PeriodKind": {
+        "type": "string",
+        "enum": [
+          "every",
+          "range",
+          "months"
+        ]
+      },
+      "PhaseOut": {
+        "type": "string",
+        "enum": [
+          "active",
+          "upcoming",
+          "ended",
+          "between"
+        ]
       },
       "PlanMonthOut": {
         "type": "object",
