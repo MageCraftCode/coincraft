@@ -132,8 +132,9 @@
 	const quoteKey = $derived(foreign && pairOk && validTyped && date ? `${origCurrency}|${currency}|${amount}|${date}` : '');
 	// What was saved: opening an entry never recalculates, only a change of currency, account, date or typed amount does.
 	// The saved amount stays through a change of date or account; only the typed amount or the Recalculate button changes it.
-	const fromSaved = $derived(!!seedOriginal && foreign && origCurrency === seedOriginal.original_currency && amount === origTyped);
-	const saved = $derived(fromSaved && !quote && !recalcTried);
+	const fromSaved = $derived(!!seedOriginal && foreign && origCurrency === seedOriginal.original_currency && amount === origTyped && !recalcTried);
+	const saved = $derived(fromSaved && !quote);
+	const savedEdited = $derived(saved && acctTouched && acctValue !== startAcct);
 	const corrected = $derived(acctTouched && !!quote?.amount && acctValue !== quote.amount);
 	const noRate = $derived(foreign && !!date && validTyped && !quote && !saved && (!pairOk || (doneKey === quoteKey && !quoteBusy)));
 	const effective = $derived.by(() => {
@@ -161,6 +162,9 @@
 		}
 		if (fromSaved && !force) {
 			quote = null;
+			recalcNote = '';
+			// Back to the saved typed amount: the saved account amount comes back unless it was edited by hand.
+			if (!acctTouched) acctText = groupAmount(startAcct, i18n.lang);
 			return;
 		}
 		quoteBusy = true;
@@ -419,9 +423,9 @@
 						<div class="mt-4 space-y-2 rounded-xl border border-line bg-surface p-3">
 							<div class="flex items-center justify-between gap-2">
 								<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">{t('cur.card', { currency })}</h3>
-								{#if corrected}<span class="inline-flex items-center gap-1 min-h-11 rounded-full border border-warn px-3 text-xs font-semibold"><Pencil class="size-3.5" aria-hidden="true" />{t('cur.badge_corrected')}</span>
-								{:else if saved && acctValue === startAcct}<span class="inline-flex items-center gap-1 min-h-11 rounded-full bg-surface2 px-3 text-xs font-semibold"><Check class="size-3.5" aria-hidden="true" />{t('cur.badge_saved')}</span>
-								{:else if !acctValue || acctValue === '0.00'}<span class="inline-flex items-center gap-1 min-h-11 rounded-full border border-warn px-3 text-xs font-semibold"><CircleAlert class="size-3.5" aria-hidden="true" />{t('cur.badge_missing')}</span>{/if}
+								{#if corrected || savedEdited}<span class="inline-flex items-center gap-1 rounded-full border border-warn px-3 text-xs font-semibold"><Pencil class="size-3.5" aria-hidden="true" />{t('cur.badge_corrected')}</span>
+								{:else if saved && acctValue === startAcct}<span class="inline-flex items-center gap-1 rounded-full bg-surface2 px-3 text-xs font-semibold"><Check class="size-3.5" aria-hidden="true" />{t('cur.badge_saved')}</span>
+								{:else if !acctValue || acctValue === '0.00'}<span class="inline-flex items-center gap-1 rounded-full border border-warn px-3 text-xs font-semibold"><CircleAlert class="size-3.5" aria-hidden="true" />{t('cur.badge_missing')}</span>{/if}
 							</div>
 							<label class="flex min-h-11 items-center gap-2 rounded-lg bg-surface2 px-3 focus-within:outline focus-within:outline-2 focus-within:outline-acct {corrected || noRate ? 'border-2 border-warn' : ''}">
 								<span class="num font-semibold" aria-hidden="true">{currencySymbol(currency)}</span>
@@ -438,6 +442,7 @@
 								<p class="flex gap-2 text-xs text-muted"><Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span data-testid="entry-rate">{t('cur.effective_saved')} <b class="text-ink">{rateText(effective)}</b> {t('cur.effective_calc', { from: money(amount!, origCurrency).replace(/^\D+/, ''), to: money(acctValue!, currency).replace(/^\D+/, '') })} {t('cur.saved_note', { date: dmy(date) })}</span></p>
 							{/if}
 							{#if recalcNote}<p role="status" class="text-xs text-muted">{recalcNote}</p>{/if}
+							{#if savedEdited}<p role="status" class="flex gap-2 rounded-lg border border-warn p-3 text-sm"><Pencil class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span><b>{t('cur.corrected_title')}</b> {t('cur.corrected_body', { original: money(amount!, origCurrency) })}</span></p>{/if}
 							{#if corrected && quote?.amount}
 								<div role="status" class="flex gap-2 rounded-lg border border-warn p-3 text-sm"><Pencil class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 									<div class="space-y-2"><p><b>{t('cur.corrected_title')}</b> {t('cur.corrected_body', { original: money(amount!, origCurrency) })}</p>

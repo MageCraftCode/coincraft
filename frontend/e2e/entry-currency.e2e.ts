@@ -195,3 +195,27 @@ test('an_entry_with_an_original_keeps_split_and_cuotas', async ({ page }, info) 
 	await edit.getByRole('button', { name: 'Show more' }).click();
 	await expect(edit.getByRole('button', { name: 'Split between categories' })).not.toHaveAttribute('aria-disabled', 'true');
 });
+
+test('a_saved_amount_comes_back_when_the_typed_amount_does', async ({ page }, info) => {
+	const email = await setup(page, info, 'restore');
+	await rateOn(page, info, email, crToday());
+	const accountId = ((await (await page.request.get('/api/accounts')).json()) as { id: string }[])[0].id;
+	await api(page, info, 'post', '/api/entries', { kind: 'expense', amount: '20', account_id: accountId, occurred_at: `${crToday()}T00:05`, description: 'E2E restore', original_amount: '10000', original_currency: 'CRC', idempotency_key: crypto.randomUUID() });
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E restore/ }).click();
+	const edit = page.getByRole('dialog', { name: 'Edit entry' });
+	await chooseCrc(edit);
+	await typed(edit).fill('10100');
+	await expect(account(edit)).toHaveValue('20.20');
+	await typed(edit).fill('10000');
+	await expect(account(edit)).toHaveValue('20.00');
+	await expect(edit.getByText('Saved', { exact: true })).toBeVisible();
+	await typed(edit).fill('');
+	await typed(edit).fill('10000');
+	await expect(account(edit)).toHaveValue('20.00');
+	await expect(edit.getByText('Saved', { exact: true })).toBeVisible();
+	// Edited by hand while the original stays: flagged, and the typed amount is said not to change.
+	await account(edit).fill('19.90');
+	await expect(edit.getByText('Corrected', { exact: true })).toBeVisible();
+	await expect(edit.getByText('does not change')).toBeVisible();
+});

@@ -1334,9 +1334,10 @@ pub async fn put_split(
     sqlx::query!("DELETE FROM entry WHERE split_parent_id = $1", id)
         .execute(&mut *tx)
         .await?;
-    // A split entry is in the account's currency: the charged original no longer describes it.
+    // A split entry is in the account's currency: the original the form set no longer describes it (an imported one in another currency stays).
     sqlx::query!(
-        "UPDATE entry SET original_amount = NULL, original_currency = NULL WHERE id = $1",
+        "UPDATE entry SET original_amount = NULL, original_currency = NULL
+         WHERE id = $1 AND original_currency IN ('CRC', 'USD', 'EUR')",
         id
     )
     .execute(&mut *tx)
@@ -3263,7 +3264,7 @@ mod tests {
     }
     #[sqlx::test(migrations = "../../migrations")]
     async fn splitting_or_making_cuotas_drops_the_original(pool: PgPool) {
-        let st = testutil::state(pool);
+        let st = testutil::state(pool.clone());
         let fx = testutil::shared_fixture(&st).await;
         let app = crate::app(st, "/nonexistent");
         let o = cookie(&app, "owner@x.io").await;
@@ -3274,23 +3275,40 @@ mod tests {
             b["original_currency"] = json!("USD");
             b
         };
+        // An imported charge in a currency the form cannot set.
+        let gbp = || async {
+            sqlx::query_scalar!(
+                "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, created_by, original_amount, original_currency)
+                 VALUES ($1, 'expense', -20, 'CRC', '2026-10-20T15:00:00Z', $2, 15, 'GBP') RETURNING id",
+                fx.acc,
+                fx.owner
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
         let (_, a) = post(&app, &o, make("s1")).await;
         let (_, c) = post(&app, &o, make("s2")).await;
         let (a, c): (Uuid, Uuid) = (
             a["id"].as_str().unwrap().parse().unwrap(),
             c["id"].as_str().unwrap().parse().unwrap(),
         );
-        let (s, e) = split(&app, &o, a, json!([{"amount": "12"}, {"amount": "8"}])).await;
-        assert_eq!(s, StatusCode::OK, "{e}");
-        let (s, e) = testutil::call_as(
-            app.clone(),
-            Method::POST,
-            &format!("/api/entries/{c}/installments"),
-            &o,
-            Some(json!({"installments": 2, "idempotency_key": "cuotas"})),
-        )
-        .await;
-        assert_eq!(s, StatusCode::CREATED, "{e}");
+        let (ga, gc) = (gbp().await, gbp().await);
+        for id in [a, ga] {
+            let (s, e) = split(&app, &o, id, json!([{"amount": "12"}, {"amount": "8"}])).await;
+            assert_eq!(s, StatusCode::OK, "{e}");
+        }
+        for (id, key) in [(c, "cuotas"), (gc, "cuotas-gbp")] {
+            let (s, e) = testutil::call_as(
+                app.clone(),
+                Method::POST,
+                &format!("/api/entries/{id}/installments"),
+                &o,
+                Some(json!({"installments": 2, "idempotency_key": key})),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CREATED, "{e}");
+        }
         let all = list(&app, &o, MONTH).await;
         for id in [a, c] {
             let e = find(&all, &id.to_string());
@@ -3299,5 +3317,23 @@ mod tests {
                 (&json!(null), &json!(null))
             );
         }
+        for id in [ga, gc] {
+            let e = find(&all, &id.to_string());
+            assert_eq!(
+                (
+                    e["original_amount"].as_str(),
+                    e["original_currency"].as_str()
+                ),
+                (Some("15.0000"), Some("GBP"))
+            );
+        }
+        // The split parent keeps its amount and sign; a cuota stays an expense.
+        assert_eq!(find(&all, &a.to_string())["amount"], json!("-20.0000"));
+        assert!(
+            find(&all, &c.to_string())["amount"]
+                .as_str()
+                .unwrap()
+                .starts_with('-')
+        );
     }
 }
