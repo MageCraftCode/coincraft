@@ -58,13 +58,20 @@ test('crc_expense_on_a_usd_account_is_calculated_saved_and_reopened', async ({ p
 	expect(await entries(page, info)).toMatchObject([{ amount: '-20.0000', original_amount: '10000.0000', original_currency: 'CRC' }]);
 	const row = page.getByRole('button', { name: /E2E converted/ });
 	await expect(row.getByTestId('entry-charged')).toContainText('₡10,000.00');
-	// Opening never recalculates: both amounts and the saved rate are there.
+	// Opening shows the account amount and the original; choosing the same currency again brings both back, never recalculated.
 	await row.click();
 	const edit = page.getByRole('dialog', { name: 'Edit entry' });
+	await expect(typed(edit)).toHaveValue('20.00');
+	await expect(edit.getByTestId('entry-original')).toHaveText('₡10,000.00');
+	await chooseCrc(edit);
 	await expect(typed(edit)).toHaveValue('10000.00');
 	await expect(account(edit)).toHaveValue('20.00');
 	await expect(edit.getByTestId('entry-rate')).toContainText('Saved effective rate ₡500.00 per $1');
 	await expect(edit.getByText('Saved', { exact: true })).toBeVisible();
+	// A new date keeps the saved amount and says how to recalculate.
+	await edit.getByLabel('Date', { exact: true }).fill('2020-01-01');
+	await expect(account(edit)).toHaveValue('20.00');
+	await expect(edit.getByText('Saved amount kept; tap Recalculate to use the rate of 01/01/20.')).toBeVisible();
 });
 
 test('a_corrected_amount_is_kept_and_the_typed_one_does_not_change', async ({ page }, info) => {
@@ -85,6 +92,9 @@ test('a_corrected_amount_is_kept_and_the_typed_one_does_not_change', async ({ pa
 	// Reopened, the corrected amount is what was saved; only the explicit button recalculates it.
 	await page.getByRole('button', { name: /E2E Food/ }).click();
 	const edit = page.getByRole('dialog', { name: 'Edit entry' });
+	await expect(typed(edit)).toHaveValue('19.90');
+	await chooseCrc(edit);
+	await expect(typed(edit)).toHaveValue('10000.00');
 	await expect(account(edit)).toHaveValue('19.90');
 	await edit.getByRole('button', { name: /^Recalculate with the rate of/ }).click();
 	await expect(account(edit)).toHaveValue('20.00');
@@ -153,4 +163,35 @@ test('an_installment_entry_cannot_change_currency', async ({ page }, info) => {
 	const edit = page.getByRole('dialog', { name: 'Edit entry' });
 	await expect(edit.getByRole('button', { name: 'Currency: USD. Change' })).toHaveAttribute('aria-disabled', 'true');
 	await expect(edit.getByText('Cuotas are always in the account currency (USD)')).toBeVisible();
+});
+
+test('moving_to_an_account_with_no_rate_pair_clears_the_amount', async ({ page }, info) => {
+	const email = await setup(page, info, 'move');
+	await api(page, info, 'post', '/api/accounts', { name: 'E2E EUR', currency: 'EUR', type: 'bank', initial_balance: '0' });
+	await api(page, info, 'post', '/api/accounts', { name: 'E2E CRC', currency: 'CRC', type: 'bank', initial_balance: '0' });
+	await rateOn(page, info, email, crToday());
+	const dialog = await openForm(page);
+	await dialog.getByLabel('Account', { exact: true }).selectOption({ label: 'E2E CRC · CRC' });
+	await dialog.getByRole('button', { name: 'Currency: CRC. Change' }).click();
+	await page.getByRole('radio', { name: /^USD/ }).click();
+	await typed(dialog).fill('10');
+	await expect(dialog.getByLabel('Amount in CRC')).not.toHaveValue('');
+	await dialog.getByLabel('Account', { exact: true }).selectOption({ label: 'E2E EUR · EUR' });
+	await expect(dialog.getByRole('alert')).toContainText('No exchange rate between USD and EUR.');
+	await expect(dialog.getByLabel('Amount in EUR')).toHaveValue('');
+	await dialog.getByRole('radio', { name: 'E2E Food' }).click();
+	await expect(save(dialog)).toBeDisabled();
+});
+
+test('an_entry_with_an_original_keeps_split_and_cuotas', async ({ page }, info) => {
+	await setup(page, info, 'keeps');
+	const accountId = ((await (await page.request.get('/api/accounts')).json()) as { id: string }[])[0].id;
+	await api(page, info, 'post', '/api/entries', { kind: 'expense', amount: '20', account_id: accountId, occurred_at: `${crToday()}T00:05`, description: 'E2E imported', original_amount: '10000', original_currency: 'CRC', idempotency_key: crypto.randomUUID() });
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: /E2E imported/ }).click();
+	const edit = page.getByRole('dialog', { name: 'Edit entry' });
+	await expect(typed(edit)).toHaveValue('20.00');
+	await expect(edit.getByRole('button', { name: 'Convert to installments' })).not.toHaveAttribute('aria-disabled', 'true');
+	await edit.getByRole('button', { name: 'Show more' }).click();
+	await expect(edit.getByRole('button', { name: 'Split between categories' })).not.toHaveAttribute('aria-disabled', 'true');
 });

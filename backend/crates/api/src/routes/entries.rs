@@ -1334,6 +1334,13 @@ pub async fn put_split(
     sqlx::query!("DELETE FROM entry WHERE split_parent_id = $1", id)
         .execute(&mut *tx)
         .await?;
+    // A split entry is in the account's currency: the charged original no longer describes it.
+    sqlx::query!(
+        "UPDATE entry SET original_amount = NULL, original_currency = NULL WHERE id = $1",
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
     let mut ids = vec![id];
     for (p, amount) in r.parts.iter().zip(amounts) {
         let (cat, foreign) = match p.category_id {
@@ -3253,5 +3260,44 @@ mod tests {
         .await;
         assert_eq!(s, StatusCode::OK);
         assert_eq!(code(patch(&app, &o, fx.entry, pair).await), blocked);
+    }
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn splitting_or_making_cuotas_drops_the_original(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let make = |key: &str| {
+            let mut b = expense(fx.acc, key);
+            b["amount"] = json!("20");
+            b["original_amount"] = json!("10000");
+            b["original_currency"] = json!("USD");
+            b
+        };
+        let (_, a) = post(&app, &o, make("s1")).await;
+        let (_, c) = post(&app, &o, make("s2")).await;
+        let (a, c): (Uuid, Uuid) = (
+            a["id"].as_str().unwrap().parse().unwrap(),
+            c["id"].as_str().unwrap().parse().unwrap(),
+        );
+        let (s, e) = split(&app, &o, a, json!([{"amount": "12"}, {"amount": "8"}])).await;
+        assert_eq!(s, StatusCode::OK, "{e}");
+        let (s, e) = testutil::call_as(
+            app.clone(),
+            Method::POST,
+            &format!("/api/entries/{c}/installments"),
+            &o,
+            Some(json!({"installments": 2, "idempotency_key": "cuotas"})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{e}");
+        let all = list(&app, &o, MONTH).await;
+        for id in [a, c] {
+            let e = find(&all, &id.to_string());
+            assert_eq!(
+                (&e["original_amount"], &e["original_currency"]),
+                (&json!(null), &json!(null))
+            );
+        }
     }
 }

@@ -55,7 +55,8 @@
 	// A charge in a currency the app cannot convert (a bank mail's GBP) stays the read-only "Original" row.
 	const legacyOriginal = !!seed.entry?.original_currency && !CURRENCIES.includes(seed.entry.original_currency);
 	const seedOriginal = seed.entry?.original_amount && seed.entry.original_currency && !legacyOriginal ? seed.entry : null;
-	const startTyped = seedOriginal ? keypad(seedOriginal.original_amount!) : startAcct;
+	// An entry opens showing its account amount; its original comes back when the same currency is chosen again.
+	const origTyped = seedOriginal ? keypad(seedOriginal.original_amount!) : '';
 	const key = crypto.randomUUID(); // one per opening: a retry after a lost response must not create a second entry
 	let accounts = $state<Schemas['AccountOut'][]>([]),
 		categories = $state<Schemas['CategoryOut'][]>([]),
@@ -63,9 +64,12 @@
 		timezone = $state(''),
 		loaded = $state(false),
 		kind = $state(seed.kind),
-		amountText = $state(startTyped),
-		origCurrency = $state(seedOriginal?.original_currency ?? ''),
-		acctText = $state(seedOriginal ? groupAmount(startAcct, i18n.lang) : ''),
+		amountText = $state(startAcct),
+		origCurrency = $state(''),
+		acctText = $state(''),
+		originalCleared = $state(false),
+		recalcTried = $state(false),
+		doneKey = $state(''),
 		acctTouched = $state(false),
 		quote = $state<Schemas['SuggestOut'] | null>(null),
 		quoteFailed = $state(false),
@@ -127,10 +131,11 @@
 	const foreignUnit = $derived(origCurrency === 'CRC' ? currency : origCurrency);
 	const quoteKey = $derived(foreign && pairOk && validTyped && date ? `${origCurrency}|${currency}|${amount}|${date}` : '');
 	// What was saved: opening an entry never recalculates, only a change of currency, account, date or typed amount does.
-	const savedKey = seedOriginal ? `${seedOriginal.original_currency}|${seedOriginal.currency}|${startTyped}|${seed.date}` : '';
-	const saved = $derived(!!savedKey && quoteKey === savedKey && !quote);
+	// The saved amount stays through a change of date or account; only the typed amount or the Recalculate button changes it.
+	const fromSaved = $derived(!!seedOriginal && foreign && origCurrency === seedOriginal.original_currency && amount === origTyped);
+	const saved = $derived(fromSaved && !quote && !recalcTried);
 	const corrected = $derived(acctTouched && !!quote?.amount && acctValue !== quote.amount);
-	const noRate = $derived(foreign && !!date && validTyped && !quote && !saved && !quoteBusy);
+	const noRate = $derived(foreign && !!date && validTyped && !quote && !saved && (!pairOk || (doneKey === quoteKey && !quoteBusy)));
 	const effective = $derived.by(() => {
 		if (!foreign || !pairOk || !amount || !acctValue) return null;
 		const [crc, other] = origCurrency === 'CRC' ? [amount, acctValue] : [acctValue, amount];
@@ -147,7 +152,14 @@
 	async function refresh(force = false) {
 		const key = quoteKey, mine = ++seq;
 		quoteFailed = false;
-		if (!key || (key === savedKey && !force)) {
+		if (!key) {
+			quote = null;
+			recalcNote = '';
+			// No rate pair now (the account moved to another currency): the old amount no longer applies unless typed for this pair.
+			if (foreign && !acctTouched) acctText = '';
+			return;
+		}
+		if (fromSaved && !force) {
 			quote = null;
 			return;
 		}
@@ -160,18 +172,27 @@
 		}
 		if (mine !== seq) return;
 		quoteBusy = false;
+		doneKey = key;
 		quote = out?.amount ? out : null;
-		if (force) acctTouched = false;
+		if (force) {
+			acctTouched = false;
+			recalcTried = true;
+		}
 		if (acctTouched && !force) return;
 		if (quote?.amount) {
 			const before = acctValue;
 			acctText = groupAmount(quote.amount, i18n.lang);
 			recalcNote = before && before !== quote.amount ? t('cur.recalc_status', { from: money(before, currency), to: money(quote.amount, currency) }) : '';
-		} else if (!force) {
-			acctText = '';
+		} else {
 			recalcNote = '';
+			if (!force) acctText = '';
 		}
 	}
+	// A typed account amount belongs to the pair of currencies it was typed for.
+	$effect(() => {
+		void `${origCurrency}|${currency}`;
+		untrack(() => (acctTouched = false));
+	});
 	$effect(() => {
 		void quoteKey;
 		untrack(() => void refresh());
@@ -202,7 +223,7 @@
 	const deletable = $derived(loaded && !offlineMode && !!entry && entry.kind !== 'transfer' && !entry.installment && (!entry.split_parent_id || parentFree) && accounts.some((a) => a.id === entry.account_id && a.access !== 'view'));
 	const canSave = $derived(writable && !saving && !deleting && !!accountId && !!date && !!time && validAmount && repeatOk && (!splitting || splitOk) && (!(showPago && plazos) || !!splitCuotas(amount ?? '', instN)));
 	const acctFinal = $derived(foreign ? acctValue : amount);
-	const originalPatch = $derived(foreign ? (origCurrency !== seedOriginal?.original_currency || amount !== startTyped ? { original_amount: amount!, original_currency: origCurrency } : {}) : seedOriginal ? { original_amount: null, original_currency: null } : {});
+	const originalPatch = $derived(foreign ? (origCurrency !== seedOriginal?.original_currency || amount !== origTyped ? { original_amount: amount!, original_currency: origCurrency } : {}) : originalCleared ? { original_amount: null, original_currency: null } : {});
 	const occurredLocal = $derived(`${date}T${time}`);
 	const reminderCategory = $derived(categories.find((category) => category.id === categoryId)?.name ?? entry?.category?.name ?? t('entries.no_category'));
 	const reminderLabel = $derived(reminderChanged ? reminderLocal.slice(8, 10) + '/' + reminderLocal.slice(5, 7) + '/' + reminderLocal.slice(2, 4) + ' ' + reminderLocal.slice(11, 16) : entry?.remind_at ?? '');
@@ -398,13 +419,13 @@
 						<div class="mt-4 space-y-2 rounded-xl border border-line bg-surface p-3">
 							<div class="flex items-center justify-between gap-2">
 								<h3 class="text-xs font-semibold uppercase tracking-wide text-muted">{t('cur.card', { currency })}</h3>
-								{#if corrected}<span class="inline-flex items-center gap-1 rounded-full border border-warn px-2.5 py-1 text-xs font-semibold"><Pencil class="size-3.5" aria-hidden="true" />{t('cur.badge_corrected')}</span>
-								{:else if saved && acctValue === startAcct}<span class="inline-flex items-center gap-1 rounded-full bg-surface2 px-2.5 py-1 text-xs font-semibold"><Check class="size-3.5" aria-hidden="true" />{t('cur.badge_saved')}</span>
-								{:else if !acctValue || acctValue === '0.00'}<span class="inline-flex items-center gap-1 rounded-full border border-warn px-2.5 py-1 text-xs font-semibold"><CircleAlert class="size-3.5" aria-hidden="true" />{t('cur.badge_missing')}</span>{/if}
+								{#if corrected}<span class="inline-flex items-center gap-1 min-h-11 rounded-full border border-warn px-3 text-xs font-semibold"><Pencil class="size-3.5" aria-hidden="true" />{t('cur.badge_corrected')}</span>
+								{:else if saved && acctValue === startAcct}<span class="inline-flex items-center gap-1 min-h-11 rounded-full bg-surface2 px-3 text-xs font-semibold"><Check class="size-3.5" aria-hidden="true" />{t('cur.badge_saved')}</span>
+								{:else if !acctValue || acctValue === '0.00'}<span class="inline-flex items-center gap-1 min-h-11 rounded-full border border-warn px-3 text-xs font-semibold"><CircleAlert class="size-3.5" aria-hidden="true" />{t('cur.badge_missing')}</span>{/if}
 							</div>
 							<label class="flex min-h-11 items-center gap-2 rounded-lg bg-surface2 px-3 focus-within:outline focus-within:outline-2 focus-within:outline-acct {corrected || noRate ? 'border-2 border-warn' : ''}">
 								<span class="num font-semibold" aria-hidden="true">{currencySymbol(currency)}</span>
-								<input aria-label={t('cur.account_amount', { currency })} inputmode="decimal" autocomplete="off" maxlength="15" placeholder={groupAmount('0.00', i18n.lang)} class="num min-w-0 flex-1 bg-transparent font-semibold !outline-none" bind:value={acctText} oninput={() => (acctTouched = true)} />
+								<input aria-label={t('cur.account_amount', { currency })} inputmode="decimal" autocomplete="off" maxlength="15" placeholder={groupAmount('0.00', i18n.lang)} class="num min-w-0 flex-1 bg-transparent font-semibold !outline-none" bind:value={acctText} oninput={() => { acctTouched = true; recalcNote = ''; }} />
 								<Pencil class="size-4 text-muted" aria-hidden="true" />
 							</label>
 							{#if noRate || quoteFailed}
@@ -414,14 +435,14 @@
 								<p class="flex gap-2 text-xs text-muted"><Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 									<span data-testid="entry-rate">{#if corrected && effective}{t('cur.effective')} <b class="text-ink">{rateText(effective)}</b> {t('cur.effective_calc', { from: money(amount!, origCurrency).replace(/^\D+/, ''), to: money(acctValue!, currency).replace(/^\D+/, '') })} {t('cur.day_rate', { rate: money(quote.rate, 'CRC') })}{:else}{t('cur.rate')} <b class="text-ink">{rateText(quote.rate)}</b> {quote.rate_date === date ? t('cur.rate_of', { date: dmy(quote.rate_date), source: sourceName(quote.source) }) : t('cur.rate_earlier', { date: dmy(quote.rate_date), source: sourceName(quote.source), entry: dmy(date) })} {t('cur.rate_changes')}{/if}</span></p>
 							{:else if saved && effective}
-								<p class="flex gap-2 text-xs text-muted"><Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span data-testid="entry-rate">{t('cur.effective_saved')} <b class="text-ink">{rateText(effective)}</b> {t('cur.effective_calc', { from: money(amount!, origCurrency).replace(/^\D+/, ''), to: money(acctValue!, currency).replace(/^\D+/, '') })} {t('cur.saved_note')}</span></p>
+								<p class="flex gap-2 text-xs text-muted"><Info class="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span data-testid="entry-rate">{t('cur.effective_saved')} <b class="text-ink">{rateText(effective)}</b> {t('cur.effective_calc', { from: money(amount!, origCurrency).replace(/^\D+/, ''), to: money(acctValue!, currency).replace(/^\D+/, '') })} {t('cur.saved_note', { date: dmy(date) })}</span></p>
 							{/if}
 							{#if recalcNote}<p role="status" class="text-xs text-muted">{recalcNote}</p>{/if}
 							{#if corrected && quote?.amount}
 								<div role="status" class="flex gap-2 rounded-lg border border-warn p-3 text-sm"><Pencil class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
 									<div class="space-y-2"><p><b>{t('cur.corrected_title')}</b> {t('cur.corrected_body', { original: money(amount!, origCurrency) })}</p>
 										<button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 font-semibold" onclick={() => { acctText = groupAmount(quote!.amount!, i18n.lang); acctTouched = false; }}><RefreshCw class="size-4" aria-hidden="true" />{t('cur.recalc', { amount: money(quote.amount, currency) })}</button></div></div>
-							{:else if saved && !!savedKey}
+							{:else if saved}
 								<button type="button" class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-semibold" onclick={() => refresh(true)}><RefreshCw class="size-4" aria-hidden="true" />{t('cur.recalc_saved', { date: dmy(date) })}</button>
 							{/if}
 						</div>
@@ -441,7 +462,7 @@
 					<div><p class={label}>{t('entries.tags')}</p><TagChips {tags} bind:selected={tagIds} oncreate={createTag} /></div>
 					<div class="space-y-2">
 						<p class={label}>{t('entry.account_date')}</p>
-						{#if legacyOriginal && entry?.original_amount && entry.original_currency}<p class={row}><span class="flex-1 text-muted">{t('entry.original')}</span><span class="num" data-testid="entry-original">{formatMoney(entry.original_amount, entry.original_currency, i18n.lang)}</span></p>{/if}
+						{#if entry?.original_amount && entry.original_currency && !foreign && !originalCleared}<p class={row}><span class="flex-1 text-muted">{t('entry.original')}</span><span class="num" data-testid="entry-original">{formatMoney(entry.original_amount, entry.original_currency, i18n.lang)}</span></p>{/if}
 						<AccountSelect label={t('entries.account')} bind:value={accountId} accounts={choices} disabled={(!!entry && !movable) || !writable} />
 						{#if ruleOwed}<p class="text-xs text-muted">{t('entry.account_on_rule')}</p>{/if}
 						<DateTimeFields bind:date bind:time />
@@ -536,7 +557,7 @@
 			</div>
 		</div>
 	</form>
-	{#if picker}<CurrencyPicker account={currency} value={typedCurrency} options={CURRENCIES} onpick={(c) => { if (c === typedCurrency) return; origCurrency = c === currency ? '' : c; acctText = ''; acctTouched = false; recalcNote = ''; }} onclose={() => (picker = false)} />{/if}
+	{#if picker}<CurrencyPicker account={currency} value={typedCurrency} options={CURRENCIES} onpick={(c) => { if (c === typedCurrency) return; origCurrency = c === currency ? '' : c; originalCleared = !!seedOriginal && c === currency; recalcTried = false; recalcNote = ''; acctTouched = false; const back = !!seedOriginal && c === seedOriginal.original_currency; if (back) amountText = origTyped; acctText = back ? groupAmount(startAcct, i18n.lang) : ''; }} onclose={() => (picker = false)} />{/if}
 	{#if planDialog === 'convert' && entry}<ConvertDialog {entry} onclose={() => (planDialog = null)} onconverted={planDone} />{/if}
 	{#if planDialog === 'transfer' && entry}<ConvertToTransferDialog {entry} {accounts} onclose={() => (planDialog = null)} onconverted={transferDone} />{/if}
 	{#if planDialog === 'payoff' && plan && entry && timezone}<PayoffDialog {plan} name={entry.description || entry.category?.name || ''} {timezone} onclose={() => (planDialog = null)} onpaid={planDone} />{/if}

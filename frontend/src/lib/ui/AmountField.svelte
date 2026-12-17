@@ -48,7 +48,7 @@
 	</span>
 	{#if pill}
 		<!-- A locked pill stays focusable and says why (aria-describedby), as a disabled control would hide the reason. -->
-		<button type="button" data-testid="amount-currency" aria-label={pill.label} aria-haspopup={pill.locked ? undefined : 'dialog'} aria-disabled={pill.locked} aria-describedby={pill.why} onclick={() => !pill.locked && pill.onclick()} class="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-surface2 px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-acc {pill.locked ? 'text-muted' : ''}">{currency}{#if pill.locked}<Lock class="size-4" aria-hidden="true" />{:else}<ChevronDown class="size-4 text-muted" aria-hidden="true" />{/if}</button>
+		<button type="button" data-testid="amount-currency" aria-label={pill.label} aria-haspopup={pill.locked ? undefined : 'dialog'} aria-disabled={pill.locked} aria-describedby={pill.why} onclick={() => !pill.locked && pill.onclick()} class="-my-0.5 inline-flex min-h-11 shrink-0 items-center rounded-lg bg-surface2 px-1.5 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-acc {pill.locked ? 'text-muted' : ''}">{currency}{#if pill.locked}<Lock class="size-3" aria-hidden="true" />{:else}<ChevronDown class="size-3 text-muted" aria-hidden="true" />{/if}</button>
 	{:else}
 		<span data-testid="amount-currency" class="inline-flex min-h-10 items-center rounded-lg bg-surface2 px-3 text-sm font-semibold">{currency}</span>
 	{/if}
