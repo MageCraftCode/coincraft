@@ -750,6 +750,7 @@
     },
     "/admin/invites/{id}": {
       "delete": {
+        "summary": "Revokes an unused invite. A used one stays as the record of who joined, so it is not found here.",
         "operationId": "delete_admin_invites_id",
         "parameters": [
           {
@@ -768,6 +769,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/invites/{id}/renew": {
+      "post": {
+        "summary": "Rotates the token of an unused invite (open or expired) and gives it a fresh 7 days. The old link\nstops working at once; the new one is shown once, like on create.",
+        "operationId": "post_admin_invites_id_renew",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
                 }
               }
             }
@@ -10917,15 +10956,28 @@
       },
       "InviteRow": {
         "type": "object",
+        "description": "No link here: the token is stored only as a hash, so a link can only be shown when created or renewed.",
         "required": [
           "id",
           "created",
           "expires",
-          "used"
+          "used",
+          "expired"
         ],
         "properties": {
           "created": {
             "type": "string"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the admin who created it; only set when the instance has more than one admin."
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Unused and past its expiry."
           },
           "expires": {
             "type": "string"

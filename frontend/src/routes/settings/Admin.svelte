@@ -5,6 +5,7 @@
 	import AdminLog from './AdminLog.svelte';
 	import AdminPolicy from './AdminPolicy.svelte';
 	import AdminUsers from './AdminUsers.svelte';
+	import Invites from './Invites.svelte';
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { localInputNow } from '#lib/date.ts';
 	import { errorText, t, type Key } from '#lib/i18n.svelte.ts';
@@ -29,7 +30,6 @@
 		diag = $state<Schemas['Diagnostics'] | null>(null),
 		mcp = $state<Schemas['McpSetting'] | null>(null),
 		error = $state(''),
-		inviteLink = $state(''),
 		fxMsg = $state(''),
 		fxError = $state('');
 	// svelte-ignore state_referenced_locally
@@ -124,7 +124,6 @@
 	$effect(() => {
 		void run(async () => {});
 	});
-	const createInvite = () => run(async () => (inviteLink = `${location.origin}/invite#${(await ok(client.POST('/admin/invites'))).token}`));
 	async function fxAction(action: () => Promise<string>) {
 		fxError = fxMsg = '';
 		try {
@@ -166,14 +165,7 @@
 	{:else if !settings && !error}<Loader size="lg" label={t('common.loading')} />{:else}
 	<div role="tabpanel" id="subpanel-users" aria-labelledby="subtab-users" class="flex flex-col gap-4">
 	<AdminUsers {users} {me} totp={me.totp_enabled} onchange={() => run(async () => {})} />
-	<div class="flex flex-col gap-2">
-		<h2 class="font-semibold">{t('settings.invites')}</h2>
-		<button class="self-start min-h-11 rounded-lg border border-line px-4" aria-busy={bz.is('invite')} disabled={bz.is('invite')} onclick={() => bz.run('invite', createInvite)}><Busy busy={bz.is('invite')} label={t('common.working')}>{t('settings.invites.create')}</Busy></button>
-		{#if inviteLink}<p class="text-sm break-all">{t('settings.invites.send')} <code data-testid="invite-link">{inviteLink}</code></p>{/if}
-		<ul>
-			{#each invites as i (i.id)}<li class="border-b border-line py-2">{t('settings.invites.row', { created: i.created, expires: i.expires, state: i.used ? t('settings.invites.used') : t('settings.invites.open') })}</li>{/each}
-		</ul>
-	</div>
+	<Invites {invites} onchange={() => run(async () => {})} />
 	<SecretField label={t('secret.fx_token')} kind="fx_token" updated={settings?.fx_token.updated ?? null} onchange={() => run(async () => {})} />
 	<section class="flex flex-col gap-4 border-t border-line pt-4" aria-labelledby="fx-title">
 		<h2 id="fx-title" class="font-semibold">{t('fx.title')}</h2>
