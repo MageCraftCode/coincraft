@@ -15,7 +15,8 @@
 		manual = $state(false),
 		rowError = $state<Record<string, string>>({}),
 		revoking = $state<Row | null>(null),
-		revokeError = $state('');
+		revokeError = $state(''),
+		notice = $state('');
 	const NEW = 'new';
 	const sm = 'inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-sm font-semibold';
 	const STATUS = {
@@ -54,6 +55,7 @@
 	const create = () =>
 		bz.run(NEW, async () => {
 			rowError = {};
+			notice = '';
 			try {
 				show(NEW, await ok(client.POST('/admin/invites')));
 				await onchange();
@@ -65,12 +67,15 @@
 	const gone = (err: unknown) => codeOf(err) === 'not_found';
 	async function renew(r: Row) {
 		rowError = {};
+		notice = '';
 		let res;
 		try {
 			res = await bz.run(r.id, () => ok(client.POST('/admin/invites/{id}/renew', { params: { path: { id: r.id } } })));
 		} catch (err) {
-			if (codeOf(err) !== 'unauthorized') rowError = { [r.id]: gone(err) ? t('inv.gone') : t('inv.err_renew', { date: r.created }) };
-			if (gone(err)) void onchange();
+			if (gone(err)) {
+				notice = t('inv.gone');
+				void onchange();
+			} else if (codeOf(err) !== 'unauthorized') rowError = { [r.id]: t('inv.err_renew', { date: r.created }) };
 			return;
 		}
 		// The link shows as soon as the response is in; the list reload must not hold the button busy.
@@ -80,6 +85,7 @@
 	const revoke = (r: Row) =>
 		bz.run('revoke', async () => {
 			revokeError = '';
+			notice = '';
 			try {
 				await ok(client.DELETE('/admin/invites/{id}', { params: { path: { id: r.id } } }));
 				if (fresh?.key === r.id) fresh = null;
@@ -89,7 +95,7 @@
 				if (codeOf(err) === 'unauthorized') return;
 				if (gone(err)) {
 					revoking = null;
-					rowError = { [r.id]: t('inv.gone') };
+					notice = t('inv.gone');
 					await onchange();
 				} else revokeError = t('inv.err_revoke');
 			}
@@ -121,6 +127,7 @@
 	<h2 id="inv-title" class="font-semibold">{t('settings.invites')}</h2>
 	<p class="mt-1 text-sm text-muted">{t('inv.intro')}</p>
 	<button class="mt-3 min-h-11 self-start rounded-lg border border-line px-4" aria-busy={bz.is(NEW)} disabled={bz.is(NEW)} onclick={create}><Busy busy={bz.is(NEW)} label={t('common.working')}>{t('settings.invites.create')}</Busy></button>
+	{#if notice}<p role="status" class="mt-2 flex items-start gap-2 text-sm font-semibold"><Info class="mt-0.5 size-4 shrink-0 text-acct" aria-hidden="true" />{notice}</p>{/if}
 	{#if rowError[NEW]}<p role="alert" class="mt-2 text-sm text-exp">{rowError[NEW]}</p>{/if}
 	{@render linkPanel(NEW, t('inv.created'), 'created', '')}
 	{#if !invites.length}
@@ -155,7 +162,7 @@
 					{#if rowError[r.id]}
 						<div role="alert" class="mt-3 flex flex-col gap-2 rounded-xl border border-exp bg-exp/10 p-3 sm:flex-row sm:items-center sm:justify-between">
 							<p class="flex items-start gap-2 text-sm"><CircleAlert class="mt-0.5 size-4 shrink-0 text-exp" aria-hidden="true" />{rowError[r.id]}</p>
-							{#if rowError[r.id] !== t('inv.gone')}<button type="button" class="{sm} border-line bg-surface" onclick={() => renew(r)}>{t('inv.retry')}</button>{/if}
+							<button type="button" class="{sm} border-line bg-surface" onclick={() => renew(r)}>{t('inv.retry')}</button>
 						</div>
 					{/if}
 					{@render linkPanel(r.id, t('inv.renewed'), 'renewed', r.created)}
