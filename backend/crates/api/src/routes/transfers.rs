@@ -344,6 +344,13 @@ pub struct SuggestQuery {
 pub struct SuggestOut {
     /// `amount` in `to` at that day's rate, 2 decimals; null when no rate covers the pair (only CRC with USD/EUR does).
     amount: Option<String>,
+    /// CRC per 1 unit of the foreign currency, the one applied (the higher buy/sell going to CRC, the lower coming
+    /// from it); null with `amount`.
+    rate: Option<String>,
+    /// `YYYY-MM-DD` of the rate used: the latest day on or before the requested one.
+    rate_date: Option<String>,
+    /// `bccr`, `hacienda`, `json` or `manual`: where that day's rate came from.
+    source: Option<String>,
 }
 
 /// `GET /api/transfers/suggest`: the received amount a cross-currency transfer would get at the day's rate.
@@ -357,12 +364,39 @@ pub async fn suggest(
     let day = crate::dates::parse_iso(&q.date).ok_or(AppError::Validation("invalid_date"))?;
     let mut tx = as_user(&st.pool, u.id).await?;
     let rates = crate::sharing::load_rates(&mut tx, day, day).await?;
-    tx.commit().await?;
     let at = crate::state::local_midnight(day, crate::tz::DEFAULT_TZ)
         .ok_or(AppError::Validation("invalid_date"))?;
     let rate = crate::sharing::rate_on(&rates, &q.from, &q.to, at);
-    let amount = money::convert(amount, &q.from, &q.to, None, rate).map(money::fmt2_round);
-    Ok(Json(SuggestOut { amount }))
+    let none = SuggestOut {
+        amount: None,
+        rate: None,
+        rate_date: None,
+        source: None,
+    };
+    let Some(converted) = money::convert(amount, &q.from, &q.to, None, rate) else {
+        return Ok(Json(none));
+    };
+    let amount = Some(money::fmt2_round(converted));
+    if q.from == q.to {
+        return Ok(Json(SuggestOut { amount, ..none }));
+    }
+    // convert() succeeded across two currencies: one side is CRC and the other has a rate.
+    let base = if q.from == "CRC" { &q.to } else { &q.from };
+    let (used, hi, lo) = crate::sharing::rate_at(&rates, base, day).ok_or(AppError::Internal)?;
+    let source = sqlx::query_scalar!(
+        "SELECT source FROM fx_rate WHERE day = $1 AND base = $2 AND quote = 'CRC'",
+        used,
+        base
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(SuggestOut {
+        amount,
+        rate: Some(money::fmt2_round(if q.from == "CRC" { lo } else { hi })),
+        rate_date: Some(crate::dates::fmt_iso(used)),
+        source: Some(source),
+    }))
 }
 
 #[derive(Deserialize, utoipa::ToSchema)]
@@ -702,6 +736,31 @@ mod tests {
             suggest("from=CRC&to=USD&amount=1000&date=2026-09-01")
                 .await
                 .is_null()
+        );
+        // The rate applied, the day it is from (an earlier one when the date has none) and its source.
+        let full = |q: &'static str| {
+            let (app, o) = (app.clone(), o.clone());
+            async move {
+                let uri = format!("/api/transfers/suggest?{q}");
+                testutil::call_as(app, Method::GET, &uri, &o, None).await.1
+            }
+        };
+        let b = full("from=USD&to=CRC&amount=2&date=2026-10-12").await;
+        assert_eq!(
+            (
+                b["rate"].as_str(),
+                b["rate_date"].as_str(),
+                b["source"].as_str()
+            ),
+            (Some("510.00"), Some("2026-10-10"), Some("bccr"))
+        );
+        let b = full("from=CRC&to=USD&amount=1000&date=2026-10-10").await;
+        assert_eq!(b["rate"].as_str(), Some("500.00"));
+        // No pair rate: nothing to show.
+        let b = full("from=USD&to=EUR&amount=1&date=2026-10-10").await;
+        assert_eq!(
+            (&b["amount"], &b["rate"], &b["source"]),
+            (&Value::Null, &Value::Null, &Value::Null)
         );
         // An adjustment is not spending.
         let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();

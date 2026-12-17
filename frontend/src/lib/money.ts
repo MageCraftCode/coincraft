@@ -60,10 +60,11 @@ export function keypadParts(text: string, lang: Lang): { int: string; sep: strin
 	return { int, sep, dec: m[2] ? m[3] : '00' };
 }
 
-/** `charged / original` to 3 decimals (half up) from decimal strings, BigInt only; null when either is not positive. */
-export function rate(charged: string, original: string): string | null {
+/** `charged / original` to `decimals` places (3 by default, half up) from decimal strings, BigInt only; null when either is not positive. */
+export function rate(charged: string, original: string, decimals = 3): string | null {
 	const c = units(charged), o = units(original);
 	if (c <= 0n || o <= 0n) return null;
-	const r = (c * 2000n + o) / (2n * o);
-	return `${r / 1000n}.${String(r % 1000n).padStart(3, '0')}`;
+	const scale = 10n ** BigInt(decimals);
+	const r = (c * 2n * scale + o) / (2n * o);
+	return `${r / scale}.${String(r % scale).padStart(decimals, '0')}`;
 }
