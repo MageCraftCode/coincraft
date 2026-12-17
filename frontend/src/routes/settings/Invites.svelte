@@ -61,16 +61,22 @@
 				if (codeOf(err) !== 'unauthorized') rowError = { [NEW]: errorText(codeOf(err)) };
 			}
 		});
-	const renew = (r: Row) =>
-		bz.run(r.id, async () => {
-			rowError = {};
-			try {
-				show(r.id, await ok(client.POST('/admin/invites/{id}/renew', { params: { path: { id: r.id } } })));
-				await onchange();
-			} catch (err) {
-				if (codeOf(err) !== 'unauthorized') rowError = { [r.id]: t('inv.err_renew', { date: r.created }) };
-			}
-		});
+	// 404 = accepted or revoked meanwhile: refresh the list and say so, instead of blaming the connection.
+	const gone = (err: unknown) => codeOf(err) === 'not_found';
+	async function renew(r: Row) {
+		rowError = {};
+		let res;
+		try {
+			res = await bz.run(r.id, () => ok(client.POST('/admin/invites/{id}/renew', { params: { path: { id: r.id } } })));
+		} catch (err) {
+			if (codeOf(err) !== 'unauthorized') rowError = { [r.id]: gone(err) ? t('inv.gone') : t('inv.err_renew', { date: r.created }) };
+			if (gone(err)) void onchange();
+			return;
+		}
+		// The link shows as soon as the response is in; the list reload must not hold the button busy.
+		show(r.id, res);
+		void onchange();
+	}
 	const revoke = (r: Row) =>
 		bz.run('revoke', async () => {
 			revokeError = '';
@@ -80,7 +86,12 @@
 				revoking = null;
 				await onchange();
 			} catch (err) {
-				if (codeOf(err) !== 'unauthorized') revokeError = t('inv.err_revoke');
+				if (codeOf(err) === 'unauthorized') return;
+				if (gone(err)) {
+					revoking = null;
+					rowError = { [r.id]: t('inv.gone') };
+					await onchange();
+				} else revokeError = t('inv.err_revoke');
 			}
 		});
 </script>
@@ -144,7 +155,7 @@
 					{#if rowError[r.id]}
 						<div role="alert" class="mt-3 flex flex-col gap-2 rounded-xl border border-exp bg-exp/10 p-3 sm:flex-row sm:items-center sm:justify-between">
 							<p class="flex items-start gap-2 text-sm"><CircleAlert class="mt-0.5 size-4 shrink-0 text-exp" aria-hidden="true" />{rowError[r.id]}</p>
-							<button type="button" class="{sm} border-line bg-surface" onclick={() => renew(r)}>{t('inv.retry')}</button>
+							{#if rowError[r.id] !== t('inv.gone')}<button type="button" class="{sm} border-line bg-surface" onclick={() => renew(r)}>{t('inv.retry')}</button>{/if}
 						</div>
 					{/if}
 					{@render linkPanel(r.id, t('inv.renewed'), 'renewed', r.created)}

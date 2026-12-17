@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.created_at, i.expires_at, i.used_at IS NOT NULL AS \"used!\",\n                  i.used_at IS NULL AND i.expires_at <= now() AS \"expired!\",\n                  CASE WHEN (SELECT count(*) FROM app_user WHERE is_admin) > 1 THEN NULLIF(u.display_name, '') END AS creator\n           FROM invite i LEFT JOIN app_user u ON u.id = i.created_by\n           ORDER BY i.created_at DESC",
+  "query": "SELECT i.id, i.created_at, i.expires_at, i.used_at IS NOT NULL AS \"used!\",\n                  i.used_at IS NULL AND i.expires_at <= now() AS \"expired!\",\n                  CASE WHEN (SELECT count(*) FROM app_user WHERE is_admin AND NOT disabled) > 1 THEN NULLIF(u.display_name, '') END AS creator\n           FROM invite i LEFT JOIN app_user u ON u.id = i.created_by\n           ORDER BY i.created_at DESC",
   "describe": {
     "columns": [
       {
@@ -67,5 +67,5 @@
       null
     ]
   },
-  "hash": "384d2d61b402ecc582079b7177f1d31df003179a42946e9cf6c8af09ed193ea5"
+  "hash": "ab524408badd7167f9de5071e1b8c05d1e7ee972e7fbe69de59c6ca901610813"
 }

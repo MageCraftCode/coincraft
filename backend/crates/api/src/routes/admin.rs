@@ -92,7 +92,7 @@ pub async fn list_invites(
     let rows = sqlx::query!(
         r#"SELECT i.id, i.created_at, i.expires_at, i.used_at IS NOT NULL AS "used!",
                   i.used_at IS NULL AND i.expires_at <= now() AS "expired!",
-                  CASE WHEN (SELECT count(*) FROM app_user WHERE is_admin) > 1 THEN NULLIF(u.display_name, '') END AS creator
+                  CASE WHEN (SELECT count(*) FROM app_user WHERE is_admin AND NOT disabled) > 1 THEN NULLIF(u.display_name, '') END AS creator
            FROM invite i LEFT JOIN app_user u ON u.id = i.created_by
            ORDER BY i.created_at DESC"#
     )
@@ -1257,7 +1257,23 @@ mod tests {
             flags.contains(&(false, true, true)) && flags.contains(&(false, false, true)),
             "{flags:?}"
         );
-        make_user(&st, "second@x.io", PW, true).await;
+        let second = make_user(&st, "second@x.io", PW, true).await;
+        sqlx::query!("UPDATE app_user SET disabled = true WHERE id = $1", second)
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let rows = list(st.clone(), ac.clone()).await;
+        assert!(
+            rows.as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["created_by"].is_null()),
+            "a disabled admin does not count: {rows}"
+        );
+        sqlx::query!("UPDATE app_user SET disabled = false WHERE id = $1", second)
+            .execute(&st.pool)
+            .await
+            .unwrap();
         let rows = list(st.clone(), ac.clone()).await;
         assert!(
             rows.as_array()
@@ -1271,7 +1287,7 @@ mod tests {
 
     #[sqlx::test(migrations = "../../migrations")]
     async fn invite_actions_are_audited_without_secrets(pool: PgPool) {
-        let st = state(pool);
+        let st = state(pool.clone());
         let ac = admin(&st).await;
         let b = create_invite_json(&st, &ac).await;
         let id: uuid::Uuid = b["id"].as_str().unwrap().parse().unwrap();
@@ -1279,7 +1295,8 @@ mod tests {
         invite_call(&st, Some(&ac), Method::DELETE, id, "").await;
         invite_call(&st, Some(&ac), Method::DELETE, id, "").await; // refused: no row
         let rows = sqlx::query!("SELECT kind, actor_user_id, detail::text AS \"detail!\" FROM audit_event WHERE kind LIKE 'admin_invite_%' ORDER BY id")
-            .fetch_all(&st.pool)
+            // Owner pool: RLS hides audit rows from the app role.
+            .fetch_all(&pool)
             .await
             .unwrap();
         let kinds: Vec<_> = rows.iter().map(|r| r.kind.as_str()).collect();

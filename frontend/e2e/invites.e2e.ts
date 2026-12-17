@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { signIn, sql } from './helpers';
+import { signIn, sql, uniq } from './helpers';
 
 const NEW_PW = 'violet tractor lagoon sixty';
 
@@ -10,7 +10,7 @@ async function makeInvite(page: Page) {
 	expect(r.ok(), await r.text()).toBe(true);
 	return (await r.json()) as { id: string; token: string };
 }
-const accept = (page: Page, token: string, email = `e2e-inv-${Date.now()}@example.test`) =>
+const accept = (page: Page, token: string, email = uniq('e2e-inv@example.test')) =>
 	page.request.post('/api/auth/accept-invite', { data: { token, email, password: NEW_PW }, headers: { origin: new URL(page.url()).origin } });
 
 async function openRow(page: Page, id: string) {
@@ -28,7 +28,9 @@ test('renew shows the new link once, copies it and kills the old one', async ({ 
 	const { id, token } = await makeInvite(page);
 	const row = await openRow(page, id);
 	await expect(row.getByRole('button', { name: /^Copy the link/ })).toHaveCount(0);
+	const renewed = page.waitForResponse((r) => r.url().includes(`/admin/invites/${id}/renew`));
 	await row.getByRole('button', { name: /^Renew the invitation of \d\d\/\d\d\/\d\d \d\d:\d\d$/ }).click();
+	expect((await renewed).ok()).toBe(true);
 	const link = row.getByTestId('invite-link');
 	await expect(link).toBeVisible();
 	await expect(row.getByText('The previous link stopped working')).toBeVisible();
@@ -74,9 +76,21 @@ test('a used invitation has no actions and an expired one can be renewed', async
 	await expect(usedRow.getByRole('button')).toHaveCount(0);
 	const row = page.locator(`li[data-invite="${old.id}"]`);
 	await expect(row.getByText('Expired', { exact: true }).first()).toBeVisible();
+	const renewed = page.waitForResponse((r) => r.url().includes(`/admin/invites/${old.id}/renew`));
 	await row.getByRole('button', { name: /^Renew the invitation of/ }).click();
+	expect((await renewed).ok()).toBe(true);
 	await expect(row.getByTestId('invite-link')).toBeVisible();
 	await expect(row.getByText('Open', { exact: true })).toBeVisible();
 	expect((await accept(page, old.token)).status()).toBe(400);
 	await expect(page.getByRole('tabpanel').locator('[aria-label="Invitations"]')).toBeVisible();
+});
+
+test('renewing an invitation accepted meanwhile says it is gone, not a connection error', async ({ page }) => {
+	await signIn(page);
+	const { id } = await makeInvite(page);
+	const row = await openRow(page, id);
+	sql(`UPDATE invite SET used_at = now() WHERE id = '${id}'`);
+	await row.getByRole('button', { name: /^Renew the invitation of/ }).click();
+	await expect(row.getByText('no longer available')).toBeVisible();
+	await expect(row.getByRole('button')).toHaveCount(0);
 });
