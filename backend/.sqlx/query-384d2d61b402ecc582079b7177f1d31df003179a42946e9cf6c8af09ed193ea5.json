@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, created_at, expires_at, used_at IS NOT NULL AS \"used!\" FROM invite ORDER BY created_at DESC",
+  "query": "SELECT i.id, i.created_at, i.expires_at, i.used_at IS NOT NULL AS \"used!\",\n                  i.used_at IS NULL AND i.expires_at <= now() AS \"expired!\",\n                  CASE WHEN (SELECT count(*) FROM app_user WHERE is_admin) > 1 THEN NULLIF(u.display_name, '') END AS creator\n           FROM invite i LEFT JOIN app_user u ON u.id = i.created_by\n           ORDER BY i.created_at DESC",
   "describe": {
     "columns": [
       {
@@ -41,6 +41,18 @@
         "name": "used!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "expired!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "creator",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -50,8 +62,10 @@
       false,
       false,
       false,
+      null,
+      null,
       null
     ]
   },
-  "hash": "c396a5a486c43e20ccf1135c7ce98f80a457d5ccf5af755f1c1b51419f8f0f77"
+  "hash": "384d2d61b402ecc582079b7177f1d31df003179a42946e9cf6c8af09ed193ea5"
 }

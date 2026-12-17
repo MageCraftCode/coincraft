@@ -171,6 +171,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(admin::accept_invite))
         .routes(r!(admin::list_invites, admin::create_invite))
         .routes(r!(admin::delete_invite))
+        .routes(r!(admin::renew_invite))
         .routes(r!(admin::list_users))
         .routes(r!(audit::list))
         .routes(r!(admin_users::preview))
@@ -373,6 +374,7 @@ mod tests {
             ("get", "/admin/invites"),
             ("post", "/admin/invites"),
             ("delete", "/admin/invites/{id}"),
+            ("post", "/admin/invites/{id}/renew"),
             ("get", "/admin/diagnostics"),
             ("get", "/admin/mcp"),
             ("put", "/admin/mcp"),

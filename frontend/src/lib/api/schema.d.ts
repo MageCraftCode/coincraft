@@ -270,7 +270,28 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** Revokes an unused invite. A used one stays as the record of who joined, so it is not found here. */
         delete: operations["delete_admin_invites_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/invites/{id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotates the token of an unused invite (open or expired) and gives it a fresh 7 days. The old link
+         *     stops working at once; the new one is shown once, like on create.
+         */
+        post: operations["post_admin_invites_id_renew"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3593,8 +3614,13 @@ export interface components {
             id: string;
             token: string;
         };
+        /** @description No link here: the token is stored only as a hash, so a link can only be shown when created or renewed. */
         InviteRow: {
             created: string;
+            /** @description Display name of the admin who created it; only set when the instance has more than one admin. */
+            created_by?: string | null;
+            /** @description Unused and past its expiry. */
+            expired: boolean;
             expires: string;
             /** Format: uuid */
             id: string;
@@ -5441,6 +5467,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_admin_invites_id_renew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */

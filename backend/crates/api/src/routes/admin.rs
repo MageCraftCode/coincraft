@@ -33,15 +33,19 @@ pub struct InviteOut {
 pub async fn create_invite(
     State(st): State<AppState>,
     AdminUser(a): AdminUser,
+    ip: ClientIp,
 ) -> Result<Json<InviteOut>, AppError> {
     let (token, hash) = auth::new_token("inv_")?;
+    let mut tx = st.pool.begin().await?;
     let r = sqlx::query!(
         "INSERT INTO invite (token_hash, created_by, expires_at) VALUES ($1, $2, now() + interval '7 days') RETURNING id, expires_at",
         hash,
         a.id
     )
-    .fetch_one(&st.pool)
+    .fetch_one(&mut *tx)
     .await?;
+    invite_event(&mut tx, Kind::AdminInviteCreated, a.id, r.id, ip).await?;
+    tx.commit().await?;
     Ok(Json(InviteOut {
         id: r.id,
         token,
@@ -49,12 +53,35 @@ pub async fn create_invite(
     }))
 }
 
+/// The audit detail carries the invite id only: never the token or its hash.
+async fn invite_event(
+    tx: &mut sqlx::PgConnection,
+    kind: Kind,
+    actor: Uuid,
+    invite: Uuid,
+    ip: ClientIp,
+) -> Result<(), AppError> {
+    audit::record(
+        tx,
+        Event::new(kind)
+            .actor(actor)
+            .ip(ip)
+            .detail(serde_json::json!({ "invite": invite })),
+    )
+    .await
+}
+
+/// No link here: the token is stored only as a hash, so a link can only be shown when created or renewed.
 #[derive(Serialize, ToSchema)]
 pub struct InviteRow {
     id: Uuid,
     created: String,
     expires: String,
     used: bool,
+    /// Unused and past its expiry.
+    expired: bool,
+    /// Display name of the admin who created it; only set when the instance has more than one admin.
+    created_by: Option<String>,
 }
 
 #[utoipa::path(get, path = "/admin/invites", responses((status = 200, body = Vec<InviteRow>)))]
@@ -63,7 +90,11 @@ pub async fn list_invites(
     AdminUser(a): AdminUser,
 ) -> Result<Json<Vec<InviteRow>>, AppError> {
     let rows = sqlx::query!(
-        r#"SELECT id, created_at, expires_at, used_at IS NOT NULL AS "used!" FROM invite ORDER BY created_at DESC"#
+        r#"SELECT i.id, i.created_at, i.expires_at, i.used_at IS NOT NULL AS "used!",
+                  i.used_at IS NULL AND i.expires_at <= now() AS "expired!",
+                  CASE WHEN (SELECT count(*) FROM app_user WHERE is_admin) > 1 THEN NULLIF(u.display_name, '') END AS creator
+           FROM invite i LEFT JOIN app_user u ON u.id = i.created_by
+           ORDER BY i.created_at DESC"#
     )
     .fetch_all(&st.pool)
     .await?;
@@ -74,26 +105,61 @@ pub async fn list_invites(
                 created: fmt_local(r.created_at, &a.timezone),
                 expires: fmt_local(r.expires_at, &a.timezone),
                 used: r.used,
+                expired: r.expired,
+                created_by: r.creator,
             })
             .collect(),
     ))
 }
 
+/// Revokes an unused invite. A used one stays as the record of who joined, so it is not found here.
 #[utoipa::path(delete, path = "/admin/invites/{id}", params(("id" = Uuid, Path)), responses((status = 200, body = OkOut)))]
 pub async fn delete_invite(
     State(st): State<AppState>,
-    AdminUser(_admin): AdminUser,
+    AdminUser(a): AdminUser,
+    ip: ClientIp,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<OkOut>, AppError> {
-    if sqlx::query!("DELETE FROM invite WHERE id = $1", id)
-        .execute(&st.pool)
+    let mut tx = st.pool.begin().await?;
+    if sqlx::query!("DELETE FROM invite WHERE id = $1 AND used_at IS NULL", id)
+        .execute(&mut *tx)
         .await?
         .rows_affected()
         == 0
     {
         return Err(AppError::NotFound);
     }
+    invite_event(&mut tx, Kind::AdminInviteRevoked, a.id, id, ip).await?;
+    tx.commit().await?;
     Ok(ok())
+}
+
+/// Rotates the token of an unused invite (open or expired) and gives it a fresh 7 days. The old link
+/// stops working at once; the new one is shown once, like on create.
+#[utoipa::path(post, path = "/admin/invites/{id}/renew", params(("id" = Uuid, Path)), responses((status = 200, body = InviteOut)))]
+pub async fn renew_invite(
+    State(st): State<AppState>,
+    AdminUser(a): AdminUser,
+    ip: ClientIp,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<InviteOut>, AppError> {
+    let (token, hash) = auth::new_token("inv_")?;
+    let mut tx = st.pool.begin().await?;
+    let r = sqlx::query!(
+        "UPDATE invite SET token_hash = $2, expires_at = now() + interval '7 days' WHERE id = $1 AND used_at IS NULL RETURNING expires_at",
+        id,
+        hash
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError::NotFound)?;
+    invite_event(&mut tx, Kind::AdminInviteRenewed, a.id, id, ip).await?;
+    tx.commit().await?;
+    Ok(Json(InviteOut {
+        id,
+        token,
+        expires: fmt_local(r.expires_at, &a.timezone),
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -670,6 +736,7 @@ mod tests {
             (Method::POST, "/api/admin/invites".to_string()),
             (Method::GET, "/api/admin/invites".to_string()),
             (Method::DELETE, format!("/api/admin/invites/{id}")),
+            (Method::POST, format!("/api/admin/invites/{id}/renew")),
             (Method::GET, "/api/admin/users".to_string()),
             (Method::POST, format!("/api/admin/users/{id}/disable")),
             (Method::POST, format!("/api/admin/users/{id}/enable")),
@@ -1015,6 +1082,218 @@ mod tests {
                 .to_string();
             let (_, _, me) = call(app(&st), Method::GET, "/api/me", Some(&c), None).await;
             assert_eq!(me["language"], want, "{lang:?}");
+        }
+    }
+
+    async fn invite_call(
+        st: &crate::AppState,
+        cookie: Option<&str>,
+        m: Method,
+        id: uuid::Uuid,
+        suffix: &str,
+    ) -> (StatusCode, serde_json::Value) {
+        let (s, _, b) = call(
+            app(st),
+            m,
+            &format!("/api/admin/invites/{id}{suffix}"),
+            cookie,
+            None,
+        )
+        .await;
+        (s, b)
+    }
+
+    async fn accept_status(st: &crate::AppState, token: &str, email: &str) -> StatusCode {
+        accept(
+            st,
+            serde_json::json!({ "token": token, "email": email, "password": NEW_PW }),
+        )
+        .await
+        .0
+    }
+
+    async fn create_invite_json(st: &crate::AppState, ac: &str) -> serde_json::Value {
+        call(app(st), Method::POST, "/api/admin/invites", Some(ac), None)
+            .await
+            .2
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn renew_rotates_token_and_resets_expiry(pool: PgPool) {
+        let st = state(pool);
+        let ac = admin(&st).await;
+        let b = create_invite_json(&st, &ac).await;
+        let (id, old): (uuid::Uuid, String) = (
+            b["id"].as_str().unwrap().parse().unwrap(),
+            b["token"].as_str().unwrap().into(),
+        );
+        sqlx::query!("UPDATE invite SET expires_at = now() - interval '1 second'")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        // Expired and unused: renewing makes it usable again.
+        let (s, b) = invite_call(&st, Some(&ac), Method::POST, id, "/renew").await;
+        assert_eq!(s, StatusCode::OK);
+        let new = b["token"].as_str().unwrap().to_string();
+        assert_ne!(new, old);
+        let days: f64 = sqlx::query_scalar!(
+            r#"SELECT EXTRACT(EPOCH FROM expires_at - now())::float8 / 86400 AS "d!" FROM invite"#
+        )
+        .fetch_one(&st.pool)
+        .await
+        .unwrap();
+        assert!((6.9..=7.0).contains(&days), "{days}");
+        assert_eq!(
+            accept_status(&st, &old, "a@x.io").await,
+            StatusCode::BAD_REQUEST
+        );
+        // Renewing again just rotates again; the previous renewal dies.
+        let (_, b) = invite_call(&st, Some(&ac), Method::POST, id, "/renew").await;
+        assert_eq!(
+            accept_status(&st, &new, "a@x.io").await,
+            StatusCode::BAD_REQUEST
+        );
+        let newest = b["token"].as_str().unwrap();
+        assert_eq!(accept_status(&st, newest, "a@x.io").await, StatusCode::OK);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn renew_and_revoke_refuse_a_used_invite(pool: PgPool) {
+        let st = state(pool);
+        let ac = admin(&st).await;
+        let b = create_invite_json(&st, &ac).await;
+        let id: uuid::Uuid = b["id"].as_str().unwrap().parse().unwrap();
+        assert_eq!(
+            accept_status(&st, b["token"].as_str().unwrap(), "a@x.io").await,
+            StatusCode::OK
+        );
+        let before: Vec<u8> = sqlx::query_scalar!("SELECT token_hash FROM invite")
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            invite_call(&st, Some(&ac), Method::POST, id, "/renew")
+                .await
+                .0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            invite_call(&st, Some(&ac), Method::DELETE, id, "").await.0,
+            StatusCode::NOT_FOUND
+        );
+        let after: Vec<u8> = sqlx::query_scalar!("SELECT token_hash FROM invite")
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(before, after);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn revoke_kills_the_token_and_repeats_are_not_found(pool: PgPool) {
+        let st = state(pool);
+        let ac = admin(&st).await;
+        let b = create_invite_json(&st, &ac).await;
+        let id: uuid::Uuid = b["id"].as_str().unwrap().parse().unwrap();
+        assert_eq!(
+            invite_call(&st, Some(&ac), Method::DELETE, id, "").await.0,
+            StatusCode::OK
+        );
+        assert_eq!(
+            accept_status(&st, b["token"].as_str().unwrap(), "a@x.io").await,
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            invite_call(&st, Some(&ac), Method::DELETE, id, "").await.0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            invite_call(&st, Some(&ac), Method::POST, id, "/renew")
+                .await
+                .0,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn invite_list_has_status_but_no_token_and_names_creator_only_with_several_admins(
+        pool: PgPool,
+    ) {
+        let st = state(pool);
+        let ac = admin(&st).await;
+        sqlx::query!("UPDATE app_user SET display_name = 'Ana'")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let b = create_invite_json(&st, &ac).await;
+        create_invite_json(&st, &ac).await;
+        sqlx::query!(
+            "UPDATE invite SET expires_at = now() - interval '1 second' WHERE id = $1",
+            b["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap()
+        )
+        .execute(&st.pool)
+        .await
+        .unwrap();
+        let list = |st: crate::AppState, ac: String| async move {
+            call(app(&st), Method::GET, "/api/admin/invites", Some(&ac), None)
+                .await
+                .2
+        };
+        let rows = list(st.clone(), ac.clone()).await;
+        let text = rows.to_string();
+        assert!(!text.contains("inv_") && !text.contains("token"), "{text}");
+        let flags: Vec<_> = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r["used"].as_bool().unwrap(),
+                    r["expired"].as_bool().unwrap(),
+                    r["created_by"].is_null(),
+                )
+            })
+            .collect();
+        assert!(
+            flags.contains(&(false, true, true)) && flags.contains(&(false, false, true)),
+            "{flags:?}"
+        );
+        make_user(&st, "second@x.io", PW, true).await;
+        let rows = list(st.clone(), ac.clone()).await;
+        assert!(
+            rows.as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r["created_by"] == "Ana"),
+            "{rows}"
+        );
+        assert!(!rows.to_string().contains("root@x.io"));
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn invite_actions_are_audited_without_secrets(pool: PgPool) {
+        let st = state(pool);
+        let ac = admin(&st).await;
+        let b = create_invite_json(&st, &ac).await;
+        let id: uuid::Uuid = b["id"].as_str().unwrap().parse().unwrap();
+        invite_call(&st, Some(&ac), Method::POST, id, "/renew").await;
+        invite_call(&st, Some(&ac), Method::DELETE, id, "").await;
+        invite_call(&st, Some(&ac), Method::DELETE, id, "").await; // refused: no row
+        let rows = sqlx::query!("SELECT kind, actor_user_id, detail::text AS \"detail!\" FROM audit_event WHERE kind LIKE 'admin_invite_%' ORDER BY id")
+            .fetch_all(&st.pool)
+            .await
+            .unwrap();
+        let kinds: Vec<_> = rows.iter().map(|r| r.kind.as_str()).collect();
+        assert_eq!(
+            kinds,
+            [
+                "admin_invite_created",
+                "admin_invite_renewed",
+                "admin_invite_revoked"
+            ]
+        );
+        for r in &rows {
+            assert!(r.actor_user_id.is_some());
+            assert_eq!(r.detail, format!("{{\"invite\": \"{id}\"}}"));
         }
     }
 
