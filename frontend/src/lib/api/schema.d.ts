@@ -3266,6 +3266,12 @@ export interface components {
             kind: components["schemas"]["Kind"];
             location?: components["schemas"]["LocationIn"] | null;
             occurred_at: string;
+            /**
+             * @description What was charged, in another currency than the account's (`amount` stays in the account's, calculated or
+             *     corrected by the client). Both or neither; not with `repeat` or `installments`.
+             */
+            original_amount?: string | null;
+            original_currency?: string | null;
             /** @description Local `YYYY-MM-DDTHH:MM` or RFC 3339; must be in the future. */
             remind_at?: string | null;
             repeat?: components["schemas"]["RepeatIn"] | null;
@@ -3348,6 +3354,9 @@ export interface components {
             description?: string | null;
             location?: components["schemas"]["LocationIn"] | null;
             occurred_at?: string | null;
+            /** @description Both set, or both `null` to clear. Only a plain expense or income (no split, cuota or recurring rule). */
+            original_amount?: string | null;
+            original_currency?: string | null;
             /** @description `null` clears the reminder; a new value must be in the future. */
             remind_at?: string | null;
             review_state?: string | null;
@@ -4568,6 +4577,15 @@ export interface components {
         SuggestOut: {
             /** @description `amount` in `to` at that day's rate, 2 decimals; null when no rate covers the pair (only CRC with USD/EUR does). */
             amount?: string | null;
+            /**
+             * @description CRC per 1 unit of the foreign currency, the one applied (the higher buy/sell going to CRC, the lower coming
+             *     from it); null with `amount`.
+             */
+            rate?: string | null;
+            /** @description `YYYY-MM-DD` of the rate used: the latest day on or before the requested one. */
+            rate_date?: string | null;
+            /** @description `bccr`, `hacienda`, `json` or `manual`: where that day's rate came from. */
+            source?: string | null;
         };
         SummaryOut: {
             /** @description Sorted by sum descending, then name. */

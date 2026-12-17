@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeftRight, CalendarClock, ChevronRight, CircleAlert, Paperclip, Sparkles, Users } from '@lucide/svelte';
+	import { ArrowLeftRight, CalendarClock, ChevronRight, CircleAlert, Paperclip, ReceiptText, Sparkles, Users } from '@lucide/svelte';
 	import type { Schemas } from '#lib/api.ts';
 	import { iconFor } from '#lib/categoryIcons.ts';
 	import { i18n, t } from '#lib/i18n.svelte.ts';
@@ -12,7 +12,9 @@
 	// A linked row (a budget's list) sits outside any day group and shares one category: description first, full date.
 	const name = $derived(href && entry.description ? entry.description : isTransfer ? (transfer ?? t('lists.transfer')) : entry.category ? (entry.category.original && entry.category.owner ? `${entry.category.original} · ${entry.category.owner}` : entry.category.name) : t('entries.no_category'));
 	const foreignCurrency = $derived(entry.currency !== entry.main_currency);
-	const foreign = $derived(foreignCurrency && entry.amount_main != null);
+	// What was charged, when it was in another currency than the account's; the "≈" is dropped when it is the main currency (same figure).
+	const charged = $derived(entry.original_amount && entry.original_currency ? formatMoney(entry.original_amount, entry.original_currency, i18n.lang) : '');
+	const foreign = $derived(foreignCurrency && entry.amount_main != null && entry.original_currency !== entry.main_currency);
 	const time = $derived(href ? entry.when : entry.time_known ? entry.when.split(' ')[1] : '');
 	const freq = $derived(entry.projection?.freq);
 </script>
@@ -31,6 +33,7 @@
 			{#if entry.shared}<span class="inline-flex text-muted"><Users class="size-4" aria-hidden="true" /><span class="sr-only">{t('entries.shared')}</span></span>{/if}
 		</span>
 		{#if entry.description && name !== entry.description}<span class="block truncate text-sm text-muted">{entry.description}</span>{/if}
+		{#if charged}<span data-testid="entry-charged" class="mt-0.5 inline-flex items-center gap-1 rounded-full bg-surface2 px-2 py-0.5 text-xs text-muted"><ReceiptText class="size-3.5" aria-hidden="true" /><span class="num">{t('lists.charged', { amount: charged })}</span></span>{/if}
 		{#if entry.planned || time}<span class="num block text-xs text-muted">{entry.planned ? entry.when : time}</span>{/if}
 		{#if entry.review_state !== 'none'}
 			<span class="mt-1 inline-flex items-center gap-1 rounded-full bg-budf/15 px-2 py-0.5 text-xs font-medium text-bud">
@@ -40,7 +43,7 @@
 	</span>
 	<span class="shrink-0 text-right">
 		<span class="num block font-semibold {entry.amount.startsWith('-') ? 'text-exp' : 'text-inc'}">{formatMoney(unsigned(entry.amount), entry.currency, i18n.lang)}</span>
-		{#if foreign}<span class="num block text-xs text-muted">≈ {formatMoney(unsigned(entry.amount_main!), entry.main_currency, i18n.lang)}</span>{:else if foreignCurrency}<span class="block text-xs text-muted">{t('lists.no_rate')}</span>{/if}
+		{#if foreign}<span class="num block text-xs text-muted">≈ {formatMoney(unsigned(entry.amount_main!), entry.main_currency, i18n.lang)}</span>{:else if foreignCurrency && entry.amount_main == null}<span class="block text-xs text-muted">{t('lists.no_rate')}</span>{/if}
 	</span>
 	{#if href}<ChevronRight class="mt-3 size-4 shrink-0 text-muted" aria-hidden="true" />{/if}
 </svelte:element>

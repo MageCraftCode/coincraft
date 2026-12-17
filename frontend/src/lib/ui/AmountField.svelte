@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ChevronDown, Lock } from '@lucide/svelte';
 	import { i18n } from '#lib/i18n.svelte.ts';
 	import { currencySymbol, keypadParts } from '#lib/money.ts';
 
@@ -14,8 +15,9 @@
 		readonly,
 		inputmode,
 		maxlength,
-		onfocus
-	}: { label: string; value: string; currency: string; line: string; tone: string; small?: boolean; caret?: boolean; invalid: boolean; readonly: boolean; inputmode: 'decimal' | 'none'; maxlength: number; onfocus?: () => void } = $props();
+		onfocus,
+		pill
+	}: { label: string; value: string; currency: string; line: string; tone: string; small?: boolean; caret?: boolean; invalid: boolean; readonly: boolean; inputmode: 'decimal' | 'none'; maxlength: number; onfocus?: () => void; pill?: { label: string; onclick: () => void; locked: boolean; why?: string } } = $props();
 	const display = $derived(keypadParts(value, i18n.lang));
 	// Text width in em at 0.66 em per digit (the widest common system fonts), group separators at half, decimals at two thirds of the size; the gap and caret are subtracted below as 1.25rem.
 	const em = $derived.by(() => {
@@ -44,5 +46,10 @@
 			{#if caret}<span class="h-8 w-0.5 self-center bg-acct" aria-hidden="true"></span>{/if}
 		</span>
 	</span>
-	<span data-testid="amount-currency" class="inline-flex min-h-10 items-center rounded-lg bg-surface2 px-3 text-sm font-semibold">{currency}</span>
+	{#if pill}
+		<!-- A locked pill stays focusable and says why (aria-describedby), as a disabled control would hide the reason. -->
+		<button type="button" data-testid="amount-currency" aria-label={pill.label} aria-haspopup={pill.locked ? undefined : 'dialog'} aria-disabled={pill.locked} aria-describedby={pill.why} onclick={() => !pill.locked && pill.onclick()} class="-my-0.5 inline-flex min-h-11 shrink-0 items-center rounded-lg bg-surface2 px-1.5 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-acc {pill.locked ? 'text-muted' : ''}">{currency}{#if pill.locked}<Lock class="size-3" aria-hidden="true" />{:else}<ChevronDown class="size-3 text-muted" aria-hidden="true" />{/if}</button>
+	{:else}
+		<span data-testid="amount-currency" class="inline-flex min-h-10 items-center rounded-lg bg-surface2 px-3 text-sm font-semibold">{currency}</span>
+	{/if}
 </div>

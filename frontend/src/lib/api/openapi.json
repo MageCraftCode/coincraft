@@ -9822,6 +9822,19 @@
           "occurred_at": {
             "type": "string"
           },
+          "original_amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was charged, in another currency than the account's (`amount` stays in the account's, calculated or\ncorrected by the client). Both or neither; not with `repeat` or `installments`."
+          },
+          "original_currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "remind_at": {
             "type": [
               "string",
@@ -10104,6 +10117,19 @@
             ]
           },
           "occurred_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "original_amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Both set, or both `null` to clear. Only a plain expense or income (no split, cuota or recurring rule)."
+          },
+          "original_currency": {
             "type": [
               "string",
               "null"
@@ -14069,6 +14095,27 @@
               "null"
             ],
             "description": "`amount` in `to` at that day's rate, 2 decimals; null when no rate covers the pair (only CRC with USD/EUR does)."
+          },
+          "rate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CRC per 1 unit of the foreign currency, the one applied (the higher buy/sell going to CRC, the lower coming\nfrom it); null with `amount`."
+          },
+          "rate_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD` of the rate used: the latest day on or before the requested one."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`bccr`, `hacienda`, `json` or `manual`: where that day's rate came from."
           }
         }
       },
