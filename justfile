@@ -59,6 +59,10 @@ audit:
 e2e:
     cd frontend && pnpm exec playwright test
 
+# Regenerates the book screenshots (see docs/book/src/contributing.md); same prerequisites as e2e.
+docs-shots dir="../docs/book/src/images":
+    cd frontend && DOCS_SHOTS={{dir}} pnpm exec playwright test docs-shots --project=desktop
+
 # Dev servers: backend on :8088, vite on :5173 proxying /api.
 dev-api:
     cd backend && cargo run
