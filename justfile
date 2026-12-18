@@ -61,7 +61,7 @@ e2e:
 
 # Regenerates the book screenshots (see docs/book/src/contributing.md); same prerequisites as e2e.
 docs-shots dir="../docs/book/src/images":
-    cd frontend && DOCS_SHOTS={{dir}} pnpm exec playwright test docs-shots --project=desktop
+    cd frontend && set -a && . ../.env && set +a && DOCS_SHOTS={{dir}} pnpm exec playwright test e2e/docs-shots.e2e.ts --project=desktop
 
 # Dev servers: backend on :8088, vite on :5173 proxying /api.
 dev-api:

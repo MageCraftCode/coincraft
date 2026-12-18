@@ -17,6 +17,7 @@ test.use({ timezoneId: 'America/Costa_Rica', locale: 'en-US', viewport: { width:
 const MAILBOX_PASSWORD = 'e2e fake app password';
 const FAKE_TOKEN = `cc_EXAMPLE_FAKE_TOKEN_${'0'.repeat(17)}`;
 const DEMO_USERS = ['lucia@example.test', 'marco@example.test', 'alex@example.com', 'sam@example.com', 'casey@example.com', 'jordan@example.com', 'riley@example.com'];
+let adminName: string | null = null; // the shared admin's own display name, put back at the end
 const FX_DAYS = ['2023-11-09', '2023-11-10'];
 
 const TODAY = crToday();
@@ -57,10 +58,12 @@ async function demoUser(page: Page, email: string, name: string, theme: 'dark' |
 }
 
 /** Mailbox from the fake source, active, with the card BAC ····1111 mapped to `account`. */
-async function connectMailbox(page: Page, address: string, account: Id) {
+async function connectMailbox(page: Page, address: string, account: Id, usdMailToo = false) {
 	await api(page, 'put', '/bank-import/source', { address, password: MAILBOX_PASSWORD, book_from: '2000-01-01' });
 	await api(page, 'post', '/bank-import/dry-run', {});
 	await api(page, 'put', '/bank-import/account-map', { bank: 'BAC', hint: 'card', digits: '1111', currency: 'CRC', account_id: account.id });
+	// the same card also mapped in USD to a colones account: its dollar mail waits as a currency mismatch (review-foreign.png)
+	if (usdMailToo) await api(page, 'put', '/bank-import/account-map', { bank: 'BAC', hint: 'card', digits: '1111', currency: 'USD', account_id: account.id });
 	await api(page, 'post', '/bank-import/activate', {});
 	await api(page, 'post', '/bank-import/run', {});
 }
@@ -86,6 +89,7 @@ test('documentation screenshots', async ({ page, context }, info) => {
 	} finally {
 		await loginAsAdmin(page).catch(() => undefined);
 		await api(page, 'patch', '/me', { theme: 'dark' }).catch(() => undefined);
+		sql(`UPDATE app_user SET display_name = ${adminName === null ? 'NULL' : `'${adminName.replaceAll("'", "''")}'`} WHERE email = '${ADMIN}'`);
 		cleanup();
 	}
 });
@@ -94,8 +98,15 @@ test('documentation screenshots', async ({ page, context }, info) => {
 async function adminScreens(page: Page) {
 	await makeUser(page, 'lucia@example.test');
 	await makeUser(page, 'marco@example.test');
+	// a handful of real sign-ins of one throwaway user is what the activity log shows: the shared admin's history is huge
+	for (let i = 0; i < 5; i++) await api(page, 'post', '/auth/login', { email: 'lucia@example.test', password: PW });
 	await loginAsAdmin(page);
-	await api(page, 'patch', '/me', { theme: 'light' });
+	const me = await api<{ display_name: string | null }>(page, 'get', '/me');
+	adminName = me.display_name;
+	await api(page, 'patch', '/me', { theme: 'light', display_name: 'Admin Demo' });
+	// leftover notices of the shared admin put a badge on the bell
+	const notes = await api<{ id: string }[] | { items: { id: string }[] }>(page, 'get', '/notifications');
+	for (const n of Array.isArray(notes) ? notes : notes.items) await api(page, 'post', `/notifications/${n.id}/read`);
 	const panel = page.getByRole('tabpanel', { name: 'Administration' });
 
 	await image('admin-policy.png', async () => {
@@ -107,9 +118,8 @@ async function adminScreens(page: Page) {
 		await page.goto('/settings?tab=admin&sub=log');
 		const log = page.getByRole('tabpanel', { name: 'Activity log' });
 		await expect(log.getByRole('heading', { name: 'Activity log' })).toBeVisible();
-		// only the admin's own rows: other runs leave events of users that no longer exist
-		const mine = await log.getByLabel('User').locator('option', { hasText: ADMIN.split('@')[0] }).first().getAttribute('value');
-		await log.getByLabel('User').selectOption(mine!);
+		const mine = await log.locator('#log-user').locator('option', { hasText: 'lucia' }).first().getAttribute('value');
+		await log.locator('#log-user').selectOption(mine!);
 		await expect(log.getByText('Sign-in', { exact: true }).filter({ visible: true }).first()).toBeVisible();
 		await snap(page, 'admin-activity.png');
 	});
@@ -279,7 +289,7 @@ async function mainScenes(page: Page) {
 	await rule(savings, salary, 'income', 'Salary Demo', '1450000', 10);
 	for (const [cat, name, limit] of [[groceries, 'Groceries', '300000'], [dining, 'Dining out', '80000'], [leisure, 'Leisure', '120000'], [transport, 'Transport', '40000']] as const)
 		await api(page, 'post', '/budgets', { name, category_id: cat.id, limit });
-	await connectMailbox(page, 'alex.demo+today@example.com', visa);
+	await connectMailbox(page, 'alex.demo+today@example.com', visa, true);
 
 	await image('overview.png', async () => {
 		await page.goto('/');
@@ -301,15 +311,14 @@ async function mainScenes(page: Page) {
 	});
 	await image('budgets.png', async () => {
 		await page.goto('/budgets');
-		const first = page.getByRole('article', { name: 'Groceries' });
-		await first.getByRole('button', { name: /^Show \d+ expenses?$/ }).click();
-		await expect(first.getByRole('link').first()).toBeVisible();
+		await expect(page.getByRole('article', { name: 'Groceries' })).toBeVisible();
 		await page.mouse.move(700, 880);
 		await snap(page, 'budgets.png');
 	});
 	await image('planning.png', async () => {
 		await page.goto('/planning');
-		await expect(page.getByText('Upcoming')).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Upcoming' })).toBeVisible();
+		await expect(page.getByText('No upcoming entries.')).toHaveCount(0);
 		await snap(page, 'planning.png');
 	});
 	await image('review.png', async () => {
@@ -348,6 +357,8 @@ async function mainScenes(page: Page) {
 		await sheet.getByRole('button', { name: 'Early payoff' }).click();
 		const payoff = page.getByRole('dialog', { name: 'Early payoff' });
 		await expect(payoff).toContainText('Future (3 to 12), 10 installments');
+		await expect(payoff.getByText(/^The plan is marked as paid/)).toBeVisible();
+		await page.waitForTimeout(1000); // the dialog finishes growing to its content
 		await image('installment-payoff.png', () => snap(page, 'installment-payoff.png'));
 		await payoff.getByRole('button', { name: 'Cancel' }).click();
 	});
@@ -437,6 +448,7 @@ async function mainScenes(page: Page) {
 		await dialog.getByLabel('Amount').fill('512000');
 		await dialog.getByRole('switch', { name: 'Pay in installments' }).click();
 		await expect(dialog.getByRole('status')).toContainText('12 × ₡42,666.67');
+		await dialog.getByRole('status').scrollIntoViewIfNeeded(); // the installments preview above the save button
 		await snap(page, 'mobile-installment-new.png');
 	});
 	await desktop(page);
