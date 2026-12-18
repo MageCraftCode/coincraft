@@ -430,6 +430,7 @@ struct Version {
 
 /// Month states of each budget up to `until` (a first of month). Without carry-over a month does
 /// not depend on earlier ones, so the chain starts at `since` instead of the budget's start.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn compute(
     tx: &mut sqlx::PgConnection,
     tz: &str,
@@ -438,6 +439,7 @@ pub(crate) async fn compute(
     bs: &[Budget],
     months: std::ops::RangeInclusive<Date>,
     include_planned: bool,
+    own_accounts_only: bool,
 ) -> Result<Vec<Computed>, AppError> {
     let (since, until) = months.into_inner();
     let ids: Vec<Uuid> = bs.iter().map(|b| b.id).collect();
@@ -534,6 +536,10 @@ pub(crate) async fn compute(
             )
             .await?,
         );
+    }
+    if own_accounts_only {
+        // a recipient gets the owner's own accounts, not those a third user shared with the owner
+        entries.retain(|e| !e.shared);
     }
     let overrides = sqlx::query!(
         "SELECT budget_id, month, amount FROM budget_carry_override WHERE budget_id = ANY($1)",
@@ -815,7 +821,8 @@ async fn shared_rows(
                 for id in &wanted {
                     bs.extend(load(&mut *c, Some(*id)).await?);
                 }
-                let comp = compute(&mut *c, &tz, start_day, now, &bs, months, planned).await?;
+                let comp =
+                    compute(&mut *c, &tz, start_day, now, &bs, months, planned, true).await?;
                 Ok(bs.into_iter().zip(comp).collect::<Vec<_>>())
             })
         })
@@ -880,6 +887,7 @@ async fn gather(
         &bs,
         plus_months(month, -back)?..=month,
         q.include_planned.unwrap_or(false),
+        false,
     )
     .await?;
     let mut rows: Vec<Row> = bs
@@ -2575,6 +2583,60 @@ mod tests {
                 total["shared_count"].as_u64()
             ),
             (Some(1), Some(1))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_gets_only_the_owners_own_accounts(pool: PgPool) {
+        let (app, _, o, v, id, _) = shared_setup(pool).await;
+        // a third user shares an account (with spending in the budget's category) with the owner
+        let c = Auth::Cookie(testutil::login(app.clone(), "editor@x.io", testutil::PW).await);
+        let cat = ok(
+            &app,
+            &c,
+            Method::POST,
+            "/api/categories",
+            Some(json!({"name": "comida", "kind": "expense"})),
+        )
+        .await["id"]
+            .clone();
+        let body = json!({"name": "Tercero", "currency": "CRC"});
+        let acc = ok(&app, &c, Method::POST, "/api/accounts", Some(body)).await["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let body = json!({"account_id": acc, "kind": "expense", "amount": "500", "category_id": cat,
+                          "occurred_at": "2026-10-21T12:00:00-06:00", "idempotency_key": "third"});
+        ok(&app, &c, Method::POST, "/api/entries", Some(body)).await;
+        let put = Some(json!({"email": "owner@x.io", "permission": "view"}));
+        let uri = format!("/api/accounts/{acc}/shares");
+        ok(&app, &c, Method::PUT, &uri, put).await;
+        let mine = month(&app, &o, &id, "2026-10").await;
+        assert_eq!(mine["spent"], "1800.00");
+        let theirs = month(&app, &v, &id, "2026-10").await;
+        assert_eq!(theirs["spent"], "1300.00");
+        assert_eq!(theirs["expense_count"], 2);
+        let days: Decimal = theirs["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["spent"].as_str().unwrap().parse::<Decimal>().unwrap())
+            .sum();
+        assert_eq!(days, Decimal::from(1300));
+        let last = theirs["history"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
+        assert_eq!(last["spent"], "1300.00");
+        let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
+        let rows = ok(&app, &v, Method::GET, &uri, None).await;
+        assert_eq!(rows["hidden"]["count"], 1);
+        let uri = "/api/budgets/total?month=2026-10";
+        assert_eq!(
+            ok(&app, &v, Method::GET, uri, None).await["spent"],
+            "1300.00"
         );
     }
 
