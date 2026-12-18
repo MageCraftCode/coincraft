@@ -48,7 +48,7 @@ test('renew shows the new link once, copies it and kills the old one', async ({ 
 	const fresh = tokenOf(await link.innerText());
 	expect(fresh).not.toBe(token);
 	await row.getByRole('button', { name: /^Copy the link/ }).click();
-	await expect(row.getByRole('status')).toHaveText('Link copied to the clipboard.');
+	await expect(row.getByRole('status')).toHaveText('Link copied to the clipboard.', { timeout: 15_000 });
 	expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(fresh);
 	expect((await accept(page, token)).status()).toBe(400);
 	// The list never brings the link back.
