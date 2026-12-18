@@ -14,6 +14,8 @@ ENV SQLX_OFFLINE=true
 ARG COINCRAFT_COMMIT=dev
 ENV COINCRAFT_COMMIT=$COINCRAFT_COMMIT
 WORKDIR /src/backend
+# build.rs embeds the installed version's section (../CHANGELOG.md) for the About tab.
+COPY CHANGELOG.md /src/CHANGELOG.md
 COPY backend/ ./
 RUN cargo build --release --locked --bins
 

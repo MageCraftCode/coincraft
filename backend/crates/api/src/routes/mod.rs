@@ -1,3 +1,4 @@
+pub mod about;
 pub mod accounts;
 pub mod admin;
 pub mod admin_users;

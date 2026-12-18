@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.budget_id AS \"budget_id!\", pw_budget_owner(s.budget_id) AS owner_id\n           FROM budget_share s WHERE s.user_id = pw_uid() AND ($1::uuid IS NULL OR s.budget_id = $1)\n           ORDER BY s.created_at, s.budget_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "budget_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "budget_share",
+            "name": "budget_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "90ff67804130432c92291494ac743defb02d014dd34efcc69d183c523351394a"
+}

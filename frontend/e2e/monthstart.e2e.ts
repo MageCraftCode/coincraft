@@ -67,9 +67,9 @@ test('budgets_show_the_period_line', async ({ page }, info) => {
 	await send(page, info, 'post', '/api/budgets', { name: 'E2E ms budget', category_id: cat.id, limit: '1000', start_month: labelOf(crToday(), 15) });
 	await page.goto('/budgets');
 	await expect(page.getByTestId('budgets-period')).toContainText(/15 \w+ – 14 \w+/);
-	const card = page.getByRole('button', { name: 'E2E ms budget' });
+	const card = page.getByRole('article', { name: 'E2E ms budget' });
 	await expect(card).toContainText(/15 \w+ – 14 \w+/);
-	await card.click();
+	await card.getByRole('button', { name: 'Show history' }).click();
 	await expect(page.getByTestId('month-divider')).toHaveCount(1);
 });
 

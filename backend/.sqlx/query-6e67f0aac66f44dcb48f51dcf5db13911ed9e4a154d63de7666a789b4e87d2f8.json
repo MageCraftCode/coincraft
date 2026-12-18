@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE budget SET name = COALESCE($2, name), category_id = COALESCE($3, category_id),\n                account_ids = CASE WHEN $4 THEN $5 ELSE account_ids END, carry = COALESCE($6, carry),\n                period_kind = $7, range_from = $8, range_to = $9, months = $10, start_month = $11\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Bool",
+        "Text",
+        "Date",
+        "Date",
+        "TextArray",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6e67f0aac66f44dcb48f51dcf5db13911ed9e4a154d63de7666a789b4e87d2f8"
+}

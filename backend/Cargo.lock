@@ -177,7 +177,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auth"
-version = "2026.12.2"
+version = "2026.12.3"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -286,7 +286,7 @@ dependencies = [
 
 [[package]]
 name = "bank_mail"
-version = "2026.12.2"
+version = "2026.12.3"
 dependencies = [
  "base64 0.22.1",
  "mail-parser",
@@ -630,7 +630,7 @@ dependencies = [
 
 [[package]]
 name = "coincraft"
-version = "2026.12.2"
+version = "2026.12.3"
 dependencies = [
  "aes-gcm",
  "auth",
@@ -1084,9 +1084,9 @@ checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "ecdsa"
-version = "0.17.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c0681a4fc24c767085329728d8dfba959af91228aa4610cca4f8ce317ba46ae0"
+checksum = "b31635845eb6b8be1cc614f7362b617641f5cac177e88da15cc759461c832d53"
 dependencies = [
  "der 0.8.3",
  "digest 0.11.3",
@@ -1155,9 +1155,9 @@ dependencies = [
 
 [[package]]
 name = "email-encoding"
-version = "0.4.3"
+version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f690ae2169f2ceb3f45b28b6fcd8fa16839f2f5c8818546774b9425f5f71004"
+checksum = "3a39e1f97267413d1585683852a5abb1dd99046e53ad175512f193565a1edc2b"
 dependencies = [
  "base64 0.23.1",
  "memchr",
@@ -1801,7 +1801,7 @@ dependencies = [
 
 [[package]]
 name = "import_ext"
-version = "2026.12.2"
+version = "2026.12.3"
 dependencies = [
  "rust_decimal",
  "serde",
@@ -2015,9 +2015,9 @@ dependencies = [
 
 [[package]]
 name = "lettre"
-version = "0.11.24"
+version = "0.11.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f294f3d7cdb313e578acef7d7727d4e8d897e0fcd0d6d58c19959cec95073f19"
+checksum = "35263186e88019728d6587ceb8f70b0ce8fd1b9eb53de5b0707fbf9aecff237e"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -4101,7 +4101,7 @@ checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vault"
-version = "2026.12.2"
+version = "2026.12.3"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",

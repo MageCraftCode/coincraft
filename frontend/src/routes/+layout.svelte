@@ -3,6 +3,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import { i18n } from '#lib/i18n.svelte.ts';
 	import { announce } from '#lib/announce.svelte.ts';
+	import { toast } from '#lib/toast.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { resetNotices } from '#lib/notifications.svelte.ts';
 	import { resetSummary } from '#lib/summary.svelte.ts';
@@ -42,3 +43,4 @@
 {@render children()}
 <!-- aria-live without role=status: an always-present status node would clash with every page that has its own -->
 <div aria-live="polite" class="sr-only">{announce.text}</div>
+{#if toast.text}<p role="status" data-testid="toast" class="num fixed inset-x-4 bottom-4 z-[60] rounded-xl border border-inc/50 bg-surface p-3 text-sm font-medium shadow-2xl sm:inset-x-auto sm:right-6 sm:bottom-6 sm:max-w-md">{toast.text}</p>{/if}

@@ -45,7 +45,7 @@
 	const KNOWN = new Set([
 		'sign_in', 'sign_in_failed', 'sign_out',
 		'oidc_account_created', 'oidc_linked', 'oidc_unlinked', 'oidc_deleted_identity_cleared',
-		'password_changed', 'email_changed', 'totp_enabled', 'totp_disabled', 'totp_disabled_by_operator', 'recovery_regenerated', 'trusted_device_added', 'trusted_device_removed', 'token_created', 'token_revoked', 'purge_movements', 'purge_account', 'purge_user', 'admin_user_disabled', 'admin_user_enabled', 'admin_reset_link', 'admin_user_deleted', 'admin_accounts_transferred', 'admin_policy_changed', 'bank_import_connected', 'bank_import_disconnected', 'mcp_write', 'oauth_grant_created', 'oauth_grant_revoked'
+		'password_changed', 'email_changed', 'totp_enabled', 'totp_disabled', 'totp_disabled_by_operator', 'recovery_regenerated', 'trusted_device_added', 'trusted_device_removed', 'token_created', 'token_revoked', 'purge_movements', 'purge_account', 'purge_user', 'admin_user_disabled', 'admin_user_enabled', 'admin_reset_link', 'admin_user_deleted', 'admin_accounts_transferred', 'admin_policy_changed', 'admin_invite_created', 'admin_invite_renewed', 'admin_invite_revoked', 'bank_import_connected', 'bank_import_disconnected', 'mcp_write', 'oauth_grant_created', 'oauth_grant_revoked'
 	]);
 	const label = (k: string) => (KNOWN.has(k) ? t(`ev.${k}` as Key) : k);
 

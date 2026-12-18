@@ -327,6 +327,14 @@ pub async fn convert(
         return Err(AppError::Conflict("split_entry"));
     }
     split(t.amount.abs(), r.installments)?;
+    // Cuotas are in the account's currency: the original the form set is dropped (an imported one in another currency stays).
+    sqlx::query!(
+        "UPDATE entry SET original_amount = NULL, original_currency = NULL
+         WHERE id = $1 AND original_currency IN ('CRC', 'USD', 'EUR')",
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
     let plan = attach(&mut tx, &u, id, r.installments, first, &r.idempotency_key)
         .await?
         .ok_or(AppError::Internal)?;

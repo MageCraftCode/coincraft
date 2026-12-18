@@ -21,9 +21,11 @@
 		selectedTag = $state<string | null>(null),
 		version = $state(0),
 		loading = $state(true),
+		slow = $state(false),
 		error = $state('');
 	let latest = 0,
-		shownRange = '';
+		shownRange = '',
+		slowTimer: ReturnType<typeof setTimeout> | undefined;
 	const expense = $derived(kind === 'expense');
 	const NIL_ID = '00000000-0000-0000-0000-000000000000';
 	const catById = $derived(new Map(categories.map((category) => [category.id, category])));
@@ -70,6 +72,10 @@
 		if (!period.month && !period.from) return;
 		const mine = ++latest;
 		loading = true;
+		// The stale figures are hidden at once; the loader only appears after a delay so a fast response does not flash it.
+		slow = false;
+		clearTimeout(slowTimer);
+		slowTimer = setTimeout(() => (slow = mine === latest), 200);
 		try {
 			const data = await ok(client.GET('/graphs', { params: { query: { kind, ...rangeQuery(), ...(category ? { category } : {}) } } }));
 			if (mine !== latest) return;
@@ -79,7 +85,11 @@
 			if (mine !== latest) return;
 			error = errorText(codeOf(err));
 		} finally {
-			if (mine === latest) loading = false;
+			if (mine === latest) {
+				loading = false;
+				slow = false;
+				clearTimeout(slowTimer);
+			}
 		}
 	}
 	function select(category: Schemas['SliceOut']) {
@@ -115,6 +125,7 @@
 		}
 		void load(category);
 	});
+	$effect(() => () => clearTimeout(slowTimer));
 	$effect(() => {
 		void ok(client.GET('/categories')).then((items) => (categories = items)).catch(() => (categories = []));
 	});
@@ -122,11 +133,16 @@
 
 <Shell title={t(expense ? 'nav.expense_graphs' : 'nav.income_graphs')} period>
 	<div class="mx-auto max-w-5xl space-y-4 p-4 pb-24 lg:p-8">
-		{#if error && !graph}
-			<div><p role="alert" class="text-exp">{error}</p><button type="button" class="mt-3 min-h-11 rounded-lg px-3 text-sm font-semibold text-acct hover:bg-surface2" onclick={() => void load(selected)}>{t('common.retry')}</button></div>
-		{:else if !graph}<Loader size="lg" label={t('common.loading')} />
+		{#if error}
+			<div><p role="alert" class="text-exp">{error}</p><button type="button" aria-busy={loading} class="mt-3 min-h-11 rounded-lg px-3 text-sm font-semibold text-acct hover:bg-surface2" onclick={() => void load(selected)}>{t('common.retry')}</button></div>
+		{/if}
+		{#if !graph}
+			{#if !error || loading}<Loader size="lg" label={t('common.loading')} />{/if}
 		{:else}
-			{#if error}<p role="alert" class="mb-3 text-exp">{error}</p>{/if}
+			<!-- invisible keeps the size, so nothing jumps while the previous figures are not shown as current -->
+			<div class="relative" aria-busy={loading}>
+			{#if slow}<div class="absolute inset-x-0 top-0 z-10 flex justify-center pt-10"><Loader label={t('common.loading')} /></div>{/if}
+			<div class="space-y-4" class:invisible={loading} class:hidden={!!error && !loading}>
 			<section aria-label={t('graphs.categories')} class="rounded-xl border border-line/60 bg-surface p-4">
 				{#if graph.categories.length}
 					<div class="flex flex-col gap-5 sm:flex-row sm:items-center">
@@ -159,6 +175,8 @@
 				</div>
 				<section aria-label={t('graphs.monthly')} class="rounded-xl border border-line/60 bg-surface p-4"><h2 class="mb-3 font-semibold">{t('graphs.monthly')}</h2><MonthBars months={graph.months} currency={graph.currency} lang={i18n.lang} {kind} label={t('graphs.monthly')} /></section>
 			{/if}
+			</div>
+			</div>
 			<Movements {kind} category={selected} tag={selectedTag} {categories} categoryName={detailName} {tagName} {version} missingRate={graph?.missing_rate ?? 0} onclearcategory={reset} oncleartag={() => (selectedTag = null)} onchanged={changed} />
 		{/if}
 	</div>

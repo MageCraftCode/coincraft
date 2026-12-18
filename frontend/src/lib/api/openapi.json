@@ -6,9 +6,35 @@
     "license": {
       "name": ""
     },
-    "version": "2026.12.2"
+    "version": "2026.12.3"
   },
   "paths": {
+    "/about": {
+      "get": {
+        "operationId": "get_about",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AboutOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/accounts": {
       "get": {
         "operationId": "get_accounts",
@@ -724,6 +750,7 @@
     },
     "/admin/invites/{id}": {
       "delete": {
+        "summary": "Revokes an unused invite. A used one stays as the record of who joined, so it is not found here.",
         "operationId": "delete_admin_invites_id",
         "parameters": [
           {
@@ -742,6 +769,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/invites/{id}/renew": {
+      "post": {
+        "summary": "Rotates the token of an unused invite (open or expired) and gives it a fresh 7 days. The old link\nstops working at once; the new one is shown once, like on create.",
+        "operationId": "post_admin_invites_id_renew",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
                 }
               }
             }
@@ -2853,6 +2918,53 @@
         }
       }
     },
+    "/budgets/total": {
+      "get": {
+        "summary": "`GET /api/budgets/total?month=`: spent against available over the budgets the list shows, in the\nviewer's main currency (a shared budget in another currency at the latest rate).",
+        "operationId": "get_budgets_total",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`: the financial period starting in that month; the current period when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned expenses in period spending.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetTotalOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/budgets/{id}": {
       "get": {
         "summary": "`GET /api/budgets/{id}?month=`: the month plus its days and 12 months of history.",
@@ -3025,6 +3137,196 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budgets/{id}/expenses": {
+      "get": {
+        "summary": "`GET /api/budgets/{id}/expenses?month=`: the entries counted in that month's `spent`, newest first.",
+        "operationId": "get_budgets_id_expenses",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM`: the financial period starting in that month; the current period when absent.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_planned",
+            "in": "query",
+            "description": "Include planned expenses in period spending.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetExpensesOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budgets/{id}/shares": {
+      "get": {
+        "summary": "`GET /api/budgets/{id}/shares`: who the owner shared the budget with.",
+        "operationId": "get_budgets_id_shares",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BudgetShareOut"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "`PUT /api/budgets/{id}/shares`: grant a read-only view to the user with that email (again: no change).",
+        "operationId": "put_budgets_id_shares",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BudgetShareReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetShareOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/budgets/{id}/shares/{user_id}": {
+      "delete": {
+        "summary": "`DELETE /api/budgets/{id}/shares/{user_id}`: revoke at once.",
+        "operationId": "delete_budgets_id_shares_user_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -3424,6 +3726,42 @@
       }
     },
     "/entries/{id}": {
+      "get": {
+        "summary": "`GET /api/entries/{id}`: one entry, for links that point outside the listed period.",
+        "operationId": "get_entries_id",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntryOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "summary": "`DELETE /api/entries/{id}`: a transfer leg takes its pair along. A pair the caller can't\nwrite stays, one-sided, only when the caller owns this leg's account (else 403); a split\nparent takes its parts; a part alone ⇒ 409.",
         "operationId": "delete_entries_id",
@@ -3580,6 +3918,57 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entries/{id}/convert-to-transfer": {
+      "post": {
+        "summary": "`POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,\nkeeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are\ndropped (a transfer has none). 201 converted; an entry that already is a transfer gets 409 `already_transfer`\nand nothing changes.",
+        "operationId": "post_entries_id_convert_to_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConvertToTransferIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Already a transfer: nothing changed"
           },
           "default": {
             "description": "Error: `code` is stable, `message` is English text",
@@ -7024,6 +7413,68 @@
         }
       }
     },
+    "/transfers/suggest": {
+      "get": {
+        "summary": "`GET /api/transfers/suggest`: the received amount a cross-currency transfer would get at the day's rate.",
+        "operationId": "get_transfers_suggest",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amount",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "description": "`YYYY-MM-DD`, Costa Rica date; the latest rate on or before it is used.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestOut"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error: `code` is stable, `message` is English text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/transfers/{id}": {
       "patch": {
         "summary": "`PATCH /api/transfers/{leg}`: either leg addresses the pair; both change in one tx.\n`amount` is the outgoing side, `amount_to` the incoming one (same rules as create).",
@@ -7075,6 +7526,56 @@
   },
   "components": {
     "schemas": {
+      "AboutOut": {
+        "type": "object",
+        "required": [
+          "version",
+          "commit",
+          "build_date",
+          "database",
+          "checked_at",
+          "docs_url",
+          "repo_url"
+        ],
+        "properties": {
+          "build_date": {
+            "type": "string",
+            "description": "`dd/MM/yy HH:mm` in the user's timezone."
+          },
+          "checked_at": {
+            "type": "string",
+            "description": "`dd/MM/yy HH:mm` in the user's timezone: when the database was checked."
+          },
+          "commit": {
+            "type": "string",
+            "description": "Build commit (`git describe` at build time, or `dev`)."
+          },
+          "database": {
+            "type": "string",
+            "description": "`ok` or `failing`."
+          },
+          "docs_url": {
+            "type": "string"
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Notes",
+                "description": "The installed version's CHANGELOG section; none for a build without one (an unreleased version)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repo_url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "AcceptReq": {
         "type": "object",
         "required": [
@@ -7982,6 +8483,32 @@
           }
         ]
       },
+      "BudgetExpensesOut": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "hidden": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HiddenOut",
+                "description": "A shared budget's expenses on accounts the viewer cannot see: how many and their sum, nothing else."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "description": "The counted expenses the viewer can see, newest first."
+          }
+        }
+      },
       "BudgetIn": {
         "type": "object",
         "required": [
@@ -8019,8 +8546,42 @@
             "type": "string",
             "description": "Monthly limit, 0 or more."
           },
+          "months": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "`YYYY-MM` financial months, 1 to 24: required with `months`."
+          },
           "name": {
             "type": "string"
+          },
+          "period_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeriodKind",
+                "description": "`every` (default), `range` or `months`. A range ignores `start_month` and `carry`; with `months`\nthe limit applies to each chosen month."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "range_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`, inclusive local dates: required with `range`."
+          },
+          "range_to": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "start_month": {
             "type": [
@@ -8079,7 +8640,14 @@
           "spent",
           "left",
           "percent",
-          "status"
+          "status",
+          "expense_count",
+          "currency",
+          "shared",
+          "period_kind",
+          "months",
+          "state",
+          "counts_in_total"
         ],
         "properties": {
           "available": {
@@ -8092,6 +8660,19 @@
           },
           "category": {
             "$ref": "#/components/schemas/CategoryRef"
+          },
+          "counts_in_total": {
+            "type": "boolean",
+            "description": "Whether the budget adds to the overall total of the viewed month."
+          },
+          "currency": {
+            "type": "string",
+            "description": "The currency of every amount: the owner's main currency."
+          },
+          "expense_count": {
+            "type": "integer",
+            "description": "Expenses counted in `spent` this month: the rows of `GET /budgets/{id}/expenses` plus, on a shared\nbudget, the ones on accounts the viewer cannot see.",
+            "minimum": 0
           },
           "from": {
             "type": "string",
@@ -8108,16 +8689,61 @@
           "limit": {
             "type": "string"
           },
+          "months": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`YYYY-MM` labels of the chosen financial months; empty unless `period_kind` is `months`."
+          },
           "name": {
             "type": "string"
+          },
+          "owner_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owner's display name on a shared budget; null when they set none (never their email)."
           },
           "percent": {
             "type": "integer",
             "format": "int64",
             "description": "Whole percent of `available` spent."
           },
+          "period_kind": {
+            "$ref": "#/components/schemas/PeriodKind"
+          },
+          "range_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`, inclusive local dates of a range budget."
+          },
+          "range_to": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Someone else owns it and shared it with the viewer, read-only."
+          },
           "spent": {
             "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PhaseOut",
+            "description": "Where the budget stands in the viewed month. Not `active`: the numbers shown are those of its\nlast period (or its limit with nothing spent when it has not started)."
+          },
+          "state_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD`: the start of an upcoming budget, the end of an ended one (the first of the\nmonth for selected months), the next chosen month when `between`."
           },
           "status": {
             "$ref": "#/components/schemas/Status"
@@ -8161,7 +8787,39 @@
             ],
             "description": "New limit from the current month on; earlier months keep theirs."
           },
+          "months": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PeriodKind",
+                "description": "Replaces the whole period with these fields (as on create); absent = unchanged. A new period\nrestarts the budget's history: its limit versions collapse into the current limit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "range_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "range_to": {
             "type": [
               "string",
               "null"
@@ -8169,6 +8827,132 @@
           }
         },
         "additionalProperties": false
+      },
+      "BudgetRateOut": {
+        "type": "object",
+        "required": [
+          "currency",
+          "rate",
+          "source",
+          "date"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "description": "`dd/MM/yy`: the rate's day, or the entry's for a rate typed on it."
+          },
+          "rate": {
+            "type": "string",
+            "description": "Colones per unit of `currency`, as applied."
+          },
+          "source": {
+            "type": "string",
+            "description": "`bccr`, `json`, `hacienda` or `manual` (the rate table's, or typed on the entry)."
+          }
+        }
+      },
+      "BudgetShareOut": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "display_name"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "BudgetShareReq": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BudgetTotalOut": {
+        "type": "object",
+        "description": "All of the month's budgets added up, in the viewer's main currency.",
+        "required": [
+          "spent",
+          "available",
+          "left",
+          "percent",
+          "status",
+          "budget_count",
+          "over_count",
+          "shared_count",
+          "outside_count",
+          "deferred",
+          "rates"
+        ],
+        "properties": {
+          "available": {
+            "type": "string"
+          },
+          "budget_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deferred": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeferredOut"
+            },
+            "description": "Range budgets active in the viewed month whose total is added in the month they end instead."
+          },
+          "left": {
+            "type": "string",
+            "description": "`available - spent`, negative when overspent."
+          },
+          "outside_count": {
+            "type": "integer",
+            "description": "Budgets of the list that are not active in the viewed month and so are left out.",
+            "minimum": 0
+          },
+          "over_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BudgetRateOut"
+            },
+            "description": "The rates behind the foreign-currency expenses counted this month; empty without any. Each\nexpense converts at its own date's rate, so this is the newest one per currency and source."
+          },
+          "shared_count": {
+            "type": "integer",
+            "description": "How many of the budgets are shared with the viewer.",
+            "minimum": 0
+          },
+          "spent": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
       },
       "CarryIn": {
         "type": "object",
@@ -8520,6 +9304,26 @@
         },
         "additionalProperties": false
       },
+      "ConvertToTransferIn": {
+        "type": "object",
+        "required": [
+          "to_account"
+        ],
+        "properties": {
+          "amount_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when the destination's currency differs from the entry's; else it may only repeat the amount."
+          },
+          "to_account": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      },
       "CountsOut": {
         "type": "object",
         "required": [
@@ -8693,6 +9497,22 @@
               "type": "string"
             },
             "description": "Chosen permissions; `read` is always added."
+          }
+        }
+      },
+      "DeferredOut": {
+        "type": "object",
+        "required": [
+          "name",
+          "month"
+        ],
+        "properties": {
+          "month": {
+            "type": "string",
+            "description": "`YYYY-MM`: the month whose total includes it."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -9041,6 +9861,19 @@
           "occurred_at": {
             "type": "string"
           },
+          "original_amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was charged, in another currency than the account's (`amount` stays in the account's, calculated or\ncorrected by the client). Both or neither; not with `repeat` or `installments`."
+          },
+          "original_currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "remind_at": {
             "type": [
               "string",
@@ -9323,6 +10156,19 @@
             ]
           },
           "occurred_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "original_amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Both set, or both `null` to clear. Only a plain expense or income (no split, cuota or recurring rule)."
+          },
+          "original_currency": {
             "type": [
               "string",
               "null"
@@ -9922,6 +10768,27 @@
           }
         }
       },
+      "HiddenOut": {
+        "type": "object",
+        "required": [
+          "count",
+          "amount",
+          "currency"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "description": "Their sum in the budget's currency, 2 decimals."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "currency": {
+            "type": "string"
+          }
+        }
+      },
       "HintOut": {
         "type": "object",
         "required": [
@@ -9964,9 +10831,14 @@
         "required": [
           "domain",
           "subject",
+          "built_in_format",
           "matches"
         ],
         "properties": {
+          "built_in_format": {
+            "type": "boolean",
+            "description": "The sender and subject belong to a built-in bank format: such mail is never ignored, it stays in Review."
+          },
           "domain": {
             "type": "string"
           },
@@ -10089,15 +10961,28 @@
       },
       "InviteRow": {
         "type": "object",
+        "description": "No link here: the token is stored only as a hash, so a link can only be shown when created or renewed.",
         "required": [
           "id",
           "created",
           "expires",
-          "used"
+          "used",
+          "expired"
         ],
         "properties": {
           "created": {
             "type": "string"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the admin who created it; only set when the instance has more than one admin."
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Unused and past its expiry."
           },
           "expires": {
             "type": "string"
@@ -10928,6 +11813,45 @@
           }
         }
       },
+      "NoteGroup": {
+        "type": "object",
+        "required": [
+          "kind",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Plain text; only `**bold**` and `` `code` `` marks remain. English."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`added`, `changed`, `deprecated`, `removed`, `fixed` or `security`."
+          }
+        }
+      },
+      "Notes": {
+        "type": "object",
+        "required": [
+          "released",
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NoteGroup"
+            }
+          },
+          "released": {
+            "type": "string",
+            "description": "`dd/MM/yy`."
+          }
+        }
+      },
       "NotificationOut": {
         "type": "object",
         "required": [
@@ -11381,6 +12305,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "PeriodKind": {
+        "type": "string",
+        "enum": [
+          "every",
+          "range",
+          "months"
+        ]
+      },
+      "PhaseOut": {
+        "type": "string",
+        "enum": [
+          "active",
+          "upcoming",
+          "ended",
+          "between"
+        ]
       },
       "PlanMonthOut": {
         "type": "object",
@@ -13199,6 +14140,39 @@
           },
           "p256dh": {
             "type": "string"
+          }
+        }
+      },
+      "SuggestOut": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`amount` in `to` at that day's rate, 2 decimals; null when no rate covers the pair (only CRC with USD/EUR does)."
+          },
+          "rate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "CRC per 1 unit of the foreign currency, the one applied (the higher buy/sell going to CRC, the lower coming\nfrom it); null with `amount`."
+          },
+          "rate_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`YYYY-MM-DD` of the rate used: the latest day on or before the requested one."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`bccr`, `hacienda`, `json` or `manual`: where that day's rate came from."
           }
         }
       },

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM invite WHERE id = $1",
+  "query": "DELETE FROM budget_carry_override WHERE budget_id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "203277c46c2fe2eca059f21f7c5186cf7bdd6b3297ecd67d8fb49df536ea6fa7"
+  "hash": "47bd1aa1b52cbb3a0db8bc32c563e994b8f0fb1ccc72fbe57c3024b564052800"
 }

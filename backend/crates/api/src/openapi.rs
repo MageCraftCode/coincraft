@@ -9,9 +9,9 @@ use utoipa_axum::router::OpenApiRouter;
 /// handlers, so the router is the spec.
 pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
     use routes::{
-        accounts, admin, admin_users, attachments, audit, auth, bank_import, bank_pattern, budgets,
-        categories, channels, entries, exports, graphs, import, installments, instance, llm,
-        locations, notifications, planning, purge, rules, summary, totp, transfers,
+        about, accounts, admin, admin_users, attachments, audit, auth, bank_import, bank_pattern,
+        budgets, categories, channels, entries, exports, graphs, import, installments, instance,
+        llm, locations, notifications, planning, purge, rules, summary, totp, transfers,
     };
     use utoipa_axum::routes as r;
     let upload = OpenApiRouter::new()
@@ -19,6 +19,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .layer(DefaultBodyLimit::max(files::MAX_BYTES + 64 * 1024));
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .routes(r!(crate::health))
+        .routes(r!(about::about))
         .routes(r!(auth::login))
         .routes(r!(oidc::status))
         .routes(r!(oidc::start))
@@ -74,7 +75,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(locations::locations))
         .routes(r!(entries::list, entries::create))
         .routes(r!(entries::projected))
-        .routes(r!(entries::update, entries::delete))
+        .routes(r!(entries::get_one, entries::update, entries::delete))
         .routes(r!(entries::put_split, entries::delete_split))
         .routes(r!(entries::unlink_rule))
         .routes(r!(installments::convert))
@@ -89,7 +90,11 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(exports::delete))
         .routes(r!(budgets::list, budgets::create))
         .routes(r!(budgets::hint))
+        .routes(r!(budgets::total))
+        .routes(r!(budgets::expenses))
         .routes(r!(budgets::get_one, budgets::update, budgets::delete))
+        .routes(r!(budgets::shares, budgets::put_share))
+        .routes(r!(budgets::delete_share))
         .routes(r!(budgets::put_carry))
         .routes(r!(
             bank_import::get_source,
@@ -155,6 +160,8 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(notifications::dismiss))
         .routes(r!(transfers::create))
         .routes(r!(transfers::update))
+        .routes(r!(transfers::convert))
+        .routes(r!(transfers::suggest))
         .routes(r!(secrets::settings))
         .routes(r!(secrets::put_fx, secrets::delete_fx))
         .routes(r!(admin::fx_status))
@@ -164,6 +171,7 @@ pub(crate) fn api_routes() -> OpenApiRouter<AppState> {
         .routes(r!(admin::accept_invite))
         .routes(r!(admin::list_invites, admin::create_invite))
         .routes(r!(admin::delete_invite))
+        .routes(r!(admin::renew_invite))
         .routes(r!(admin::list_users))
         .routes(r!(audit::list))
         .routes(r!(admin_users::preview))
@@ -245,6 +253,7 @@ mod tests {
     fn spec_covers_every_route() {
         let want: BTreeSet<(&str, &str)> = [
             ("get", "/health"),
+            ("get", "/about"),
             ("post", "/auth/login"),
             ("get", "/auth/oidc"),
             ("post", "/auth/oidc/start"),
@@ -289,6 +298,9 @@ mod tests {
             ("get", "/accounts/{id}/shares"),
             ("put", "/accounts/{id}/shares"),
             ("delete", "/accounts/{id}/shares/{user_id}"),
+            ("get", "/budgets/{id}/shares"),
+            ("put", "/budgets/{id}/shares"),
+            ("delete", "/budgets/{id}/shares/{user_id}"),
             ("get", "/categories"),
             ("post", "/categories"),
             ("patch", "/categories/{id}"),
@@ -305,6 +317,7 @@ mod tests {
             ("get", "/entries"),
             ("get", "/entries/projected"),
             ("post", "/entries"),
+            ("get", "/entries/{id}"),
             ("patch", "/entries/{id}"),
             ("delete", "/entries/{id}"),
             ("put", "/entries/{id}/split"),
@@ -327,6 +340,8 @@ mod tests {
             ("patch", "/budgets/{id}"),
             ("delete", "/budgets/{id}"),
             ("put", "/budgets/{id}/carry"),
+            ("get", "/budgets/total"),
+            ("get", "/budgets/{id}/expenses"),
             ("get", "/rules"),
             ("post", "/rules"),
             ("patch", "/rules/{id}"),
@@ -344,6 +359,8 @@ mod tests {
             ("post", "/notifications/{id}/dismiss"),
             ("post", "/transfers"),
             ("patch", "/transfers/{id}"),
+            ("post", "/entries/{id}/convert-to-transfer"),
+            ("get", "/transfers/suggest"),
             ("get", "/push/key"),
             ("post", "/me/push-subscriptions"),
             ("delete", "/me/push-subscriptions/{id}"),
@@ -357,6 +374,7 @@ mod tests {
             ("get", "/admin/invites"),
             ("post", "/admin/invites"),
             ("delete", "/admin/invites/{id}"),
+            ("post", "/admin/invites/{id}/renew"),
             ("get", "/admin/diagnostics"),
             ("get", "/admin/mcp"),
             ("put", "/admin/mcp"),

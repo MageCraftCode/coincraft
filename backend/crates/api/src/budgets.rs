@@ -39,9 +39,34 @@ pub fn chain(
     until: Date,
     start_day: u32,
 ) -> Vec<MonthState> {
+    chain_in(
+        limits, overrides, spent, carry_on, start, until, start_day, None,
+    )
+}
+
+/// `chain` over only the months in `only` (all when None): carry flows from one listed month to the
+/// next listed one, skipping the months in between.
+#[allow(clippy::too_many_arguments)]
+pub fn chain_in(
+    limits: &[(Date, Decimal)],
+    overrides: &[(Date, Decimal)],
+    spent: &[(Date, Decimal)],
+    carry_on: &[(Date, bool)],
+    start: Date,
+    until: Date,
+    start_day: u32,
+    only: Option<&[Date]>,
+) -> Vec<MonthState> {
     let mut out: Vec<MonthState> = Vec::new();
     let mut month = start;
     while month <= until {
+        if only.is_some_and(|o| !o.contains(&month)) {
+            let Some(next) = crate::tz::add_months(month, 1) else {
+                break;
+            };
+            month = next;
+            continue;
+        }
         let limit = limits
             .iter()
             .filter(|(from, _)| *from <= month)
@@ -81,6 +106,76 @@ pub fn chain(
         month = next;
     }
     out
+}
+
+/// When a budget applies. `Months` holds first-of-month labels of financial periods, sorted.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Period {
+    Every,
+    /// Inclusive local dates, independent of the financial month start day.
+    Range {
+        from: Date,
+        to: Date,
+    },
+    Months(Vec<Date>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Active,
+    Upcoming,
+    Ended,
+    /// Months mode, between two chosen months.
+    Between,
+}
+
+impl Period {
+    /// Where the period stands in the financial month labelled `view`, and the date that names it:
+    /// the start of an upcoming period, the end of an ended one, the next chosen month when between.
+    /// `start` is the budget's first month (only `Every` uses it).
+    pub fn phase(&self, view: Date, start: Date, start_day: u32) -> (Phase, Option<Date>) {
+        match self {
+            Period::Every if view < start => (Phase::Upcoming, Some(start)),
+            Period::Every => (Phase::Active, None),
+            Period::Range { from, to } => {
+                let Some((vs, ve)) =
+                    crate::period::period_bounds(view.year(), view.month() as u32, start_day)
+                else {
+                    return (Phase::Active, None);
+                };
+                if *from >= ve {
+                    (Phase::Upcoming, Some(*from))
+                } else if *to < vs {
+                    (Phase::Ended, Some(*to))
+                } else {
+                    (Phase::Active, None)
+                }
+            }
+            Period::Months(ms) => {
+                if ms.contains(&view) {
+                    return (Phase::Active, None);
+                }
+                let next = ms.iter().find(|m| **m > view).copied();
+                match (next, ms.iter().rfind(|m| **m < view)) {
+                    (Some(n), Some(_)) => (Phase::Between, Some(n)),
+                    (Some(n), None) => (Phase::Upcoming, Some(n)),
+                    (None, last) => (Phase::Ended, last.copied()),
+                }
+            }
+        }
+    }
+
+    /// Whether the budget adds to the overall total of the financial month labelled `view`: a range
+    /// only in the month holding its last day, so one that crosses months is never counted twice.
+    pub fn counts_in_total(&self, view: Date, start: Date, start_day: u32) -> bool {
+        if self.phase(view, start, start_day).0 != Phase::Active {
+            return false;
+        }
+        match self {
+            Period::Range { to, .. } => crate::period::label_of(*to, start_day) == view,
+            _ => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,8 +221,35 @@ impl MonthState {
 }
 
 // shortcut: entries without an FX rate (Count::MissingRate) are left out, unflagged like a new account's; expose a count if it matters.
-/// What a budget spent per local day: expenses of `category` (the viewer's id, as shown on the
-/// entry) in `accounts` (all when None), counted exactly like Resumen.
+/// The one rule for what a budget counts: expenses of `category` (the viewer's id, as shown on the
+/// entry) in `accounts` (all when None), counted exactly like Resumen. Yields the entry, its local
+/// day and its positive amount in the viewer's main currency.
+pub fn counted<'a>(
+    entries: &'a [ViewEntry],
+    category: Uuid,
+    accounts: Option<&'a [Uuid]>,
+    zone: &'a crate::tz::Tz,
+    now: OffsetDateTime,
+    include_planned: bool,
+) -> impl Iterator<Item = (&'a ViewEntry, Date, Decimal)> + 'a {
+    entries.iter().filter_map(move |e| {
+        if e.category.as_ref().map(|c| c.id) != Some(category)
+            || accounts.is_some_and(|a| !a.contains(&e.account_id))
+        {
+            return None;
+        }
+        match count(e, zone, now, include_planned) {
+            Count::Counted {
+                day,
+                expense: true,
+                amount,
+            } => Some((e, day, amount)),
+            _ => None,
+        }
+    })
+}
+
+/// What a budget spent per local day: `counted`, added up.
 pub fn spent_by_day(
     entries: &[ViewEntry],
     category: Uuid,
@@ -137,20 +259,8 @@ pub fn spent_by_day(
     include_planned: bool,
 ) -> Vec<(Date, Decimal)> {
     let mut days: BTreeMap<Date, Decimal> = BTreeMap::new();
-    for e in entries {
-        if e.category.as_ref().map(|c| c.id) != Some(category)
-            || accounts.is_some_and(|a| !a.contains(&e.account_id))
-        {
-            continue;
-        }
-        if let Count::Counted {
-            day,
-            expense: true,
-            amount,
-        } = count(e, zone, now, include_planned)
-        {
-            *days.entry(day).or_default() += amount;
-        }
+    for (_, day, amount) in counted(entries, category, accounts, zone, now, include_planned) {
+        *days.entry(day).or_default() += amount;
     }
     days.into_iter().collect()
 }
@@ -167,6 +277,70 @@ mod tests {
     }
     fn d(n: i64) -> Decimal {
         Decimal::from(n)
+    }
+
+    #[test]
+    fn chain_skips_unlisted_months_and_carries_across_them() {
+        let c = chain_in(
+            &[(m("2026-01"), d(100))],
+            &[],
+            &[(m("2026-01"), d(30)), (m("2026-02"), d(99))],
+            &on("2026-01", true),
+            m("2026-01"),
+            m("2026-04"),
+            1,
+            Some(&[m("2026-01"), m("2026-04")]),
+        );
+        assert_eq!(c.len(), 2);
+        assert_eq!(
+            (c[1].month, c[1].carry, c[1].spent),
+            (m("2026-04"), d(70), d(0))
+        );
+    }
+
+    #[test]
+    fn range_phase_and_the_month_it_counts_in() {
+        let day = |s: &str| crate::testutil::day(s);
+        let r = Period::Range {
+            from: day("2026-11-15"),
+            to: day("2027-01-15"),
+        };
+        let s = m("2026-11");
+        assert_eq!(
+            r.phase(m("2026-10"), s, 1),
+            (Phase::Upcoming, Some(day("2026-11-15")))
+        );
+        assert_eq!(r.phase(m("2026-12"), s, 1).0, Phase::Active);
+        assert_eq!(
+            r.phase(m("2027-02"), s, 1),
+            (Phase::Ended, Some(day("2027-01-15")))
+        );
+        assert!(!r.counts_in_total(m("2026-11"), s, 1));
+        assert!(!r.counts_in_total(m("2026-12"), s, 1));
+        assert!(r.counts_in_total(m("2027-01"), s, 1));
+        // from the 20th, 15 Jan still belongs to the period labelled December
+        assert!(r.counts_in_total(m("2026-12"), s, 20));
+    }
+
+    #[test]
+    fn months_phase() {
+        let p = Period::Months(vec![m("2026-01"), m("2026-04")]);
+        let s = m("2026-01");
+        assert_eq!(
+            p.phase(m("2025-12"), s, 1),
+            (Phase::Upcoming, Some(m("2026-01")))
+        );
+        assert_eq!(p.phase(m("2026-04"), s, 1).0, Phase::Active);
+        assert_eq!(
+            p.phase(m("2026-02"), s, 1),
+            (Phase::Between, Some(m("2026-04")))
+        );
+        assert_eq!(
+            p.phase(m("2026-05"), s, 1),
+            (Phase::Ended, Some(m("2026-04")))
+        );
+        assert!(!p.counts_in_total(m("2026-02"), s, 1));
+        assert_eq!(Period::Every.phase(m("2025-12"), s, 1).0, Phase::Upcoming);
     }
 
     #[test]

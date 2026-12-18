@@ -3,15 +3,15 @@
 //! shared account and their own; the owner then sees a one-sided expense or income.
 
 use super::entries::{
-    EntryOut, check_description, check_key, existing, parse_time, require_plan, view,
+    EntryOut, check_description, check_key, existing, locked_entry, parse_time, require_plan, view,
     writable_account, writable_entry,
 };
 use crate::{
     AppState,
     db::as_user,
-    error::{ApiJson, ApiPath, AppError},
+    error::{ApiJson, ApiPath, ApiQuery, AppError},
     money,
-    session::{Source, WriteUser},
+    session::{AuthUser, Source, WriteUser},
     util::present,
 };
 use axum::{Json, extract::State, http::StatusCode};
@@ -330,6 +330,170 @@ pub async fn update(
     Ok(Json(res))
 }
 
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SuggestQuery {
+    from: String,
+    to: String,
+    amount: String,
+    /// `YYYY-MM-DD`, Costa Rica date; the latest rate on or before it is used.
+    date: String,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+pub struct SuggestOut {
+    /// `amount` in `to` at that day's rate, 2 decimals; null when no rate covers the pair (only CRC with USD/EUR does).
+    amount: Option<String>,
+    /// CRC per 1 unit of the foreign currency, the one applied (the higher buy/sell going to CRC, the lower coming
+    /// from it); null with `amount`.
+    rate: Option<String>,
+    /// `YYYY-MM-DD` of the rate used: the latest day on or before the requested one.
+    rate_date: Option<String>,
+    /// `bccr`, `hacienda`, `json` or `manual`: where that day's rate came from.
+    source: Option<String>,
+}
+
+/// `GET /api/transfers/suggest`: the received amount a cross-currency transfer would get at the day's rate.
+#[utoipa::path(get, path = "/transfers/suggest", params(SuggestQuery), responses((status = 200, body = SuggestOut)))]
+pub async fn suggest(
+    State(st): State<AppState>,
+    u: AuthUser,
+    ApiQuery(q): ApiQuery<SuggestQuery>,
+) -> Result<Json<SuggestOut>, AppError> {
+    let amount = money::parse_amount(&q.amount)?;
+    let day = crate::dates::parse_iso(&q.date).ok_or(AppError::Validation("invalid_date"))?;
+    let mut tx = as_user(&st.pool, u.id).await?;
+    let rates = crate::sharing::load_rates(&mut tx, day, day).await?;
+    let at = crate::state::local_midnight(day, crate::tz::DEFAULT_TZ)
+        .ok_or(AppError::Validation("invalid_date"))?;
+    let rate = crate::sharing::rate_on(&rates, &q.from, &q.to, at);
+    let none = SuggestOut {
+        amount: None,
+        rate: None,
+        rate_date: None,
+        source: None,
+    };
+    let Some(converted) = money::convert(amount, &q.from, &q.to, None, rate) else {
+        return Ok(Json(none));
+    };
+    let amount = Some(money::fmt2_round(converted));
+    if q.from == q.to {
+        return Ok(Json(SuggestOut { amount, ..none }));
+    }
+    // convert() succeeded across two currencies: one side is CRC and the other has a rate.
+    let base = if q.from == "CRC" { &q.to } else { &q.from };
+    let (used, hi, lo) = crate::sharing::rate_at(&rates, base, day).ok_or(AppError::Internal)?;
+    let source = sqlx::query_scalar!(
+        "SELECT source FROM fx_rate WHERE day = $1 AND base = $2 AND quote = 'CRC'",
+        used,
+        base
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Json(SuggestOut {
+        amount,
+        rate: Some(money::fmt2_round(if q.from == "CRC" { lo } else { hi })),
+        rate_date: Some(crate::dates::fmt_iso(used)),
+        source: Some(source),
+    }))
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConvertToTransferIn {
+    to_account: Uuid,
+    /// Required when the destination's currency differs from the entry's; else it may only repeat the amount.
+    amount_to: Option<String>,
+}
+
+/// `POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,
+/// keeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are
+/// dropped (a transfer has none). 201 converted; an entry that already is a transfer gets 409 `already_transfer`
+/// and nothing changes.
+#[utoipa::path(post, path = "/entries/{id}/convert-to-transfer", params(("id" = Uuid, Path)), request_body = ConvertToTransferIn,
+    responses((status = 201, body = TransferOut), (status = 409, description = "Already a transfer: nothing changed")))]
+pub async fn convert(
+    State(st): State<AppState>,
+    WriteUser(u): WriteUser,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(r): ApiJson<ConvertToTransferIn>,
+) -> Result<(StatusCode, Json<TransferOut>), AppError> {
+    let amount_to = r
+        .amount_to
+        .as_deref()
+        .map(money::parse_amount)
+        .transpose()?;
+    let mut tx = as_user(&st.pool, u.id).await?;
+    let t = locked_entry(&mut tx, id).await?;
+    let to_currency = writable_account(&mut tx, r.to_account).await?;
+    if t.kind == "transfer" {
+        // Converting is not retried as a success: a second request changes nothing and says why.
+        return Err(AppError::Conflict("already_transfer"));
+    }
+    let cur = sqlx::query!(
+        "SELECT installment_plan_id, rule_id, currency FROM entry WHERE id = $1",
+        id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if t.kind != "expense" {
+        return Err(AppError::Conflict("not_convertible"));
+    }
+    if cur.installment_plan_id.is_some() {
+        return Err(AppError::Conflict("already_installment"));
+    }
+    if t.split_parent.is_some() || t.is_parent {
+        return Err(AppError::Conflict("split_entry"));
+    }
+    // A rule would keep making the expense next period.
+    if cur.rule_id.is_some() {
+        return Err(AppError::Conflict("rule_entry"));
+    }
+    if r.to_account == t.account_id {
+        return Err(AppError::Validation("same_account"));
+    }
+    let amount = t.amount.abs();
+    let amount_in = amount_in(cur.currency == to_currency, Some(amount), amount_to)?
+        .ok_or(AppError::Validation("amount_to_required"))?;
+    // Out leg first: the in leg's pair check wants a transfer to point at.
+    sqlx::query!(
+        "UPDATE entry SET kind = 'transfer', category_id = NULL, foreign_category = NULL, original_amount = NULL,
+                original_currency = NULL, fx_override = NULL, review_state = 'none'
+         WHERE id = $1",
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!("DELETE FROM entry_tag WHERE entry_id = $1", id)
+        .execute(&mut *tx)
+        .await?;
+    let inn = sqlx::query_scalar!(
+        "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known, description,
+                            transfer_pair_id, created_by, source)
+         SELECT $2, 'transfer', $3, $4, occurred_at, time_known, description, id, $5, source
+         FROM entry WHERE id = $1 RETURNING id",
+        id,
+        r.to_account,
+        amount_in,
+        to_currency,
+        u.id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "UPDATE entry SET transfer_pair_id = $2 WHERE id = $1",
+        id,
+        inn
+    )
+    .execute(&mut *tx)
+    .await?;
+    let res = transfer_out(&mut tx, id, Some(inn), &u.timezone).await?;
+    tx.commit().await?;
+    crate::notify::entry::announce(&st, u.id, id, None).await;
+    Ok((StatusCode::CREATED, Json(res)))
+}
+
 #[cfg(test)]
 mod tests {
     use crate::testutil::{self, Auth};
@@ -417,6 +581,290 @@ mod tests {
 
     fn pair(v: &[(String, String)]) -> Vec<(&str, &str)> {
         v.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect()
+    }
+
+    async fn convert(app: &axum::Router, a: &Auth, id: Uuid, to: Uuid) -> (StatusCode, Value) {
+        let uri = format!("/api/entries/{id}/convert-to-transfer");
+        testutil::call_as(
+            app.clone(),
+            Method::POST,
+            &uri,
+            a,
+            Some(json!({"to_account": to})),
+        )
+        .await
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn converting_an_expense_keeps_its_id_and_leaves_the_reports(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorro = account(&st, &fx, fx.owner, "Ahorro", "CRC", false).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let get = |uri: &'static str| {
+            let (app, o) = (app.clone(), o.clone());
+            async move { testutil::call_as(app, Method::GET, uri, &o, None).await.1 }
+        };
+        let (s, b) = testutil::call_as(app.clone(), Method::POST, "/api/budgets", &o,
+            Some(json!({"name": "Comida", "category_id": fx.own_cat, "limit": "2000", "carry": false, "start_month": "2026-10"}))).await;
+        assert!(s.is_success(), "{b}");
+        assert_eq!(
+            get("/api/summary?month=2026-10").await["expenses"],
+            "1000.00"
+        );
+        assert_eq!(
+            get("/api/budgets?month=2026-10").await[0]["spent"],
+            "1000.00"
+        );
+        let before = balances(&app, &o).await;
+
+        let (s, t) = convert(&app, &o, fx.entry, ahorro).await;
+        assert_eq!(s, StatusCode::CREATED, "{t}");
+        assert_eq!(t["out"]["id"].as_str(), Some(fx.entry.to_string().as_str()));
+        assert_eq!(
+            (
+                t["out"]["kind"].as_str(),
+                t["out"]["amount"].as_str(),
+                t["in"]["amount"].as_str()
+            ),
+            (Some("transfer"), Some("-1000.0000"), Some("1000.0000"))
+        );
+        assert!(t["out"]["category"].is_null() && t["out"]["tags"] == json!([]));
+        assert_eq!(t["out"]["transfer_pair_id"], t["in"]["id"]);
+        assert_eq!(t["in"]["transfer_pair_id"], t["out"]["id"]);
+        // Same balances as the equivalent transfer: the source is unchanged, the destination gains the amount.
+        let after = balances(&app, &o).await;
+        assert_eq!(
+            pair(&before),
+            [("Ahorro", "0.0000"), ("Casa", "-1000.0000")]
+        );
+        assert_eq!(
+            pair(&after),
+            [("Ahorro", "1000.0000"), ("Casa", "-1000.0000")]
+        );
+        assert_eq!(get("/api/summary?month=2026-10").await["expenses"], "0.00");
+        assert_eq!(
+            get("/api/graphs?kind=expense&month=2026-10").await["total"],
+            "0.00"
+        );
+        assert_eq!(get("/api/budgets?month=2026-10").await[0]["spent"], "0.00");
+
+        // A second request changes nothing, whatever the destination.
+        let (s, again) = convert(&app, &o, fx.entry, ahorro).await;
+        assert_eq!(
+            (s, again["code"].as_str()),
+            (StatusCode::CONFLICT, Some("already_transfer"))
+        );
+        assert_eq!(balances(&app, &o).await, after);
+        let other = account(&st, &fx, fx.owner, "Otra", "CRC", false).await;
+        let (s, e) = convert(&app, &o, fx.entry, other).await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("already_transfer"))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn converting_needs_both_accounts_and_a_plain_expense(pool: PgPool) {
+        let raw = pool.clone();
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let mine = account(&st, &fx, fx.owner, "Ahorro", "CRC", false).await;
+        let strangers = account(&st, &fx, fx.stranger, "Ajena", "CRC", false).await;
+        let usd = account(&st, &fx, fx.owner, "Dolares", "USD", false).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let (o, viewer, stranger) = (
+            cookie(&app, "owner@x.io").await,
+            cookie(&app, "viewer@x.io").await,
+            cookie(&app, "stranger@x.io").await,
+        );
+        // Destination the caller cannot see: 404, nothing written.
+        let (s, _) = convert(&app, &o, fx.entry, strangers).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        // Source the caller cannot see or only views.
+        assert_eq!(
+            convert(&app, &stranger, fx.entry, strangers).await.0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            convert(&app, &viewer, fx.entry, mine).await.0,
+            StatusCode::FORBIDDEN
+        );
+        // Same account, and a currency change without the received amount.
+        let (_, e) = convert(&app, &o, fx.entry, fx.acc).await;
+        assert_eq!(e["code"], "same_account");
+        let (_, e) = convert(&app, &o, fx.entry, usd).await;
+        assert_eq!(e["code"], "amount_to_required");
+        let uri = format!("/api/entries/{}/convert-to-transfer", fx.entry);
+        let (s, t) = testutil::call_as(
+            app.clone(),
+            Method::POST,
+            &uri,
+            &o,
+            Some(json!({"to_account": usd, "amount_to": "2.50"})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::CREATED, "{t}");
+        assert_eq!(
+            (t["in"]["amount"].as_str(), t["in"]["currency"].as_str()),
+            (Some("2.5000"), Some("USD"))
+        );
+        // The suggested received amount follows the day's rate, in either direction; no rate for the day, no suggestion.
+        sqlx::query!(
+            "INSERT INTO fx_rate (day, base, quote, buy, sell, source) VALUES ('2026-10-10', 'USD', 'CRC', 500, 510, 'bccr')"
+        )
+        .execute(&raw)
+        .await
+        .unwrap();
+        let suggest = |q: &'static str| {
+            let (app, o) = (app.clone(), o.clone());
+            async move {
+                let uri = format!("/api/transfers/suggest?{q}");
+                testutil::call_as(app, Method::GET, &uri, &o, None).await.1["amount"].clone()
+            }
+        };
+        assert_eq!(
+            suggest("from=CRC&to=USD&amount=1000&date=2026-10-10").await,
+            "2.00"
+        );
+        assert_eq!(
+            suggest("from=USD&to=CRC&amount=2&date=2026-10-12").await,
+            "1020.00"
+        );
+        assert!(
+            suggest("from=CRC&to=USD&amount=1000&date=2026-09-01")
+                .await
+                .is_null()
+        );
+        // The rate applied, the day it is from (an earlier one when the date has none) and its source.
+        let full = |q: &'static str| {
+            let (app, o) = (app.clone(), o.clone());
+            async move {
+                let uri = format!("/api/transfers/suggest?{q}");
+                testutil::call_as(app, Method::GET, &uri, &o, None).await.1
+            }
+        };
+        let b = full("from=USD&to=CRC&amount=2&date=2026-10-12").await;
+        assert_eq!(
+            (
+                b["rate"].as_str(),
+                b["rate_date"].as_str(),
+                b["source"].as_str()
+            ),
+            (Some("510.00"), Some("2026-10-10"), Some("bccr"))
+        );
+        let b = full("from=CRC&to=USD&amount=1000&date=2026-10-10").await;
+        assert_eq!(b["rate"].as_str(), Some("500.00"));
+        // No pair rate: nothing to show.
+        let b = full("from=USD&to=EUR&amount=1&date=2026-10-10").await;
+        assert_eq!(
+            (&b["amount"], &b["rate"], &b["source"]),
+            (&Value::Null, &Value::Null, &Value::Null)
+        );
+        // An adjustment is not spending.
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        let adj = sqlx::query_scalar!(
+            "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, created_by)
+             VALUES ($1, 'adjustment', -50, 'CRC', '2026-10-20T12:00:00Z', $2) RETURNING id",
+            mine,
+            fx.owner
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let (s, e) = convert(&app, &o, adj, fx.acc).await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("not_convertible"))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn conversion_refusals_write_nothing_and_a_retry_needs_a_converted_pair(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let ahorro = account(&st, &fx, fx.owner, "Ahorro", "CRC", false).await;
+        let app = crate::app(st.clone(), "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let mk = |n: &'static str, extra: Value| {
+            let (app, o) = (app.clone(), o.clone());
+            async move {
+                let mut b = json!({"account_id": fx.acc, "kind": "expense", "amount": "100",
+                    "occurred_at": "2026-10-12T15:00:00Z", "idempotency_key": n});
+                b.as_object_mut()
+                    .unwrap()
+                    .extend(extra.as_object().unwrap().clone());
+                let (s, e) =
+                    testutil::call_as(app, Method::POST, "/api/entries", &o, Some(b)).await;
+                assert!(s.is_success(), "{e}");
+                e
+            }
+        };
+        let id = |e: &Value| e["id"].as_str().unwrap().parse::<Uuid>().unwrap();
+        let plan = mk("p", json!({})).await;
+        let (s, _) = testutil::call_as(
+            app.clone(),
+            Method::POST,
+            &format!("/api/entries/{}/installments", plan["id"].as_str().unwrap()),
+            &o,
+            Some(json!({"installments": 2, "idempotency_key": "plan"})),
+        )
+        .await;
+        assert!(s.is_success());
+        let split = mk("s", json!({})).await;
+        let (s, b) = testutil::call_as(app.clone(), Method::PUT, &format!("/api/entries/{}/split", split["id"].as_str().unwrap()), &o,
+            Some(json!({"parts": [{"amount": "60", "category_id": fx.own_cat}, {"amount": "40", "category_id": fx.own_cat}]}))).await;
+        assert!(s.is_success(), "{b}");
+        let ruled = mk("r", json!({"repeat": {"freq": "monthly", "interval": 1, "end_date": null, "variable": false}})).await;
+        assert!(ruled["rule_id"].is_string(), "{ruled}");
+        let before = list(&app, &o).await;
+        for (e, code) in [
+            (&plan, "already_installment"),
+            (&split, "split_entry"),
+            (&ruled, "rule_entry"),
+        ] {
+            let (s, b) = convert(&app, &o, id(e), ahorro).await;
+            assert_eq!(
+                (s, b["code"].as_str()),
+                (StatusCode::CONFLICT, Some(code)),
+                "{b}"
+            );
+        }
+        assert_eq!(list(&app, &o).await, before, "a refusal writes nothing");
+
+        // Category, tags and the fx override go with the conversion.
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        sqlx::query("UPDATE entry SET fx_override = 510 WHERE id = $1")
+            .bind(fx.entry)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        let (s, t) = convert(&app, &o, fx.entry, ahorro).await;
+        assert_eq!(s, StatusCode::CREATED);
+        let mut tx = crate::db::as_user(&st.pool, fx.owner).await.unwrap();
+        let left: (Option<Uuid>, Option<rust_decimal::Decimal>, i64) = sqlx::query_as(
+            "SELECT category_id, fx_override, (SELECT count(*) FROM entry_tag WHERE entry_id = $1) FROM entry WHERE id = $1")
+            .bind(fx.entry).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(left, (None, None, 0));
+
+        // Every leg of every transfer answers 409, converted or not.
+        let (s, e) = convert(&app, &o, fx.entry, fx.acc).await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("already_transfer"))
+        );
+        let inn: Uuid = t["in"]["id"].as_str().unwrap().parse().unwrap();
+        assert_eq!(convert(&app, &o, inn, fx.acc).await.0, StatusCode::CONFLICT);
+        let (_, plain) = post(&app, &o, transfer(fx.acc, ahorro, "5", "plain")).await;
+        let out: Uuid = plain["out"]["id"].as_str().unwrap().parse().unwrap();
+        let (s, e) = convert(&app, &o, out, ahorro).await;
+        assert_eq!(
+            (s, e["code"].as_str()),
+            (StatusCode::CONFLICT, Some("already_transfer"))
+        );
     }
 
     #[sqlx::test(migrations = "../../migrations")]

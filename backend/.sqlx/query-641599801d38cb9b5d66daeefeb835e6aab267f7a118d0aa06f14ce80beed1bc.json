@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known, description,\n                            category_id, foreign_category, latitude, longitude, accuracy_m,\n                            fx_override, idempotency_key, created_by, remind_at, source,\n                            original_amount, original_currency)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)\n         ON CONFLICT (account_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entry",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Numeric",
+        "Text",
+        "Timestamptz",
+        "Bool",
+        "Text",
+        "Uuid",
+        "Text",
+        "Numeric",
+        "Numeric",
+        "Float4",
+        "Numeric",
+        "Text",
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "Numeric",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "641599801d38cb9b5d66daeefeb835e6aab267f7a118d0aa06f14ce80beed1bc"
+}

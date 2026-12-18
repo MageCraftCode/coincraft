@@ -54,10 +54,15 @@
 		currency = $state('CRC'),
 		loaded = $state(false),
 		busy = $state(false),
+		// The previous selection's figures stay hidden (space kept) until the new ones arrive; a sort change keeps them dimmed instead.
+		hide = $state(false),
+		slow = $state(false),
 		error = $state(''),
 		rule = $state<Schemas['RuleOut'] | null>(null),
 		selected = $state<Schemas['EntryOut'] | null>(null);
-	let latest = 0;
+	let latest = 0,
+		lastContext = '',
+		slowTimer: ReturnType<typeof setTimeout> | undefined;
 	const expense = $derived(kind === 'expense');
 	const catById = $derived(new Map(categories.map((c) => [c.id, c])));
 	const money = (v: string, cur = currency) => formatMoney(unsigned(v), cur, i18n.lang);
@@ -68,27 +73,40 @@
 	const catName = (e: Schemas['EntryOut']) => e.category?.name ?? t('entries.no_category');
 	const query = (offset: number) => ({ kind, ...rangeQuery(), ...(category ? { category } : {}), ...(tag ? { tag } : {}), sort, dir, limit: PAGE, offset });
 
-	async function load(more: boolean) {
+	async function load(more: boolean, fresh = false) {
 		const mine = ++latest;
 		busy = true;
+		if (fresh) hide = true;
+		slow = false;
+		clearTimeout(slowTimer);
+		slowTimer = setTimeout(() => (slow = mine === latest), 200);
 		try {
 			const data = await ok(client.GET('/graphs/entries', { params: { query: query(more ? items.length : 0) } }));
 			if (mine !== latest) return; // a slower older request must not overwrite the current one
 			items = more ? [...items, ...data.items] : data.items;
 			({ total, count, currency } = data);
 			error = '';
+			hide = false;
 			loaded = true;
 		} catch (err) {
 			if (mine === latest) error = errorText(codeOf(err));
 		} finally {
-			if (mine === latest) busy = false;
+			if (mine === latest) {
+				busy = false;
+				slow = false;
+				clearTimeout(slowTimer);
+			}
 		}
 	}
 	// Any filter, sort, period or saved-entry change starts again at the first page.
 	$effect(() => {
-		void [kind, category, tag, sort, dir, version, JSON.stringify(rangeQuery())];
-		if (period.month || period.from) void load(false);
+		void [sort, dir];
+		const context = JSON.stringify([kind, category, tag, version, rangeQuery()]);
+		const fresh = context !== lastContext;
+		lastContext = context;
+		if (period.month || period.from) void load(false, fresh);
 	});
+	$effect(() => () => clearTimeout(slowTimer));
 	function sortBy(s: Sort) {
 		if (s === sort) dir = dir === 'asc' ? 'desc' : 'asc';
 		else [sort, dir] = [s, defaultDir(s)];
@@ -134,7 +152,7 @@
 	<div class="px-4 pb-3 pt-4">
 		<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
 			<h2 class="text-lg font-semibold">{t('graphs.movements')}</h2>
-			<p class="text-sm text-muted" aria-live="polite"><span data-testid="movs-count" class="num font-semibold text-ink">{countText}</span> · {t('graphs.total')} <span data-testid="movs-total" class="num font-semibold {expense ? 'text-exp' : 'text-inc'}">{money(total)}</span></p>
+			<p class="text-sm text-muted" aria-live="polite"><span class:invisible={hide} data-testid="movs-count" class="num font-semibold text-ink">{countText}</span> · {t('graphs.total')} <span class:invisible={hide} data-testid="movs-total" class="num font-semibold {expense ? 'text-exp' : 'text-inc'}">{money(total)}</span></p>
 		</div>
 		<div class="mt-3 flex flex-wrap gap-2">
 			{@render chip(rangeLabel(i18n.lang))}
@@ -143,7 +161,9 @@
 			{#if tag}{@render chip(`#${tagName}`, oncleartag)}{/if}
 		</div>
 	</div>
-	{#if error}<p role="alert" class="px-4 pb-4 text-exp">{error}</p>{/if}
+	{#if error}<div class="px-4 pb-4"><p role="alert" class="text-exp">{error}</p><button type="button" aria-busy={busy} class="mt-3 min-h-11 rounded-lg px-3 text-sm font-semibold text-acct hover:bg-surface2" aria-label={t('graphs.movements_retry')} onclick={() => void load(false, true)}>{t('common.retry')}</button></div>{/if}
+	<div class="relative" class:invisible={hide} aria-busy={busy}>
+	{#if hide && slow}<div class="visible absolute inset-x-0 top-0 z-10 flex justify-center pt-6"><Loader label={t('common.loading')} /></div>{/if}
 	{#if !loaded && !error}<div class="px-4 pb-4"><Loader label={t('common.loading')} /></div>
 	{:else if loaded && !items.length}
 		<div class="border-t border-line px-4 py-12 text-center">
@@ -223,6 +243,7 @@
 		<p class="sr-only" aria-live="polite">{t('graphs.sorted_by', { col: label(sort), dir: dirWord(dir) })}</p>
 	{/if}
 	{#if missingRate > 0 && !category && !tag}<p data-testid="movs-no-rate" class="border-t border-line px-4 py-3 text-sm text-muted">{missingRate === 1 ? t('resumen.no_rate_one') : t('resumen.no_rate_other', { n: String(missingRate) })}</p>{/if}
+	</div>
 </section>
 
 {#if selected}

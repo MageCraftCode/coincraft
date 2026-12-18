@@ -620,6 +620,19 @@ pub async fn list(
     ))
 }
 
+/// `GET /api/entries/{id}`: one entry, for links that point outside the listed period.
+#[utoipa::path(get, path = "/entries/{id}", params(("id" = Uuid, Path)), responses((status = 200, body = EntryOut)))]
+pub async fn get_one(
+    State(st): State<AppState>,
+    u: AuthUser,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Json<EntryOut>, AppError> {
+    let mut tx = as_user(&st.pool, u.id).await?;
+    let e = view_one(&mut tx, id, &u.timezone).await?;
+    tx.commit().await?;
+    Ok(Json(e))
+}
+
 /// A rule occurrence not created yet (the job makes the entry on its day); the lists show it as planned.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ProjectedOut {
@@ -712,6 +725,10 @@ pub struct EntryIn {
     pub repeat: Option<RepeatIn>,
     /// Pay the expense in N monthly cuotas (2-60, 0 %): `amount` is the purchase total, this entry is cuota 1.
     pub installments: Option<i32>,
+    /// What was charged, in another currency than the account's (`amount` stays in the account's, calculated or
+    /// corrected by the client). Both or neither; not with `repeat` or `installments`.
+    pub original_amount: Option<String>,
+    pub original_currency: Option<String>,
     pub idempotency_key: String,
 }
 
@@ -730,6 +747,29 @@ pub struct RepeatIn {
 
 fn one() -> i32 {
     1
+}
+
+/// The charged amount and currency of an entry in another currency than its account's: both or neither, a
+/// positive amount, a supported currency other than the account's.
+fn original_pair(
+    amount: Option<&str>,
+    currency: Option<&str>,
+    account_currency: &str,
+) -> Result<Option<(Decimal, String)>, AppError> {
+    match (amount, currency) {
+        (None, None) => Ok(None),
+        (Some(a), Some(c)) => {
+            let a = money::parse_amount(a)?;
+            if !money::CURRENCIES.contains(&c) {
+                return Err(AppError::Validation("invalid_currency"));
+            }
+            if c == account_currency {
+                return Err(AppError::Validation("original_same_currency"));
+            }
+            Ok(Some((a, c.to_string())))
+        }
+        _ => Err(AppError::Validation("original_incomplete")),
+    }
 }
 
 /// `POST /api/entries`: 201 new, 200 the entry already written with this key (a retry).
@@ -774,6 +814,15 @@ pub async fn create(
     };
     let mut tx = as_user(&st.pool, u.id).await?;
     let currency = writable_account(&mut tx, r.account_id).await?;
+    let original = original_pair(
+        r.original_amount.as_deref(),
+        r.original_currency.as_deref(),
+        &currency,
+    )?;
+    // Cuotas and recurring entries stay in the account's currency.
+    if original.is_some() && (r.repeat.is_some() || r.installments.is_some()) {
+        return Err(AppError::Validation("original_not_supported"));
+    }
     if let Some(id) = existing(&mut tx, r.account_id, &r.idempotency_key, false).await? {
         let out = view_one(&mut tx, id, &u.timezone).await?;
         tx.commit().await?;
@@ -791,8 +840,9 @@ pub async fn create(
     let id = sqlx::query_scalar!(
         "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, time_known, description,
                             category_id, foreign_category, latitude, longitude, accuracy_m,
-                            fx_override, idempotency_key, created_by, remind_at, source)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+                            fx_override, idempotency_key, created_by, remind_at, source,
+                            original_amount, original_currency)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
          ON CONFLICT (account_id, created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
          RETURNING id",
         r.account_id,
@@ -811,7 +861,9 @@ pub async fn create(
         r.idempotency_key,
         u.id,
         remind,
-        source
+        source,
+        original.as_ref().map(|o| o.0),
+        original.as_ref().map(|o| o.1.as_str())
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -898,6 +950,11 @@ pub struct EntryPatch {
     /// of the caller's own bank import qualifies (else 400 `not_bank_entry`).
     #[serde(default)]
     apply_always: bool,
+    /// Both set, or both `null` to clear. Only a plain expense or income (no split, cuota or recurring rule).
+    #[serde(default, deserialize_with = "crate::util::double_option")]
+    original_amount: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::util::double_option")]
+    original_currency: Option<Option<String>>,
     /// Moves the entry to another account of the same owner and currency. Not for transfers, installment
     /// entries, split parents/parts and (400 `not_movable`), occurrences the rule still owes (400 `rule_occurrence`); a past occurrence's rule link is dropped (the rule lives in
     /// the old account).
@@ -1001,6 +1058,29 @@ pub async fn update(
     if amount.is_some() && t.is_parent {
         return Err(AppError::Conflict("split_parent"));
     }
+    let set_original = r.original_amount.is_some() || r.original_currency.is_some();
+    let original = if set_original {
+        if r.original_amount.is_some() != r.original_currency.is_some() {
+            return Err(AppError::Validation("original_incomplete"));
+        }
+        let e = sqlx::query!(
+            r#"SELECT currency AS "currency!", installment_plan_id, rule_id FROM entry WHERE id = $1"#,
+            id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let o = original_pair(
+            r.original_amount.as_ref().and_then(|v| v.as_deref()),
+            r.original_currency.as_ref().and_then(|v| v.as_deref()),
+            &e.currency,
+        )?;
+        if o.is_some() && (t.is_parent || e.installment_plan_id.is_some() || e.rule_id.is_some()) {
+            return Err(AppError::Validation("original_not_supported"));
+        }
+        o
+    } else {
+        None
+    };
     if set_remind {
         let cur = sqlx::query!(
             r#"SELECT remind_at, created_by IS NOT DISTINCT FROM pw_uid() AS "mine!" FROM entry WHERE id = $1"#,
@@ -1045,7 +1125,9 @@ pub async fn update(
                 remind_at = CASE WHEN $14 THEN $15 ELSE remind_at END,
                 account_id = COALESCE($16, account_id),
                 rule_id = CASE WHEN $16::uuid IS NOT NULL THEN NULL ELSE rule_id END,
-                occurrence_date = CASE WHEN $16::uuid IS NOT NULL THEN NULL ELSE occurrence_date END
+                occurrence_date = CASE WHEN $16::uuid IS NOT NULL THEN NULL ELSE occurrence_date END,
+                original_amount = CASE WHEN $17 THEN $18 ELSE original_amount END,
+                original_currency = CASE WHEN $17 THEN $19 ELSE original_currency END
          WHERE id = $1",
         id,
         amount.map(|a| money::signed(kind, a)),
@@ -1062,7 +1144,10 @@ pub async fn update(
         review_state,
         set_remind,
         remind,
-        moving
+        moving,
+        set_original,
+        original.as_ref().map(|o| o.0),
+        original.as_ref().map(|o| o.1.as_str())
     )
     .execute(&mut *tx)
     .await?;
@@ -1148,7 +1233,24 @@ pub async fn delete(
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Json<super::OkOut>, AppError> {
     let mut tx = as_user(&st.pool, u.id).await?;
-    let t = writable_entry(&mut tx, id).await?;
+    // Both legs are locked in id order (two deletes from opposite legs must not deadlock), and a conversion to a
+    // transfer running at the same time must finish first: the pair is read again once the lock is held.
+    let mut t = writable_entry(&mut tx, id).await?;
+    for _ in 0..2 {
+        let ids: Vec<Uuid> = std::iter::once(id).chain(t.pair).collect();
+        sqlx::query!(
+            "SELECT id FROM entry WHERE id = ANY($1) ORDER BY id FOR UPDATE",
+            &ids
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        let again = writable_entry(&mut tx, id).await?;
+        let settled = again.pair == t.pair;
+        t = again;
+        if settled {
+            break;
+        }
+    }
     if t.split_parent.is_some() {
         return Err(AppError::Conflict("split_part"));
     }
@@ -1232,6 +1334,14 @@ pub async fn put_split(
     sqlx::query!("DELETE FROM entry WHERE split_parent_id = $1", id)
         .execute(&mut *tx)
         .await?;
+    // A split entry is in the account's currency: the original the form set no longer describes it (an imported one in another currency stays).
+    sqlx::query!(
+        "UPDATE entry SET original_amount = NULL, original_currency = NULL
+         WHERE id = $1 AND original_currency IN ('CRC', 'USD', 'EUR')",
+        id
+    )
+    .execute(&mut *tx)
+    .await?;
     let mut ids = vec![id];
     for (p, amount) in r.parts.iter().zip(amounts) {
         let (cat, foreign) = match p.category_id {
@@ -2970,5 +3080,260 @@ mod tests {
         .await
         .unwrap();
         assert_eq!((row.account_id, row.rule_id), (fx.acc, Some(rule)));
+    }
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn original_currency_create_edit_and_refusals(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let st_ = cookie(&app, "stranger@x.io").await;
+        let code = |r: (StatusCode, Value)| (r.0, r.1["code"].as_str().map(str::to_string));
+        let bad = |c: &str| (StatusCode::BAD_REQUEST, Some(c.to_string()));
+        let with = |key: &str, amount: Value, cur: Value| {
+            let mut b = expense(fx.acc, key);
+            b["amount"] = json!("19.50");
+            b["original_amount"] = amount;
+            b["original_currency"] = cur;
+            b
+        };
+
+        // The account amount is what is stored; the typed amount and currency ride along as the original.
+        let (s, e) = post(&app, &o, with("fx1", json!("10000"), json!("USD"))).await;
+        assert_eq!(s, StatusCode::CREATED, "{e}");
+        assert_eq!(
+            (
+                e["amount"].as_str(),
+                e["currency"].as_str(),
+                e["original_amount"].as_str(),
+                e["original_currency"].as_str()
+            ),
+            (
+                Some("-19.5000"),
+                Some("CRC"),
+                Some("10000.0000"),
+                Some("USD")
+            )
+        );
+        let id: Uuid = e["id"].as_str().unwrap().parse().unwrap();
+
+        // Refusals: half a pair, unknown currency, not positive, the account's own currency, not a decimal.
+        for (k, a, c, want) in [
+            ("a", json!("5"), json!(null), "original_incomplete"),
+            ("b", json!(null), json!("USD"), "original_incomplete"),
+            ("c", json!("5"), json!("GBP"), "invalid_currency"),
+            ("d", json!("0"), json!("USD"), "invalid_amount"),
+            ("e", json!("-5"), json!("USD"), "invalid_amount"),
+            ("f", json!("5"), json!("CRC"), "original_same_currency"),
+            ("g", json!("0.5e1"), json!("USD"), "invalid_amount"),
+        ] {
+            assert_eq!(code(post(&app, &o, with(k, a, c)).await), bad(want), "{k}");
+        }
+
+        // Editing: correct the account amount, the typed original stays.
+        let (s, e) = patch(&app, &o, id, json!({"amount": "19.90"})).await;
+        assert_eq!(s, StatusCode::OK, "{e}");
+        assert_eq!(
+            (
+                e["amount"].as_str(),
+                e["original_amount"].as_str(),
+                e["original_currency"].as_str()
+            ),
+            (Some("-19.9000"), Some("10000.0000"), Some("USD"))
+        );
+        // Change the original; absent fields elsewhere stay.
+        let (s, e) = patch(
+            &app,
+            &o,
+            id,
+            json!({"original_amount": "12000", "original_currency": "EUR"}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{e}");
+        assert_eq!(
+            (
+                e["amount"].as_str(),
+                e["original_amount"].as_str(),
+                e["original_currency"].as_str()
+            ),
+            (Some("-19.9000"), Some("12000.0000"), Some("EUR"))
+        );
+        for (a, c, want) in [
+            (json!("5"), json!(null), "original_incomplete"),
+            (json!(null), json!("USD"), "original_incomplete"),
+            (json!("5"), json!("GBP"), "invalid_currency"),
+            (json!("0"), json!("USD"), "invalid_amount"),
+            (json!("5"), json!("CRC"), "original_same_currency"),
+        ] {
+            let r = patch(
+                &app,
+                &o,
+                id,
+                json!({"original_amount": a, "original_currency": c}),
+            )
+            .await;
+            assert_eq!(code(r), bad(want));
+        }
+        let (_, e) = patch(&app, &o, id, json!({})).await;
+        assert_eq!(
+            e["original_amount"],
+            json!("12000.0000"),
+            "refusals changed nothing"
+        );
+
+        // Another user cannot see it, let alone change it; a viewer is refused.
+        let r = patch(
+            &app,
+            &st_,
+            id,
+            json!({"original_amount": "1", "original_currency": "USD"}),
+        )
+        .await;
+        assert_eq!(r.0, StatusCode::NOT_FOUND);
+        let vw = cookie(&app, "viewer@x.io").await;
+        let r = patch(
+            &app,
+            &vw,
+            id,
+            json!({"original_amount": "1", "original_currency": "USD"}),
+        )
+        .await;
+        assert_eq!(r.0, StatusCode::FORBIDDEN);
+
+        // Both null clears it.
+        let (s, e) = patch(
+            &app,
+            &o,
+            id,
+            json!({"original_amount": null, "original_currency": null}),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK, "{e}");
+        assert_eq!(
+            (&e["original_amount"], &e["original_currency"]),
+            (&json!(null), &json!(null))
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn original_currency_is_blocked_for_cuotas_splits_and_rules(pool: PgPool) {
+        let st = testutil::state(pool);
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let code = |r: (StatusCode, Value)| (r.0, r.1["code"].as_str().map(str::to_string));
+        let blocked = (
+            StatusCode::BAD_REQUEST,
+            Some("original_not_supported".to_string()),
+        );
+        let pair = json!({"original_amount": "5", "original_currency": "USD"});
+
+        // Create.
+        let mut b = expense(fx.acc, "inst");
+        b["installments"] = json!(3);
+        b["original_amount"] = json!("5");
+        b["original_currency"] = json!("USD");
+        assert_eq!(code(post(&app, &o, b).await), blocked);
+        let mut b = expense(fx.acc, "rep");
+        b["repeat"] = json!({"freq": "monthly"});
+        b["original_amount"] = json!("5");
+        b["original_currency"] = json!("USD");
+        assert_eq!(code(post(&app, &o, b).await), blocked);
+
+        // Edit: a cuota, a recurring occurrence, a split parent.
+        let mut b = expense(fx.acc, "inst2");
+        b["installments"] = json!(3);
+        let (_, cuota) = post(&app, &o, b).await;
+        let mut b = expense(fx.acc, "rep2");
+        b["repeat"] = json!({"freq": "monthly"});
+        let (_, rule) = post(&app, &o, b).await;
+        for e in [&cuota, &rule] {
+            let id: Uuid = e["id"].as_str().unwrap().parse().unwrap();
+            assert_eq!(code(patch(&app, &o, id, pair.clone()).await), blocked);
+        }
+        let (s, _) = testutil::call_as(
+            app.clone(),
+            Method::PUT,
+            &format!("/api/entries/{}/split", fx.entry),
+            &o,
+            Some(json!({"parts": [{"amount": "600"}, {"amount": "400"}]})),
+        )
+        .await;
+        assert_eq!(s, StatusCode::OK);
+        assert_eq!(code(patch(&app, &o, fx.entry, pair).await), blocked);
+    }
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn splitting_or_making_cuotas_drops_the_original(pool: PgPool) {
+        let st = testutil::state(pool.clone());
+        let fx = testutil::shared_fixture(&st).await;
+        let app = crate::app(st, "/nonexistent");
+        let o = cookie(&app, "owner@x.io").await;
+        let make = |key: &str| {
+            let mut b = expense(fx.acc, key);
+            b["amount"] = json!("20");
+            b["original_amount"] = json!("10000");
+            b["original_currency"] = json!("USD");
+            b
+        };
+        // An imported charge in a currency the form cannot set.
+        let gbp = || async {
+            sqlx::query_scalar!(
+                "INSERT INTO entry (account_id, kind, amount, currency, occurred_at, created_by, original_amount, original_currency)
+                 VALUES ($1, 'expense', -20, 'CRC', '2026-10-20T15:00:00Z', $2, 15, 'GBP') RETURNING id",
+                fx.acc,
+                fx.owner
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let (_, a) = post(&app, &o, make("s1")).await;
+        let (_, c) = post(&app, &o, make("s2")).await;
+        let (a, c): (Uuid, Uuid) = (
+            a["id"].as_str().unwrap().parse().unwrap(),
+            c["id"].as_str().unwrap().parse().unwrap(),
+        );
+        let (ga, gc) = (gbp().await, gbp().await);
+        for id in [a, ga] {
+            let (s, e) = split(&app, &o, id, json!([{"amount": "12"}, {"amount": "8"}])).await;
+            assert_eq!(s, StatusCode::OK, "{e}");
+        }
+        for (id, key) in [(c, "cuotas"), (gc, "cuotas-gbp")] {
+            let (s, e) = testutil::call_as(
+                app.clone(),
+                Method::POST,
+                &format!("/api/entries/{id}/installments"),
+                &o,
+                Some(json!({"installments": 2, "idempotency_key": key})),
+            )
+            .await;
+            assert_eq!(s, StatusCode::CREATED, "{e}");
+        }
+        let all = list(&app, &o, MONTH).await;
+        for id in [a, c] {
+            let e = find(&all, &id.to_string());
+            assert_eq!(
+                (&e["original_amount"], &e["original_currency"]),
+                (&json!(null), &json!(null))
+            );
+        }
+        for id in [ga, gc] {
+            let e = find(&all, &id.to_string());
+            assert_eq!(
+                (
+                    e["original_amount"].as_str(),
+                    e["original_currency"].as_str()
+                ),
+                (Some("15.0000"), Some("GBP"))
+            );
+        }
+        // The split parent keeps its amount and sign; a cuota stays an expense.
+        assert_eq!(find(&all, &a.to_string())["amount"], json!("-20.0000"));
+        assert!(
+            find(&all, &c.to_string())["amount"]
+                .as_str()
+                .unwrap()
+                .starts_with('-')
+        );
     }
 }

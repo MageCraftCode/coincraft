@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_about"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts": {
         parameters: {
             query?: never;
@@ -254,7 +270,28 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** Revokes an unused invite. A used one stays as the record of who joined, so it is not found here. */
         delete: operations["delete_admin_invites_id"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/invites/{id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotates the token of an unused invite (open or expired) and gives it a fresh 7 days. The old link
+         *     stops working at once; the new one is shown once, like on create.
+         */
+        post: operations["post_admin_invites_id_renew"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1083,6 +1120,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/budgets/total": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * `GET /api/budgets/total?month=`: spent against available over the budgets the list shows, in the
+         *     viewer's main currency (a shared budget in another currency at the latest rate).
+         */
+        get: operations["get_budgets_total"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/budgets/{id}": {
         parameters: {
             query?: never;
@@ -1120,6 +1177,58 @@ export interface paths {
         put: operations["put_budgets_id_carry"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budgets/{id}/expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /api/budgets/{id}/expenses?month=`: the entries counted in that month's `spent`, newest first. */
+        get: operations["get_budgets_id_expenses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budgets/{id}/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /api/budgets/{id}/shares`: who the owner shared the budget with. */
+        get: operations["get_budgets_id_shares"];
+        /** `PUT /api/budgets/{id}/shares`: grant a read-only view to the user with that email (again: no change). */
+        put: operations["put_budgets_id_shares"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/budgets/{id}/shares/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** `DELETE /api/budgets/{id}/shares/{user_id}`: revoke at once. */
+        delete: operations["delete_budgets_id_shares_user_id"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1206,7 +1315,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** `GET /api/entries/{id}`: one entry, for links that point outside the listed period. */
+        get: operations["get_entries_id"];
         put?: never;
         post?: never;
         /**
@@ -1236,6 +1346,28 @@ export interface paths {
          *     and file name are ignored; the bytes decide.
          */
         post: operations["post_entries_id_attachments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entries/{id}/convert-to-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * `POST /api/entries/{id}/convert-to-transfer`: an expense becomes the outgoing leg of a transfer to `to_account`,
+         *     keeping its id; the incoming leg is created. Category, tags, the foreign-currency note and the fx override are
+         *     dropped (a transfer has none). 201 converted; an entry that already is a transfer gets 409 `already_transfer`
+         *     and nothing changes.
+         */
+        post: operations["post_entries_id_convert_to_transfer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2418,6 +2550,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/transfers/suggest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `GET /api/transfers/suggest`: the received amount a cross-currency transfer would get at the day's rate. */
+        get: operations["get_transfers_suggest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transfers/{id}": {
         parameters: {
             query?: never;
@@ -2442,6 +2591,20 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AboutOut: {
+            /** @description `dd/MM/yy HH:mm` in the user's timezone. */
+            build_date: string;
+            /** @description `dd/MM/yy HH:mm` in the user's timezone: when the database was checked. */
+            checked_at: string;
+            /** @description Build commit (`git describe` at build time, or `dev`). */
+            commit: string;
+            /** @description `ok` or `failing`. */
+            database: string;
+            docs_url: string;
+            notes?: components["schemas"]["Notes"] | null;
+            repo_url: string;
+            version: string;
+        };
         AcceptReq: {
             email: string;
             language?: string | null;
@@ -2716,6 +2879,11 @@ export interface components {
             /** @description `YYYY-MM`. */
             start_month: string;
         };
+        BudgetExpensesOut: {
+            hidden?: components["schemas"]["HiddenOut"] | null;
+            /** @description The counted expenses the viewer can see, newest first. */
+            items: components["schemas"]["EntryOut"][];
+        };
         BudgetIn: {
             /** @description None = all accounts. */
             account_ids?: string[] | null;
@@ -2726,7 +2894,13 @@ export interface components {
             idempotency_key?: string | null;
             /** @description Monthly limit, 0 or more. */
             limit: string;
+            /** @description `YYYY-MM` financial months, 1 to 24: required with `months`. */
+            months?: string[] | null;
             name: string;
+            period_kind?: components["schemas"]["PeriodKind"] | null;
+            /** @description `YYYY-MM-DD`, inclusive local dates: required with `range`. */
+            range_from?: string | null;
+            range_to?: string | null;
             /** @description `YYYY-MM`; the current month when absent. */
             start_month?: string | null;
         };
@@ -2746,6 +2920,15 @@ export interface components {
             /** @description Carried in from earlier months (signed). */
             carry: string;
             category: components["schemas"]["CategoryRef"];
+            /** @description Whether the budget adds to the overall total of the viewed month. */
+            counts_in_total: boolean;
+            /** @description The currency of every amount: the owner's main currency. */
+            currency: string;
+            /**
+             * @description Expenses counted in `spent` this month: the rows of `GET /budgets/{id}/expenses` plus, on a shared
+             *     budget, the ones on accounts the viewer cannot see.
+             */
+            expense_count: number;
             /** @description Local dates `YYYY-MM-DD` of the financial period shown; `to` is exclusive. */
             from: string;
             /** Format: uuid */
@@ -2753,13 +2936,33 @@ export interface components {
             /** @description `available - spent`, negative when overspent. */
             left: string;
             limit: string;
+            /** @description `YYYY-MM` labels of the chosen financial months; empty unless `period_kind` is `months`. */
+            months: string[];
             name: string;
+            /** @description The owner's display name on a shared budget; null when they set none (never their email). */
+            owner_name?: string | null;
             /**
              * Format: int64
              * @description Whole percent of `available` spent.
              */
             percent: number;
+            period_kind: components["schemas"]["PeriodKind"];
+            /** @description `YYYY-MM-DD`, inclusive local dates of a range budget. */
+            range_from?: string | null;
+            range_to?: string | null;
+            /** @description Someone else owns it and shared it with the viewer, read-only. */
+            shared: boolean;
             spent: string;
+            /**
+             * @description Where the budget stands in the viewed month. Not `active`: the numbers shown are those of its
+             *     last period (or its limit with nothing spent when it has not started).
+             */
+            state: components["schemas"]["PhaseOut"];
+            /**
+             * @description `YYYY-MM-DD`: the start of an upcoming budget, the end of an ended one (the first of the
+             *     month for selected months), the next chosen month when `between`.
+             */
+            state_date?: string | null;
             status: components["schemas"]["Status"];
             to: string;
         };
@@ -2771,7 +2974,52 @@ export interface components {
             category_id?: string | null;
             /** @description New limit from the current month on; earlier months keep theirs. */
             limit?: string | null;
+            months?: string[] | null;
             name?: string | null;
+            period_kind?: components["schemas"]["PeriodKind"] | null;
+            range_from?: string | null;
+            range_to?: string | null;
+        };
+        BudgetRateOut: {
+            currency: string;
+            /** @description `dd/MM/yy`: the rate's day, or the entry's for a rate typed on it. */
+            date: string;
+            /** @description Colones per unit of `currency`, as applied. */
+            rate: string;
+            /** @description `bccr`, `json`, `hacienda` or `manual` (the rate table's, or typed on the entry). */
+            source: string;
+        };
+        BudgetShareOut: {
+            display_name: string;
+            email: string;
+            /** Format: uuid */
+            user_id: string;
+        };
+        BudgetShareReq: {
+            email: string;
+        };
+        /** @description All of the month's budgets added up, in the viewer's main currency. */
+        BudgetTotalOut: {
+            available: string;
+            budget_count: number;
+            /** @description Range budgets active in the viewed month whose total is added in the month they end instead. */
+            deferred: components["schemas"]["DeferredOut"][];
+            /** @description `available - spent`, negative when overspent. */
+            left: string;
+            /** @description Budgets of the list that are not active in the viewed month and so are left out. */
+            outside_count: number;
+            over_count: number;
+            /** Format: int64 */
+            percent: number;
+            /**
+             * @description The rates behind the foreign-currency expenses counted this month; empty without any. Each
+             *     expense converts at its own date's rate, so this is the newest one per currency and source.
+             */
+            rates: components["schemas"]["BudgetRateOut"][];
+            /** @description How many of the budgets are shared with the viewer. */
+            shared_count: number;
+            spent: string;
+            status: components["schemas"]["Status"];
         };
         CarryIn: {
             /** @description Replaces the computed carry of that month; null removes the override. */
@@ -2865,6 +3113,12 @@ export interface components {
              */
             installments: number;
         };
+        ConvertToTransferIn: {
+            /** @description Required when the destination's currency differs from the entry's; else it may only repeat the amount. */
+            amount_to?: string | null;
+            /** Format: uuid */
+            to_account: string;
+        };
         CountsOut: {
             /** Format: int64 */
             ignored: number;
@@ -2931,6 +3185,11 @@ export interface components {
             request: components["schemas"]["AuthorizeParams"];
             /** @description Chosen permissions; `read` is always added. */
             scopes: string[];
+        };
+        DeferredOut: {
+            /** @description `YYYY-MM`: the month whose total includes it. */
+            month: string;
+            name: string;
         };
         DeleteReq: {
             /** @description `ELIMINAR` or `DELETE`. */
@@ -3028,6 +3287,12 @@ export interface components {
             kind: components["schemas"]["Kind"];
             location?: components["schemas"]["LocationIn"] | null;
             occurred_at: string;
+            /**
+             * @description What was charged, in another currency than the account's (`amount` stays in the account's, calculated or
+             *     corrected by the client). Both or neither; not with `repeat` or `installments`.
+             */
+            original_amount?: string | null;
+            original_currency?: string | null;
             /** @description Local `YYYY-MM-DDTHH:MM` or RFC 3339; must be in the future. */
             remind_at?: string | null;
             repeat?: components["schemas"]["RepeatIn"] | null;
@@ -3110,6 +3375,9 @@ export interface components {
             description?: string | null;
             location?: components["schemas"]["LocationIn"] | null;
             occurred_at?: string | null;
+            /** @description Both set, or both `null` to clear. Only a plain expense or income (no split, cuota or recurring rule). */
+            original_amount?: string | null;
+            original_currency?: string | null;
             /** @description `null` clears the reminder; a new value must be in the future. */
             remind_at?: string | null;
             review_state?: string | null;
@@ -3283,6 +3551,12 @@ export interface components {
             /** @description Crate version. The build commit is not public: it is in `/api/me`. */
             version: string;
         };
+        HiddenOut: {
+            /** @description Their sum in the budget's currency, 2 decimals. */
+            amount: string;
+            count: number;
+            currency: string;
+        };
         HintOut: {
             mean: string;
             median: string;
@@ -3298,6 +3572,8 @@ export interface components {
             received: string;
         };
         IgnorePreview: {
+            /** @description The sender and subject belong to a built-in bank format: such mail is never ignored, it stays in Review. */
+            built_in_format: boolean;
             domain: string;
             matches: components["schemas"]["IgnoreMatch"][];
             subject: string;
@@ -3340,8 +3616,13 @@ export interface components {
             id: string;
             token: string;
         };
+        /** @description No link here: the token is stored only as a hash, so a link can only be shown when created or renewed. */
         InviteRow: {
             created: string;
+            /** @description Display name of the admin who created it; only set when the instance has more than one admin. */
+            created_by?: string | null;
+            /** @description Unused and past its expiry. */
+            expired: boolean;
             expires: string;
             /** Format: uuid */
             id: string;
@@ -3589,6 +3870,17 @@ export interface components {
             name: string;
             scopes: string[];
         };
+        NoteGroup: {
+            /** @description Plain text; only `**bold**` and `` `code` `` marks remain. English. */
+            items: string[];
+            /** @description `added`, `changed`, `deprecated`, `removed`, `fixed` or `security`. */
+            kind: string;
+        };
+        Notes: {
+            groups: components["schemas"]["NoteGroup"][];
+            /** @description `dd/MM/yy`. */
+            released: string;
+        };
         NotificationOut: {
             /** Format: uuid */
             id: string;
@@ -3729,6 +4021,10 @@ export interface components {
             /** @description `YYYY-MM-DD`: cuotas after it are replaced by one entry for what is left. */
             date: string;
         };
+        /** @enum {string} */
+        PeriodKind: "every" | "range" | "months";
+        /** @enum {string} */
+        PhaseOut: "active" | "upcoming" | "ended" | "between";
         PlanMonthOut: {
             /** @description Projected total balance at the end of the month. */
             balance: string;
@@ -4306,6 +4602,19 @@ export interface components {
             label: string;
             p256dh: string;
         };
+        SuggestOut: {
+            /** @description `amount` in `to` at that day's rate, 2 decimals; null when no rate covers the pair (only CRC with USD/EUR does). */
+            amount?: string | null;
+            /**
+             * @description CRC per 1 unit of the foreign currency, the one applied (the higher buy/sell going to CRC, the lower coming
+             *     from it); null with `amount`.
+             */
+            rate?: string | null;
+            /** @description `YYYY-MM-DD` of the rate used: the latest day on or before the requested one. */
+            rate_date?: string | null;
+            /** @description `bccr`, `hacienda`, `json` or `manual`: where that day's rate came from. */
+            source?: string | null;
+        };
         SummaryOut: {
             /** @description Sorted by sum descending, then name. */
             categories: components["schemas"]["CategorySum"][];
@@ -4535,6 +4844,34 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_about: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AboutOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_accounts: {
         parameters: {
             query?: never;
@@ -5132,6 +5469,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_admin_invites_id_renew: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */
@@ -7002,6 +7369,39 @@ export interface operations {
             };
         };
     };
+    get_budgets_total: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`: the financial period starting in that month; the current period when absent. */
+                month?: string;
+                /** @description Include planned expenses in period spending. */
+                include_planned?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetTotalOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     get_budgets_id: {
         parameters: {
             query?: {
@@ -7118,6 +7518,136 @@ export interface operations {
                 "application/json": components["schemas"]["CarryIn"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_budgets_id_expenses: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM`: the financial period starting in that month; the current period when absent. */
+                month?: string;
+                /** @description Include planned expenses in period spending. */
+                include_planned?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetExpensesOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_budgets_id_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetShareOut"][];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    put_budgets_id_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BudgetShareReq"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BudgetShareOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    delete_budgets_id_shares_user_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
@@ -7380,6 +7910,36 @@ export interface operations {
             };
         };
     };
+    get_entries_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     delete_entries_id: {
         parameters: {
             query?: never;
@@ -7496,6 +8056,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AttachmentOut"];
                 };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    post_entries_id_convert_to_transfer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConvertToTransferIn"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransferOut"];
+                };
+            };
+            /** @description Already a transfer: nothing changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error: `code` is stable, `message` is English text */
             default: {
@@ -10211,6 +10812,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TransferOut"];
+                };
+            };
+            /** @description Error: `code` is stable, `message` is English text */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    get_transfers_suggest: {
+        parameters: {
+            query: {
+                from: string;
+                to: string;
+                amount: string;
+                /** @description `YYYY-MM-DD`, Costa Rica date; the latest rate on or before it is used. */
+                date: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestOut"];
                 };
             };
             /** @description Error: `code` is stable, `message` is English text */

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE entry SET kind = 'transfer', category_id = NULL, foreign_category = NULL, original_amount = NULL,\n                original_currency = NULL, fx_override = NULL, review_state = 'none'\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab6b4b3dee797b28b935c5513dcb91b7b255e361f72cf6f49b8004018ae388ce"
+}

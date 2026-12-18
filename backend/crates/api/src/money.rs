@@ -118,6 +118,11 @@ pub fn fmt2(mut d: Decimal) -> String {
     d.to_string()
 }
 
+/// `fmt2` after rounding to 2 digits, half away from zero (`fmt2` alone only pads).
+pub fn fmt2_round(d: Decimal) -> String {
+    fmt2(d.round_dp_with_strategy(2, rust_decimal::RoundingStrategy::MidpointAwayFromZero))
+}
+
 /// Display amount in the reader's locale, mirroring the frontend's `formatMoney` (es-CR / en-US):
 /// "₡12 300", "$1,234.50". Colones drop a zero fraction; other currencies always show two decimals.
 pub fn fmt_locale(d: Decimal, currency: &str, es: bool) -> String {
