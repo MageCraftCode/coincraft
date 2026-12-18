@@ -75,6 +75,10 @@ test('payoff_then_undo', async ({ page }, info) => {
 	const dlg = page.getByRole('dialog', { name: 'Early payoff' });
 	await expect(dlg).toContainText('Future (2 to 12), 11 installments');
 	await expect(dlg).toContainText('An expense of ₡11,000.00 will be created and 11 future installments deleted');
+	// the sticky action row must not cover the last note line
+	const note = await dlg.getByText(/The plan is marked as paid/).boundingBox();
+	const bar = await dlg.getByTestId('plan-actions').boundingBox();
+	expect(note!.y + note!.height).toBeLessThanOrEqual(bar!.y);
 	await shot(page, 'e-payoff-dialog');
 	await dlg.getByRole('button', { name: 'Create expense of ₡11,000.00' }).click();
 	await expect(dlg).toHaveCount(0);
@@ -92,6 +96,24 @@ test('payoff_then_undo', async ({ page }, info) => {
 	const back = (await all(page, info)).filter((e) => e.installment);
 	expect(back).toHaveLength(12);
 	expect(back.every((e) => e.installment!.no >= 1)).toBe(true);
+});
+
+test('payoff_dialog_short_viewport_keeps_note_above_pinned_bar', async ({ page }, info) => {
+	const s = await setup(page, info, 'payoffshort');
+	await api(page, info, 'post', '/entries', purchase(s, { installments: 12 }));
+	await page.setViewportSize({ width: 390, height: 500 });
+	const sheet = await openEntry(page);
+	await sheet.getByRole('button', { name: 'Early payoff' }).click();
+	const dlg = page.getByRole('dialog', { name: 'Early payoff' });
+	const note = dlg.getByText(/The plan is marked as paid/);
+	await note.scrollIntoViewIfNeeded();
+	await dlg.evaluate((d) => d.scrollTo(0, d.scrollHeight));
+	const n = (await note.boundingBox())!;
+	const bar = (await dlg.getByTestId('plan-actions').boundingBox())!;
+	const d = (await dlg.boundingBox())!;
+	expect(n.y + n.height).toBeLessThanOrEqual(bar.y);
+	// 2px: the dialog border sits outside the scroller's padding box
+	expect(Math.abs(d.y + d.height - (bar.y + bar.height))).toBeLessThanOrEqual(2);
 });
 
 test('convert_existing_expense', async ({ page }, info) => {
