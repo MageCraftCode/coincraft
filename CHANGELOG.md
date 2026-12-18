@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-18
+
 ### Added
 
 - An expense can be converted into a transfer in place (same entry id and history) from **Payment between your accounts** in its edit sheet: it stops counting as spending and a matching incoming leg is created on the chosen account. Converting again changes nothing and answers 409 `already_transfer`. New endpoints `POST /api/entries/{id}/convert-to-transfer` and `GET /api/transfers/suggest`. No migration.
