@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { makeUser, uniq, crAt } from './helpers';
+import { makeUser, uniq, crAt, planned } from './helpers';
 
 const origin = (info: TestInfo) => new URL(info.project.use.baseURL!).origin;
 async function post(page: Page, info: TestInfo, path: string, data: object) {
@@ -247,4 +247,72 @@ test('uncolored_categories_never_red_or_green', async ({ page }, info) => {
 		}
 		expect(seen[0]).toEqual(seen[1]);
 	}
+});
+
+// Holds or fails the /graphs request so the state between the click and the answer can be looked at.
+async function controlGraphs(page: Page) {
+	const mode = { value: 'pass' as 'pass' | 'delay' | 'fail' };
+	await page.route('**/api/graphs?*', async (route) => {
+		if (mode.value === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal"}' });
+		if (mode.value === 'delay') await new Promise((resolve) => setTimeout(resolve, 1200));
+		return route.continue();
+	});
+	return mode;
+}
+
+async function twoCategories(page: Page, info: TestInfo, suffix: string) {
+	const { category, entry } = await setup(page, info, suffix);
+	await entry((await category('E2E Food')).id, '12');
+	await entry((await category('E2E Other')).id, '8');
+	const mode = await controlGraphs(page);
+	await page.goto('/graphs/expenses');
+	const total = page.getByTestId('graph-total');
+	await expect(total).toHaveText('₡20.00');
+	await page.getByRole('list', { name: /Categories|Categorías/ }).getByRole('button', { name: /E2E Food/ }).click();
+	await expect(total).toHaveText('₡12.00');
+	return { mode, total };
+}
+
+test('graphs_reset_category_hides_previous_total_while_loading', async ({ page }, info) => {
+	const { mode, total } = await twoCategories(page, info, 'stale-reset');
+	mode.value = 'delay';
+	await page.getByRole('button', { name: /Reset category/ }).click();
+	await expect(total).toBeHidden();
+	await expect(page.getByText(/^(Loading|Cargando)/).first()).toBeVisible();
+	await expect(total).toHaveText('₡20.00');
+	await expect(total).toBeVisible();
+});
+
+test('graphs_failed_request_shows_error_and_retry', async ({ page }, info) => {
+	const { mode, total } = await twoCategories(page, info, 'stale-fail');
+	mode.value = 'fail';
+	await page.getByRole('button', { name: /Reset category/ }).click();
+	await expect(page.getByRole('alert').first()).toBeVisible();
+	await expect(total).toBeHidden();
+	mode.value = 'pass';
+	await page.getByRole('button', { name: /^(Retry|Reintentar)$/ }).click();
+	await expect(total).toHaveText('₡20.00');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('graphs_period_change_hides_previous_total_while_loading', async ({ page }, info) => {
+	const { mode, total } = await twoCategories(page, info, 'stale-period');
+	await page.getByRole('button', { name: /Reset category/ }).click();
+	await expect(total).toHaveText('₡20.00');
+	await page.locator('header button[aria-controls="accounts-panel"]').locator('visible=true').first().click();
+	const panel = page.getByRole('dialog', { name: 'Period and accounts' });
+	await panel.getByRole('button', { name: /Previous month/ }).click();
+	await expect(page.getByText(/No categories in this period.|No hay categorías en este período./)).toBeVisible();
+	mode.value = 'delay';
+	await panel.getByRole('button', { name: /Next month/ }).click();
+	await expect(page.getByText(/No categories in this period.|No hay categorías en este período./)).toBeHidden();
+	await expect(total).toHaveText('₡20.00');
+});
+
+test('graphs_show_planned_hides_previous_total_while_loading', async ({ page }, info) => {
+	const { mode, total } = await twoCategories(page, info, 'stale-planned');
+	mode.value = 'delay';
+	await planned(page, 'flip');
+	await expect(total).toBeHidden();
+	await expect(total).toBeVisible();
 });

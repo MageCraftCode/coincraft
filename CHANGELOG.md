@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Graphs no longer show the previous total as current while a new one loads (after Reset category, a period change, hidden accounts or Show planned) or after a failed request: the figures are hidden at once, a loader appears after 200 ms, and an error now always comes with a Retry button, also when a graph had loaded before. No migration.
 - A private ignore rule can no longer hide a purchase when a bank changes its email layout: an email whose sender and subject match a built-in bank format that cannot read it stays in **Not understood** instead of going to **Ignored**, and the rule dialog says so (`IgnorePreview` adds `built_in_format`). Other senders and subjects are ignored as before; existing rules follow the new behavior for new mail. Mail already ignored by a rule before this version stays ignored; only new mail is protected. No migration.
 - The "New budget" button and the 80 % warning label now have readable contrast.
 
