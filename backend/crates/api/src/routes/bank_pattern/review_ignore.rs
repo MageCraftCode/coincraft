@@ -30,6 +30,8 @@ pub struct IgnoreMatch {
 pub struct IgnorePreview {
     domain: String,
     subject: String,
+    /// The sender and subject belong to a built-in bank format: such mail is never ignored, it stays in Review.
+    built_in_format: bool,
     matches: Vec<IgnoreMatch>,
 }
 
@@ -174,9 +176,13 @@ pub(super) async fn preview_with(
             received: fmt_local(r.internal_date, &u.timezone),
         })
         .collect();
+    let built_in_format = mails
+        .get(&store::msg_id(anchor.x_gm_msgid))
+        .is_some_and(parse::may_have_built_in_match);
     Ok(IgnorePreview {
         domain: p.domain,
         subject: p.exact_subject.ok_or(AppError::Internal)?,
+        built_in_format,
         matches,
     })
 }
@@ -250,9 +256,9 @@ pub(super) async fn save_with(
             .filter(|r| {
                 r.eligible
                     && previewed.contains(&r.id)
-                    && mails
-                        .get(&store::msg_id(r.x_gm_msgid))
-                        .is_some_and(|m| pattern::matches_review_ignore(&p, m))
+                    && mails.get(&store::msg_id(r.x_gm_msgid)).is_some_and(|m| {
+                        pattern::matches_review_ignore(&p, m) && !parse::may_have_built_in_match(m)
+                    })
             })
             .map(|r| (r.id, r.x_gm_msgid))
             .unzip();

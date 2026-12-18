@@ -3572,6 +3572,8 @@ export interface components {
             received: string;
         };
         IgnorePreview: {
+            /** @description The sender and subject belong to a built-in bank format: such mail is never ignored, it stays in Review. */
+            built_in_format: boolean;
             domain: string;
             matches: components["schemas"]["IgnoreMatch"][];
             subject: string;
