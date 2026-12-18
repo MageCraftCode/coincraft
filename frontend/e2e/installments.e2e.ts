@@ -75,6 +75,10 @@ test('payoff_then_undo', async ({ page }, info) => {
 	const dlg = page.getByRole('dialog', { name: 'Early payoff' });
 	await expect(dlg).toContainText('Future (2 to 12), 11 installments');
 	await expect(dlg).toContainText('An expense of ₡11,000.00 will be created and 11 future installments deleted');
+	// the sticky action row must not cover the last note line
+	const note = await dlg.getByText(/The plan is marked as paid/).boundingBox();
+	const bar = await dlg.getByTestId('plan-actions').boundingBox();
+	expect(note!.y + note!.height).toBeLessThanOrEqual(bar!.y);
 	await shot(page, 'e-payoff-dialog');
 	await dlg.getByRole('button', { name: 'Create expense of ₡11,000.00' }).click();
 	await expect(dlg).toHaveCount(0);

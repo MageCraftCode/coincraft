@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The last lines of the installment dialogs (for example the note in **Early payoff**) are no longer covered by the sticky action row.
+
 ## [2026.12.3] - 2026-12-18
 
 ### Added
