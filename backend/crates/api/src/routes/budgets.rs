@@ -2586,31 +2586,50 @@ mod tests {
         );
     }
 
-    #[sqlx::test(migrations = "../../migrations")]
-    async fn grantee_gets_only_the_owners_own_accounts(pool: PgPool) {
-        let (app, _, o, v, id, _) = shared_setup(pool).await;
-        // a third user shares an account (with spending in the budget's category) with the owner
+    /// A third user's account shared (view) with the owner, holding one "comida" expense.
+    async fn third_account(
+        app: &axum::Router,
+        amount: &str,
+        at: &str,
+        key: &str,
+    ) -> (Auth, String) {
         let c = Auth::Cookie(testutil::login(app.clone(), "editor@x.io", testutil::PW).await);
-        let cat = ok(
-            &app,
-            &c,
-            Method::POST,
-            "/api/categories",
-            Some(json!({"name": "comida", "kind": "expense"})),
-        )
-        .await["id"]
-            .clone();
+        let body = json!({"name": "comida", "kind": "expense"});
+        let cat = ok(app, &c, Method::POST, "/api/categories", Some(body)).await["id"].clone();
         let body = json!({"name": "Tercero", "currency": "CRC"});
-        let acc = ok(&app, &c, Method::POST, "/api/accounts", Some(body)).await["id"]
+        let acc = ok(app, &c, Method::POST, "/api/accounts", Some(body)).await["id"]
             .as_str()
             .unwrap()
             .to_string();
-        let body = json!({"account_id": acc, "kind": "expense", "amount": "500", "category_id": cat,
-                          "occurred_at": "2026-10-21T12:00:00-06:00", "idempotency_key": "third"});
-        ok(&app, &c, Method::POST, "/api/entries", Some(body)).await;
+        let body = json!({"account_id": acc, "kind": "expense", "amount": amount, "category_id": cat,
+                          "occurred_at": at, "idempotency_key": key});
+        ok(app, &c, Method::POST, "/api/entries", Some(body)).await;
         let put = Some(json!({"email": "owner@x.io", "permission": "view"}));
-        let uri = format!("/api/accounts/{acc}/shares");
-        ok(&app, &c, Method::PUT, &uri, put).await;
+        ok(
+            app,
+            &c,
+            Method::PUT,
+            &format!("/api/accounts/{acc}/shares"),
+            put,
+        )
+        .await;
+        (c, acc)
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_gets_only_the_owners_own_accounts(pool: PgPool) {
+        let (app, _, o, v, id, _) = shared_setup(pool).await;
+        let (c, acc) = third_account(&app, "500", "2026-10-21T12:00:00-06:00", "third").await;
+        // the recipient can also see the third account directly: still not part of the owner's budget for them
+        let put = Some(json!({"email": "viewer@x.io", "permission": "view"}));
+        ok(
+            &app,
+            &c,
+            Method::PUT,
+            &format!("/api/accounts/{acc}/shares"),
+            put,
+        )
+        .await;
         let mine = month(&app, &o, &id, "2026-10").await;
         assert_eq!(mine["spent"], "1800.00");
         let theirs = month(&app, &v, &id, "2026-10").await;
@@ -2632,12 +2651,35 @@ mod tests {
         assert_eq!(last["spent"], "1300.00");
         let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
         let rows = ok(&app, &v, Method::GET, &uri, None).await;
-        assert_eq!(rows["hidden"]["count"], 1);
-        let uri = "/api/budgets/total?month=2026-10";
+        assert_eq!(amounts(&rows), ["-1000.0000"]);
         assert_eq!(
-            ok(&app, &v, Method::GET, uri, None).await["spent"],
-            "1300.00"
+            rows["hidden"],
+            json!({"count": 1, "amount": "300.00", "currency": "CRC"})
         );
+        let uri = "/api/budgets/total?month=2026-10";
+        let total = ok(&app, &v, Method::GET, uri, None).await;
+        assert_eq!(total["spent"], "1300.00");
+        assert_eq!(total["shared_count"], 1);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_carry_ignores_the_owners_third_party_accounts(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        let id = budget(&app, &o, json!(fx.own_cat), "2026-09", true).await;
+        third_account(&app, "600", "2026-09-10T12:00:00-06:00", "third").await;
+        let put = Some(json!({"email": "viewer@x.io"}));
+        ok(
+            &app,
+            &o,
+            Method::PUT,
+            &format!("/api/budgets/{id}/shares"),
+            put,
+        )
+        .await;
+        let v = Auth::Cookie(testutil::login(app.clone(), "viewer@x.io", testutil::PW).await);
+        let carry = |d: &Value| d["history"].as_array().unwrap().last().unwrap()["carry"].clone();
+        assert_eq!(carry(&month(&app, &o, &id, "2026-10").await), "1400.00");
+        assert_eq!(carry(&month(&app, &v, &id, "2026-10").await), "2000.00");
     }
 
     #[sqlx::test(migrations = "../../migrations")]
