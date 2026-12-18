@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-18
+
 ### Added
 
 - An expense can be converted into a transfer in place (same entry id and history) from **Payment between your accounts** in its edit sheet: it stops counting as spending and a matching incoming leg is created on the chosen account. Converting again changes nothing and answers 409 `already_transfer`. New endpoints `POST /api/entries/{id}/convert-to-transfer` and `GET /api/transfers/suggest`. No migration.
@@ -37,8 +39,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Upgrading
 
 - Mail already ignored by a private ignore rule before this version stays in **Ignored**, including purchases hidden that way; only new mail is protected. Check **Ignored** for purchases you expected. No migration.
-- Migration 0062 adds the period columns to `budget` (`period_kind` defaults to `every`, so every existing budget is unchanged), with CHECK constraints; owner scoping and row-level security are untouched. Nothing to do. Rolling back (the 0062 down migration) turns range and chosen-months budgets into every-month budgets and loses their period data; their limits and entries stay.
-- Migration 0061 adds the `budget_share` table and the `pw_budget_owner()` function; nothing to do. `GET /api/budgets/{id}/expenses` changed shape (a list became `{items, hidden}`): update any client that reads it.
+The app does not migrate by itself. Take a backup, stop the app (`docker compose stop app`), run `docker compose run --rm migrate`, then start it (`docker compose up -d app`), or use `just deploy`, which does these steps ([upgrade steps](docs/book/src/install.md)). This release has migrations 0061 and 0062.
+
+- Migration 0062 adds the period columns to `budget` (`period_kind` defaults to `every`, so every existing budget is unchanged), with CHECK constraints; owner scoping and row-level security are untouched. Rolling back (the 0062 down migration) turns range and chosen-months budgets into every-month budgets and loses their period data; their limits and entries stay.
+- Migration 0061 adds the `budget_share` table and the `pw_budget_owner()` function. `GET /api/budgets/{id}/expenses` changed shape (a list became `{items, hidden}`): update any client that reads it.
 
 ## [2026.12.2] - 2026-12-08
 
