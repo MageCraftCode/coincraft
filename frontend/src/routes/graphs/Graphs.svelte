@@ -72,7 +72,6 @@
 		if (!period.month && !period.from) return;
 		const mine = ++latest;
 		loading = true;
-		error = '';
 		// The stale figures are hidden at once; the loader only appears after a delay so a fast response does not flash it.
 		slow = false;
 		clearTimeout(slowTimer);
@@ -81,6 +80,7 @@
 			const data = await ok(client.GET('/graphs', { params: { query: { kind, ...rangeQuery(), ...(category ? { category } : {}) } } }));
 			if (mine !== latest) return;
 			graph = data;
+			error = '';
 		} catch (err) {
 			if (mine !== latest) return;
 			error = errorText(codeOf(err));
@@ -125,6 +125,7 @@
 		}
 		void load(category);
 	});
+	$effect(() => () => clearTimeout(slowTimer));
 	$effect(() => {
 		void ok(client.GET('/categories')).then((items) => (categories = items)).catch(() => (categories = []));
 	});
@@ -133,15 +134,15 @@
 <Shell title={t(expense ? 'nav.expense_graphs' : 'nav.income_graphs')} period>
 	<div class="mx-auto max-w-5xl space-y-4 p-4 pb-24 lg:p-8">
 		{#if error}
-			<div><p role="alert" class="text-exp">{error}</p><button type="button" class="mt-3 min-h-11 rounded-lg px-3 text-sm font-semibold text-acct hover:bg-surface2" onclick={() => void load(selected)}>{t('common.retry')}</button></div>
+			<div><p role="alert" class="text-exp">{error}</p><button type="button" aria-busy={loading} class="mt-3 min-h-11 rounded-lg px-3 text-sm font-semibold text-acct hover:bg-surface2" onclick={() => void load(selected)}>{t('common.retry')}</button></div>
 		{/if}
 		{#if !graph}
-			{#if !error}<Loader size="lg" label={t('common.loading')} />{/if}
+			{#if !error || loading}<Loader size="lg" label={t('common.loading')} />{/if}
 		{:else}
 			<!-- invisible keeps the size, so nothing jumps while the previous figures are not shown as current -->
 			<div class="relative" aria-busy={loading}>
-			{#if slow}<div class="absolute inset-0 z-10 grid place-items-center"><Loader label={t('common.loading')} /></div>{/if}
-			<div class="space-y-4" class:invisible={loading} class:hidden={!!error}>
+			{#if slow}<div class="absolute inset-x-0 top-0 z-10 flex justify-center pt-10"><Loader label={t('common.loading')} /></div>{/if}
+			<div class="space-y-4" class:invisible={loading} class:hidden={!!error && !loading}>
 			<section aria-label={t('graphs.categories')} class="rounded-xl border border-line/60 bg-surface p-4">
 				{#if graph.categories.length}
 					<div class="flex flex-col gap-5 sm:flex-row sm:items-center">

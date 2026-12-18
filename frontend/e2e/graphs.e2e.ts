@@ -273,14 +273,20 @@ async function twoCategories(page: Page, info: TestInfo, suffix: string) {
 	return { mode, total };
 }
 
+// Shorter than the 1200 ms delay: the old total must already be gone while the response is still pending.
+const STALE = { timeout: 600 };
+const LOADING = /^(Loading|Cargando)/;
+
 test('graphs_reset_category_hides_previous_total_while_loading', async ({ page }, info) => {
 	const { mode, total } = await twoCategories(page, info, 'stale-reset');
 	mode.value = 'delay';
 	await page.getByRole('button', { name: /Reset category/ }).click();
-	await expect(total).toBeHidden();
-	await expect(page.getByText(/^(Loading|Cargando)/).first()).toBeVisible();
+	await expect(total).toBeHidden(STALE);
+	await expect(page.getByTestId('movs-total')).toBeHidden(STALE);
+	await expect(page.locator('[aria-busy="true"]').getByRole('status').filter({ hasText: LOADING }).first()).toBeVisible();
 	await expect(total).toHaveText('₡20.00');
 	await expect(total).toBeVisible();
+	await expect(page.getByTestId('movs-total')).toBeVisible();
 });
 
 test('graphs_failed_request_shows_error_and_retry', async ({ page }, info) => {
@@ -288,9 +294,12 @@ test('graphs_failed_request_shows_error_and_retry', async ({ page }, info) => {
 	mode.value = 'fail';
 	await page.getByRole('button', { name: /Reset category/ }).click();
 	await expect(page.getByRole('alert').first()).toBeVisible();
-	await expect(total).toBeHidden();
+	await expect(total).toBeHidden(STALE);
+	const retry = page.getByRole('button', { name: /^(Retry|Reintentar)$/ });
+	mode.value = 'delay';
+	await retry.click();
+	await expect(retry).toBeFocused();
 	mode.value = 'pass';
-	await page.getByRole('button', { name: /^(Retry|Reintentar)$/ }).click();
 	await expect(total).toHaveText('₡20.00');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -301,11 +310,26 @@ test('graphs_period_change_hides_previous_total_while_loading', async ({ page },
 	await expect(total).toHaveText('₡20.00');
 	await page.locator('header button[aria-controls="accounts-panel"]').locator('visible=true').first().click();
 	const panel = page.getByRole('dialog', { name: 'Period and accounts' });
-	await panel.getByRole('button', { name: /Previous month/ }).click();
-	await expect(page.getByText(/No categories in this period.|No hay categorías en este período./)).toBeVisible();
 	mode.value = 'delay';
-	await panel.getByRole('button', { name: /Next month/ }).click();
-	await expect(page.getByText(/No categories in this period.|No hay categorías en este período./)).toBeHidden();
+	await panel.getByRole('button', { name: /Previous month/ }).click();
+	await expect(total).toBeHidden(STALE);
+	await expect(page.getByText(/No categories in this period.|No hay categorías en este período./)).toBeVisible();
+});
+
+test('graphs_hidden_account_hides_previous_total_while_loading', async ({ page }, info) => {
+	const { category, entry } = await setup(page, info, 'stale-accounts');
+	const food = (await category('E2E Food')).id;
+	await entry(food, '20');
+	const second = (await post(page, info, '/api/accounts', { name: 'E2E second account', currency: 'CRC', type: 'bank', initial_balance: '0' })) as { id: string };
+	await entry(food, '5', { account_id: second.id });
+	const mode = await controlGraphs(page);
+	await page.goto('/graphs/expenses');
+	const total = page.getByTestId('graph-total');
+	await expect(total).toHaveText('₡25.00');
+	await page.locator('header button[aria-controls="accounts-panel"]').locator('visible=true').first().click();
+	mode.value = 'delay';
+	await page.getByRole('dialog', { name: 'Period and accounts' }).getByRole('switch', { name: 'Include E2E second account' }).first().click();
+	await expect(total).toBeHidden(STALE);
 	await expect(total).toHaveText('₡20.00');
 });
 
@@ -313,6 +337,19 @@ test('graphs_show_planned_hides_previous_total_while_loading', async ({ page }, 
 	const { mode, total } = await twoCategories(page, info, 'stale-planned');
 	mode.value = 'delay';
 	await planned(page, 'flip');
-	await expect(total).toBeHidden();
+	await expect(total).toBeHidden(STALE);
 	await expect(total).toBeVisible();
+});
+
+test('graphs_fast_response_never_shows_the_loader', async ({ page }, info) => {
+	const { total } = await twoCategories(page, info, 'stale-fast');
+	await page.evaluate(() => {
+		(window as unknown as { seen: number }).seen = 0;
+		new MutationObserver(() => {
+			if ([...document.querySelectorAll('[aria-busy="true"] [role="status"]')].some((e) => /Loading|Cargando/.test(e.textContent ?? ''))) (window as unknown as { seen: number }).seen++;
+		}).observe(document.body, { childList: true, subtree: true, attributes: true });
+	});
+	await page.getByRole('button', { name: /Reset category/ }).click();
+	await expect(total).toHaveText('₡20.00');
+	expect(await page.evaluate(() => (window as unknown as { seen: number }).seen)).toBe(0);
 });
