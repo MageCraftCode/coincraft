@@ -98,6 +98,24 @@ test('payoff_then_undo', async ({ page }, info) => {
 	expect(back.every((e) => e.installment!.no >= 1)).toBe(true);
 });
 
+test('payoff_dialog_short_viewport_keeps_note_above_pinned_bar', async ({ page }, info) => {
+	const s = await setup(page, info, 'payoffshort');
+	await api(page, info, 'post', '/entries', purchase(s, { installments: 12 }));
+	await page.setViewportSize({ width: 390, height: 500 });
+	const sheet = await openEntry(page);
+	await sheet.getByRole('button', { name: 'Early payoff' }).click();
+	const dlg = page.getByRole('dialog', { name: 'Early payoff' });
+	const note = dlg.getByText(/The plan is marked as paid/);
+	await note.scrollIntoViewIfNeeded();
+	await dlg.evaluate((d) => d.scrollTo(0, d.scrollHeight));
+	const n = (await note.boundingBox())!;
+	const bar = (await dlg.getByTestId('plan-actions').boundingBox())!;
+	const d = (await dlg.boundingBox())!;
+	expect(n.y + n.height).toBeLessThanOrEqual(bar.y);
+	// 2px: the dialog border sits outside the scroller's padding box
+	expect(Math.abs(d.y + d.height - (bar.y + bar.height))).toBeLessThanOrEqual(2);
+});
+
 test('convert_existing_expense', async ({ page }, info) => {
 	const s = await setup(page, info, 'convert');
 	const e = (await api(page, info, 'post', '/entries', purchase(s, { amount: '6000' }))) as Entry;
