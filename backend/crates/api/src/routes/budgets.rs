@@ -430,6 +430,7 @@ struct Version {
 
 /// Month states of each budget up to `until` (a first of month). Without carry-over a month does
 /// not depend on earlier ones, so the chain starts at `since` instead of the budget's start.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn compute(
     tx: &mut sqlx::PgConnection,
     tz: &str,
@@ -438,6 +439,7 @@ pub(crate) async fn compute(
     bs: &[Budget],
     months: std::ops::RangeInclusive<Date>,
     include_planned: bool,
+    own_accounts_only: bool,
 ) -> Result<Vec<Computed>, AppError> {
     let (since, until) = months.into_inner();
     let ids: Vec<Uuid> = bs.iter().map(|b| b.id).collect();
@@ -534,6 +536,10 @@ pub(crate) async fn compute(
             )
             .await?,
         );
+    }
+    if own_accounts_only {
+        // a recipient gets the owner's own accounts, not those a third user shared with the owner
+        entries.retain(|e| !e.shared);
     }
     let overrides = sqlx::query!(
         "SELECT budget_id, month, amount FROM budget_carry_override WHERE budget_id = ANY($1)",
@@ -815,7 +821,8 @@ async fn shared_rows(
                 for id in &wanted {
                     bs.extend(load(&mut *c, Some(*id)).await?);
                 }
-                let comp = compute(&mut *c, &tz, start_day, now, &bs, months, planned).await?;
+                let comp =
+                    compute(&mut *c, &tz, start_day, now, &bs, months, planned, true).await?;
                 Ok(bs.into_iter().zip(comp).collect::<Vec<_>>())
             })
         })
@@ -880,6 +887,7 @@ async fn gather(
         &bs,
         plus_months(month, -back)?..=month,
         q.include_planned.unwrap_or(false),
+        false,
     )
     .await?;
     let mut rows: Vec<Row> = bs
@@ -2576,6 +2584,102 @@ mod tests {
             ),
             (Some(1), Some(1))
         );
+    }
+
+    /// A third user's account shared (view) with the owner, holding one "comida" expense.
+    async fn third_account(
+        app: &axum::Router,
+        amount: &str,
+        at: &str,
+        key: &str,
+    ) -> (Auth, String) {
+        let c = Auth::Cookie(testutil::login(app.clone(), "editor@x.io", testutil::PW).await);
+        let body = json!({"name": "comida", "kind": "expense"});
+        let cat = ok(app, &c, Method::POST, "/api/categories", Some(body)).await["id"].clone();
+        let body = json!({"name": "Tercero", "currency": "CRC"});
+        let acc = ok(app, &c, Method::POST, "/api/accounts", Some(body)).await["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let body = json!({"account_id": acc, "kind": "expense", "amount": amount, "category_id": cat,
+                          "occurred_at": at, "idempotency_key": key});
+        ok(app, &c, Method::POST, "/api/entries", Some(body)).await;
+        let put = Some(json!({"email": "owner@x.io", "permission": "view"}));
+        ok(
+            app,
+            &c,
+            Method::PUT,
+            &format!("/api/accounts/{acc}/shares"),
+            put,
+        )
+        .await;
+        (c, acc)
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_gets_only_the_owners_own_accounts(pool: PgPool) {
+        let (app, _, o, v, id, _) = shared_setup(pool).await;
+        let (c, acc) = third_account(&app, "500", "2026-10-21T12:00:00-06:00", "third").await;
+        // the recipient can also see the third account directly: still not part of the owner's budget for them
+        let put = Some(json!({"email": "viewer@x.io", "permission": "view"}));
+        ok(
+            &app,
+            &c,
+            Method::PUT,
+            &format!("/api/accounts/{acc}/shares"),
+            put,
+        )
+        .await;
+        let mine = month(&app, &o, &id, "2026-10").await;
+        assert_eq!(mine["spent"], "1800.00");
+        let theirs = month(&app, &v, &id, "2026-10").await;
+        assert_eq!(theirs["spent"], "1300.00");
+        assert_eq!(theirs["expense_count"], 2);
+        let days: Decimal = theirs["days"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["spent"].as_str().unwrap().parse::<Decimal>().unwrap())
+            .sum();
+        assert_eq!(days, Decimal::from(1300));
+        let last = theirs["history"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .clone();
+        assert_eq!(last["spent"], "1300.00");
+        let uri = format!("/api/budgets/{id}/expenses?month=2026-10");
+        let rows = ok(&app, &v, Method::GET, &uri, None).await;
+        assert_eq!(amounts(&rows), ["-1000.0000"]);
+        assert_eq!(
+            rows["hidden"],
+            json!({"count": 1, "amount": "300.00", "currency": "CRC"})
+        );
+        let uri = "/api/budgets/total?month=2026-10";
+        let total = ok(&app, &v, Method::GET, uri, None).await;
+        assert_eq!(total["spent"], "1300.00");
+        assert_eq!(total["shared_count"], 1);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn grantee_carry_ignores_the_owners_third_party_accounts(pool: PgPool) {
+        let (app, fx, o) = setup(pool).await;
+        let id = budget(&app, &o, json!(fx.own_cat), "2026-09", true).await;
+        third_account(&app, "600", "2026-09-10T12:00:00-06:00", "third").await;
+        let put = Some(json!({"email": "viewer@x.io"}));
+        ok(
+            &app,
+            &o,
+            Method::PUT,
+            &format!("/api/budgets/{id}/shares"),
+            put,
+        )
+        .await;
+        let v = Auth::Cookie(testutil::login(app.clone(), "viewer@x.io", testutil::PW).await);
+        let carry = |d: &Value| d["history"].as_array().unwrap().last().unwrap()["carry"].clone();
+        assert_eq!(carry(&month(&app, &o, &id, "2026-10").await), "1400.00");
+        assert_eq!(carry(&month(&app, &v, &id, "2026-10").await), "2000.00");
     }
 
     #[sqlx::test(migrations = "../../migrations")]
