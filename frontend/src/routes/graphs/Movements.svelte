@@ -161,7 +161,7 @@
 			{#if tag}{@render chip(`#${tagName}`, oncleartag)}{/if}
 		</div>
 	</div>
-	{#if error}<div class="px-4 pb-4"><p role="alert" class="text-exp">{error}</p><button type="button" aria-busy={busy} class="mt-3 min-h-11 rounded-lg px-3 text-sm font-semibold text-acct hover:bg-surface2" onclick={() => void load(false, true)}>{t('common.retry')}</button></div>{/if}
+	{#if error}<div class="px-4 pb-4"><p role="alert" class="text-exp">{error}</p><button type="button" aria-busy={busy} class="mt-3 min-h-11 rounded-lg px-3 text-sm font-semibold text-acct hover:bg-surface2" aria-label={t('graphs.movements_retry')} onclick={() => void load(false, true)}>{t('common.retry')}</button></div>{/if}
 	<div class="relative" class:invisible={hide} aria-busy={busy}>
 	{#if hide && slow}<div class="visible absolute inset-x-0 top-0 z-10 flex justify-center pt-6"><Loader label={t('common.loading')} /></div>{/if}
 	{#if !loaded && !error}<div class="px-4 pb-4"><Loader label={t('common.loading')} /></div>

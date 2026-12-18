@@ -249,13 +249,19 @@ test('uncolored_categories_never_red_or_green', async ({ page }, info) => {
 	}
 });
 
-// Holds or fails the /graphs request so the state between the click and the answer can be looked at.
+// Holds, fails or instantly answers both graph requests (the totals and the Movements list).
 async function controlGraphs(page: Page) {
-	const mode = { value: 'pass' as 'pass' | 'delay' | 'fail' };
-	await page.route('**/api/graphs?*', async (route) => {
+	const mode = { value: 'pass' as 'pass' | 'delay' | 'fail' | 'fast' };
+	const seen = new Map<string, Buffer>();
+	await page.route(/\/api\/graphs(\/entries)?\?/, async (route) => {
+		const url = route.request().url();
 		if (mode.value === 'fail') return route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"internal"}' });
+		// fast: answer from a body recorded earlier, so it never depends on real server speed
+		if (mode.value === 'fast' && seen.has(url)) return route.fulfill({ status: 200, contentType: 'application/json', body: seen.get(url) });
 		if (mode.value === 'delay') await new Promise((resolve) => setTimeout(resolve, 1200));
-		return route.continue();
+		const response = await route.fetch();
+		seen.set(url, await response.body());
+		return route.fulfill({ response });
 	});
 	return mode;
 }
@@ -275,7 +281,7 @@ async function twoCategories(page: Page, info: TestInfo, suffix: string) {
 
 // Shorter than the 1200 ms delay: the old total must already be gone while the response is still pending.
 const STALE = { timeout: 600 };
-const LOADING = /^(Loading|Cargando)/;
+const LOADING = /Loading|Cargando/;
 
 test('graphs_reset_category_hides_previous_total_while_loading', async ({ page }, info) => {
 	const { mode, total } = await twoCategories(page, info, 'stale-reset');
@@ -293,14 +299,20 @@ test('graphs_failed_request_shows_error_and_retry', async ({ page }, info) => {
 	const { mode, total } = await twoCategories(page, info, 'stale-fail');
 	mode.value = 'fail';
 	await page.getByRole('button', { name: /Reset category/ }).click();
-	await expect(page.getByRole('alert').first()).toBeVisible();
-	await expect(total).toBeHidden(STALE);
 	const retry = page.getByRole('button', { name: /^(Retry|Reintentar)$/ });
+	const retryMovements = page.getByRole('button', { name: /^(Retry movements|Reintentar movimientos)$/ });
+	await expect(retry).toBeVisible();
+	await expect(retryMovements).toBeVisible();
+	await expect(page.getByRole('alert')).toHaveCount(2);
+	await expect(total).toBeHidden(STALE);
+	await expect(page.getByTestId('movs-total')).toBeHidden(STALE);
 	mode.value = 'delay';
 	await retry.click();
 	await expect(retry).toBeFocused();
 	mode.value = 'pass';
 	await expect(total).toHaveText('₡20.00');
+	await retryMovements.click();
+	await expect(page.getByTestId('movs-total')).toHaveText('₡20.00');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
@@ -342,7 +354,12 @@ test('graphs_show_planned_hides_previous_total_while_loading', async ({ page }, 
 });
 
 test('graphs_fast_response_never_shows_the_loader', async ({ page }, info) => {
-	const { total } = await twoCategories(page, info, 'stale-fast');
+	const { mode, total } = await twoCategories(page, info, 'stale-fast');
+	await page.getByRole('button', { name: /Reset category/ }).click();
+	await expect(total).toHaveText('₡20.00');
+	await page.getByRole('list', { name: /Categories|Categorías/ }).getByRole('button', { name: /E2E Food/ }).click();
+	await expect(total).toHaveText('₡12.00');
+	mode.value = 'fast';
 	await page.evaluate(() => {
 		(window as unknown as { seen: number }).seen = 0;
 		new MutationObserver(() => {
