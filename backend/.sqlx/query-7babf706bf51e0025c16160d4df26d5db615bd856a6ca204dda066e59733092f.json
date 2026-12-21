@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.kind, e.amount, e.currency, e.description, a.name AS account\n           FROM entry e JOIN account a ON a.id = e.account_id\n           WHERE e.id = ANY($1) ORDER BY e.amount",
+  "query": "SELECT e.id, e.kind, e.amount, e.currency, e.description, a.name AS account,\n                  p.total AS \"commission_plan_total?\"\n           FROM entry e JOIN account a ON a.id = e.account_id\n           LEFT JOIN installment_plan p ON p.id = e.installment_plan_id AND p.commission_amount > 0\n           WHERE e.id = ANY($1) ORDER BY e.amount",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "name"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "commission_plan_total?",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "total"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "e720f6f506d7eb04603285fe3adf765eeadf506a9d8861f303e9fcea7f3fe31f"
+  "hash": "7babf706bf51e0025c16160d4df26d5db615bd856a6ca204dda066e59733092f"
 }

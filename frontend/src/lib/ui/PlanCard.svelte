@@ -22,6 +22,12 @@
 		<span class="inline-flex items-center gap-2 font-semibold"><CalendarClock class="size-5 text-acct" aria-hidden="true" />{t(inst.no === 0 ? 'inst.payoff_card' : 'inst.card_title')}</span>
 		<InstallmentChip {entry} />
 	</div>
+	{#if plan?.commission && plan.commission.value !== '0'}
+		<div class="num text-sm">
+			<p>{t('inst.breakdown', { price: money(plan.purchase_price), fee: money(plan.commission_amount) })}{plan.commission.percent ? ` (${plan.commission.value}%)` : ''}</p>
+			<p class="text-muted">{plan.commission.upfront ? t('inst.upfront') : t('inst.spread')}</p>
+		</div>
+	{/if}
 	{#if inst.no === 0}
 		<p class="text-sm text-muted">{t('inst.payoff_card_text', { date: plan?.paid_off_on ? dateLabel(plan.paid_off_on, i18n.lang) : '' })}</p>
 		{#if writable}<button type="button" class="{btn} w-full border border-line bg-surface2" onclick={onundo}><Undo2 class="size-4" aria-hidden="true" />{t('inst.undo')}</button>{/if}

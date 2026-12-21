@@ -185,3 +185,48 @@ test('cuota_category_change_notes_and_reaches_later_cuotas', async ({ page }, in
 	expect(changed).toContain(true);
 	expect(changed.indexOf(true)).toBe(changed.lastIndexOf(false) + 1);
 });
+
+test('preview and save a percentage commission on the first installment', async ({ page }, info) => {
+	await setup(page, info, 'commission');
+	await page.goto('/expenses');
+	await page.getByRole('button', { name: 'New entry' }).click();
+	const dlg = page.getByRole('dialog', { name: 'New expense' });
+	await dlg.getByLabel('Amount').fill('1200');
+	await dlg.getByRole('switch', { name: 'Pay in installments' }).click();
+	const toggle = dlg.getByLabel('Add commission');
+	await toggle.check();
+	await dlg.getByLabel('Commission value').fill('-1');
+	await expect(dlg.getByRole('button', { name: /^Save/ }).first()).toBeDisabled();
+	await toggle.uncheck();
+	await expect(dlg.getByRole('status')).toContainText('12 × ₡100.00');
+	await toggle.check();
+	await dlg.getByLabel('Commission type').selectOption({ label: 'Percentage (%)' });
+	await dlg.getByLabel('Commission value').fill('3');
+	const preview = dlg.getByRole('status');
+	await expect(preview).toContainText('First payment: ₡103.00');
+	await dlg.getByLabel('Commission timing').selectOption({ label: 'All on first installment' });
+	await expect(preview).toContainText('First payment: ₡136.00');
+	await expect(preview).toContainText('Total payable ₡1,236.00');
+	await dlg.getByRole('button', { name: /^Save/ }).click();
+	await expect(dlg).toHaveCount(0);
+	const entries = (await all(page, info)).filter((e) => e.installment);
+	expect(entries).toHaveLength(12);
+	expect(entries.find((e) => e.installment!.no === 1)).toMatchObject({ amount: '-136.0000', installment: { remaining_after: '1100.0000' } });
+	expect(entries.filter((e) => e.amount === '-100.0000')).toHaveLength(11);
+});
+
+test('convert with a distributed fixed commission', async ({ page }, info) => {
+	const s = await setup(page, info, 'fee-convert');
+	await api(page, info, 'post', '/entries', purchase(s));
+	const sheet = await openEntry(page);
+	await sheet.getByRole('button', { name: 'Convert to installments' }).click();
+	const dlg = page.getByRole('dialog', { name: 'Convert to installments' });
+	await dlg.getByLabel('Add commission').check();
+	await dlg.getByLabel('Commission value').fill('120');
+	await expect(dlg.getByRole('status')).toContainText('Last payment: ₡1,010.00');
+	await dlg.getByRole('button', { name: 'Convert to 12 installments' }).click();
+	await expect(dlg).toHaveCount(0);
+	const entries = (await all(page, info)).filter((e) => e.installment);
+	expect(entries.filter((e) => e.amount === '-1010.0000')).toHaveLength(12);
+	await expect((await openEntry(page)).getByTestId('plan-card')).toContainText('Purchase ₡12,000.00 + commission ₡120.00');
+});

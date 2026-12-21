@@ -5,7 +5,7 @@
 	import { client, codeOf, ok, type Schemas } from '#lib/api.ts';
 	import { dateLabel } from '#lib/date.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
-	import { splitCuotas } from '#lib/installments.ts';
+	import { installmentPreview } from '#lib/installments.ts';
 	import { formatMoney, unsigned } from '#lib/money.ts';
 	import InstallmentPicker from './InstallmentPicker.svelte';
 	import PlanDialog from './PlanDialog.svelte';
@@ -14,17 +14,18 @@
 	let { entry, onconverted, onclose }: { entry: Schemas['EntryOut']; onconverted: (plan: Schemas['PlanOut']) => void | Promise<void>; onclose: () => void } = $props();
 	const key = crypto.randomUUID();
 	let n = $state(12),
+		commission = $state<Schemas['Commission']>(),
 		first = $state(untrack(() => entry.occurred_local.slice(0, 10))),
 		error = $state(''),
 		busy = $state(false);
 	const total = $derived(unsigned(entry.amount));
-	const valid = $derived(!!splitCuotas(total, n) && /^\d{4}-\d\d-\d\d$/.test(first));
+	const valid = $derived(!!installmentPreview(total, n, commission) && /^\d{4}-\d\d-\d\d$/.test(first));
 	async function convert() {
 		if (!valid || busy) return;
 		busy = true;
 		error = '';
 		try {
-			await onconverted(await ok(client.POST('/entries/{id}/installments', { params: { path: { id: entry.id } }, body: { installments: n, first_date: first, idempotency_key: key } })));
+			await onconverted(await ok(client.POST('/entries/{id}/installments', { params: { path: { id: entry.id } }, body: { installments: n, commission, first_date: first, idempotency_key: key } })));
 		} catch (err) {
 			error = errorText(codeOf(err));
 			busy = false;
@@ -36,7 +37,7 @@
 	<p class="text-sm text-muted">{t('inst.convert_intro', { amount: formatMoney(total, entry.currency, i18n.lang) })}</p>
 	<div>
 		<p class="mb-1.5 block text-sm font-semibold">{t('inst.count')}</p>
-		<InstallmentPicker bind:n {total} currency={entry.currency} {first} range="range_convert">
+		<InstallmentPicker bind:commission bind:n {total} currency={entry.currency} {first} range="range_convert">
 			<div class="pt-2">
 				<p class="mb-1.5 block text-sm font-semibold">{t('inst.first_date')}</p>
 				<label class="relative flex min-h-11 w-full items-center gap-3 rounded-lg bg-surface2 px-3 text-sm focus-within:outline focus-within:outline-2 focus-within:outline-acct">

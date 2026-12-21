@@ -9279,6 +9279,28 @@
           }
         }
       },
+      "Commission": {
+        "type": "object",
+        "required": [
+          "value",
+          "percent",
+          "upfront"
+        ],
+        "properties": {
+          "percent": {
+            "type": "boolean"
+          },
+          "upfront": {
+            "type": "boolean",
+            "description": "Charge on payment one instead of distributing across the plan."
+          },
+          "value": {
+            "type": "string",
+            "description": "Nonnegative decimal in account currency, or percentage points (3 means 3%)."
+          }
+        },
+        "additionalProperties": false
+      },
       "ConvertIn": {
         "type": "object",
         "required": [
@@ -9286,6 +9308,16 @@
           "idempotency_key"
         ],
         "properties": {
+          "commission": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Commission"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "first_date": {
             "type": [
               "string",
@@ -9824,6 +9856,16 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "commission": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Commission"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "description": {
             "type": "string"
@@ -12362,6 +12404,9 @@
         "required": [
           "id",
           "account_id",
+          "purchase_price",
+          "commission",
+          "commission_amount",
           "total",
           "currency",
           "n",
@@ -12372,6 +12417,12 @@
           "account_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "commission": {
+            "$ref": "#/components/schemas/Commission"
+          },
+          "commission_amount": {
+            "type": "string"
           },
           "currency": {
             "type": "string"
@@ -12402,8 +12453,12 @@
             ],
             "description": "`YYYY-MM-DD` once the plan was paid off early."
           },
-          "total": {
+          "purchase_price": {
             "type": "string"
+          },
+          "total": {
+            "type": "string",
+            "description": "Total payable including commission."
           }
         }
       },

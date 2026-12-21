@@ -1,3 +1,4 @@
+import type { Schemas } from './api.ts';
 import { fromUnits, units } from './money.ts';
 
 // Installment purchases: exact decimal-string helpers (BigInt units of 1/10000, never a JS number) for the preview and the
@@ -7,13 +8,28 @@ import { fromUnits, units } from './money.ts';
 export function splitCuotas(total: string, n: number): { cuota: string; last: string } | null {
 	if (!/^\d+(\.\d{1,4})?$/.test(total) || !Number.isInteger(n) || n < 2 || n > 60) return null;
 	const t = units(total);
-	const den = BigInt(n) * 100n;
-	let q = t / den;
-	const twice = (t % den) * 2n;
-	if (twice > den || (twice === den && q % 2n === 1n)) q += 1n;
-	const cuota = q * 100n;
+	const cuota = halfEven(t, BigInt(n) * 100n) * 100n;
 	const last = t - BigInt(n - 1) * cuota;
 	return cuota < 100n || last < 100n ? null : { cuota: fromUnits(cuota), last: fromUnits(last) };
+}
+
+function halfEven(value: bigint, divisor: bigint): bigint {
+	const q = value / divisor;
+	const twice = (value % divisor) * 2n;
+	return twice > divisor || (twice === divisor && q % 2n === 1n) ? q + 1n : q;
+}
+
+export function installmentPreview(price: string | null, n: number, commission?: Schemas['Commission']) {
+	if (!price || !/^\d{1,15}(\.\d{1,4})?$/.test(price) || units(price) === 0n) return null;
+	const value = commission?.value ?? '0';
+	if (!/^\d{1,15}(\.\d{1,4})?$/.test(value)) return null;
+	// Both operands have four fractional digits. Converting percentage points to cents cancels the factor of 100.
+	const fee = commission?.percent ? halfEven(units(price) * units(value), 100_000_000n) * 100n : units(value);
+	const total = units(price) + fee;
+	if (total >= 10n ** 19n) return null;
+	const upfront = commission?.upfront ? fee : 0n;
+	const split = splitCuotas(fromUnits(total - upfront), n);
+	return split && { ...split, first: fromUnits(units(split.cuota) + upfront), fee: fromUnits(fee), total: fromUnits(total) };
 }
 
 /** `first` ("YYYY-MM-DD") plus `months`, the day clamped to the month end (31 Jan + 1 = 28 Feb), counted from `first` like the server. */

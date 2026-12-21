@@ -3103,7 +3103,15 @@ export interface components {
             /** @description Mails the pattern read (a movement, or an explicit "no money moves"). */
             read: number;
         };
+        Commission: {
+            percent: boolean;
+            /** @description Charge on payment one instead of distributing across the plan. */
+            upfront: boolean;
+            /** @description Nonnegative decimal in account currency, or percentage points (3 means 3%). */
+            value: string;
+        };
         ConvertIn: {
+            commission?: components["schemas"]["Commission"] | null;
             /** @description `YYYY-MM-DD` of the first cuota; default the expense's own date. */
             first_date?: string | null;
             idempotency_key: string;
@@ -3276,6 +3284,7 @@ export interface components {
             amount: string;
             /** Format: uuid */
             category_id?: string | null;
+            commission?: components["schemas"]["Commission"] | null;
             description?: string;
             fx_override?: string | null;
             idempotency_key: string;
@@ -4039,6 +4048,8 @@ export interface components {
         PlanOut: {
             /** Format: uuid */
             account_id: string;
+            commission: components["schemas"]["Commission"];
+            commission_amount: string;
             currency: string;
             /** @description The plan's entries (cuotas, and the early-payoff entry), oldest first. */
             entries: components["schemas"]["EntryOut"][];
@@ -4050,6 +4061,8 @@ export interface components {
             n: number;
             /** @description `YYYY-MM-DD` once the plan was paid off early. */
             paid_off_on?: string | null;
+            purchase_price: string;
+            /** @description Total payable including commission. */
             total: string;
         };
         PlanPatch: {

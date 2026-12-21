@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT account_id, total, n, first_date, paid_off_on FROM installment_plan WHERE id = $1 FOR UPDATE",
+  "query": "SELECT account_id, total, commission_upfront, commission_amount, n, first_date, paid_off_on FROM installment_plan WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,28 @@
       },
       {
         "ordinal": 2,
+        "name": "commission_upfront",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "commission_upfront"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "commission_amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "commission_amount"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "n",
         "type_info": "Int4",
         "origin": {
@@ -37,7 +59,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 5,
         "name": "first_date",
         "type_info": "Date",
         "origin": {
@@ -48,7 +70,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 6,
         "name": "paid_off_on",
         "type_info": "Date",
         "origin": {
@@ -69,8 +91,10 @@
       false,
       false,
       false,
+      false,
+      false,
       true
     ]
   },
-  "hash": "a0d7a0cacc917ad07552cd7334f3b87a74c4348bee66bfd824091a842579a7d5"
+  "hash": "69bef363b3bc834b33881aa3f45c3ac005bacbc7e0e6ad9ca0989686c5f83bad"
 }

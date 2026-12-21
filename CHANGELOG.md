@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Installment purchases and expense conversions support a one-time fixed or percentage commission, paid with the first installment or spread across the plan (#97). Both endpoints accept an optional `commission` object with decimal string `value` and booleans `percent` and `upfront`. Plan details include the purchase price, commission and total payable.
+
+### Upgrading
+
+- Apply migration 0063 before starting the updated app. Existing plans default to zero commission. Rolling back removes the commission breakdown while retaining the total and entries. Older versions cannot reconstruct an upfront commission correctly when undoing early payoff.
+
 ## [2026.12.3] - 2026-12-18
 
 ### Added

@@ -43,7 +43,7 @@ pub fn parse_signed(s: &str) -> Result<Decimal, AppError> {
 }
 
 /// Unsigned plain decimal, zero allowed.
-fn plain(s: &str) -> Result<Decimal, AppError> {
+pub(crate) fn plain(s: &str) -> Result<Decimal, AppError> {
     digits(s, 15, 4).ok_or(AppError::Validation("invalid_amount"))
 }
 

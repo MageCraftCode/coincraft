@@ -725,6 +725,7 @@ pub struct EntryIn {
     pub repeat: Option<RepeatIn>,
     /// Pay the expense in N monthly cuotas (2-60, 0 %): `amount` is the purchase total, this entry is cuota 1.
     pub installments: Option<i32>,
+    pub commission: Option<installments::Commission>,
     /// What was charged, in another currency than the account's (`amount` stays in the account's, calculated or
     /// corrected by the client). Both or neither; not with `repeat` or `installments`.
     pub original_amount: Option<String>,
@@ -792,10 +793,11 @@ pub async fn create(
         // The later cuotas are planned entries.
         require_plan(&u)?;
         installments::check_n(n)?;
-        installments::split(amount.abs(), n)?;
         if r.kind != Kind::Expense || r.repeat.is_some() {
             return Err(AppError::Validation("installments_expense_only"));
         }
+    } else if r.commission.is_some() {
+        return Err(AppError::Validation("invalid_installments"));
     }
     let (lat, lon, accuracy) = location(r.location.as_ref())?;
     let rate = r
@@ -871,9 +873,17 @@ pub async fn create(
         Some(id) => {
             add_tags(&mut tx, id, &tags).await?;
             if let Some(n) = r.installments {
-                installments::attach(&mut tx, &u, id, n, None, &r.idempotency_key)
-                    .await?
-                    .ok_or(AppError::Conflict("idempotency_key_reused"))?;
+                installments::attach(
+                    &mut tx,
+                    &u,
+                    id,
+                    n,
+                    None,
+                    &r.idempotency_key,
+                    r.commission.as_ref(),
+                )
+                .await?
+                .ok_or(AppError::Conflict("idempotency_key_reused"))?;
             }
             if let (Some(p), Some((anchor, end_date))) = (&r.repeat, repeat) {
                 let rule = rules::insert_rule(
