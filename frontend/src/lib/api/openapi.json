@@ -9282,21 +9282,21 @@
       "Commission": {
         "type": "object",
         "required": [
-          "value",
+          "input",
           "percent",
           "upfront"
         ],
         "properties": {
+          "input": {
+            "type": "string",
+            "description": "Nonnegative decimal in account currency, or percentage points (3 means 3%)."
+          },
           "percent": {
             "type": "boolean"
           },
           "upfront": {
             "type": "boolean",
             "description": "Charge on payment one instead of distributing across the plan."
-          },
-          "value": {
-            "type": "string",
-            "description": "Nonnegative decimal in account currency, or percentage points (3 means 3%)."
           }
         },
         "additionalProperties": false

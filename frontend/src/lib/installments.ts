@@ -21,7 +21,7 @@ function halfEven(value: bigint, divisor: bigint): bigint {
 
 export function installmentPreview(price: string | null, n: number, commission?: Schemas['Commission']) {
 	if (!price || !/^\d{1,15}(\.\d{1,4})?$/.test(price) || units(price) === 0n) return null;
-	const value = commission?.value ?? '0';
+	const value = commission?.input ?? '0';
 	if (!/^\d{1,15}(\.\d{1,4})?$/.test(value)) return null;
 	// Both operands have four fractional digits. Converting percentage points to cents cancels the factor of 100.
 	const fee = commission?.percent ? halfEven(units(price) * units(value), 100_000_000n) * 100n : units(value);

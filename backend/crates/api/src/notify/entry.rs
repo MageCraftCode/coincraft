@@ -376,7 +376,7 @@ mod tests {
         let mut body = expense(&fx, "plan");
         body["amount"] = json!("1200");
         body["installments"] = json!(12);
-        body["commission"] = json!({"value": "3", "percent": true, "upfront": true});
+        body["commission"] = json!({"input": "3", "percent": true, "upfront": true});
         post(&app, &o, "/api/entries", body).await;
         assert_eq!(
             texts(&st, fx.owner).await,

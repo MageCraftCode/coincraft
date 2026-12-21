@@ -3104,11 +3104,11 @@ export interface components {
             read: number;
         };
         Commission: {
+            /** @description Nonnegative decimal in account currency, or percentage points (3 means 3%). */
+            input: string;
             percent: boolean;
             /** @description Charge on payment one instead of distributing across the plan. */
             upfront: boolean;
-            /** @description Nonnegative decimal in account currency, or percentage points (3 means 3%). */
-            value: string;
         };
         ConvertIn: {
             commission?: components["schemas"]["Commission"] | null;

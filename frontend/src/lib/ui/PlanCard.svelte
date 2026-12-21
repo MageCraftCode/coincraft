@@ -22,9 +22,9 @@
 		<span class="inline-flex items-center gap-2 font-semibold"><CalendarClock class="size-5 text-acct" aria-hidden="true" />{t(inst.no === 0 ? 'inst.payoff_card' : 'inst.card_title')}</span>
 		<InstallmentChip {entry} />
 	</div>
-	{#if plan?.commission && plan.commission.value !== '0'}
+	{#if plan?.commission && plan.commission.input !== '0'}
 		<div class="num text-sm">
-			<p>{t('inst.breakdown', { price: money(plan.purchase_price), fee: money(plan.commission_amount) })}{plan.commission.percent ? ` (${plan.commission.value}%)` : ''}</p>
+			<p>{t('inst.breakdown', { price: money(plan.purchase_price), fee: money(plan.commission_amount) })}{plan.commission.percent ? ` (${plan.commission.input}%)` : ''}</p>
 			<p class="text-muted">{plan.commission.upfront ? t('inst.upfront') : t('inst.spread')}</p>
 		</div>
 	{/if}

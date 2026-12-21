@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Installment purchases and expense conversions support a one-time fixed or percentage commission, paid with the first installment or spread across the plan (#97). Both endpoints accept an optional `commission` object with decimal string `value` and booleans `percent` and `upfront`. Plan details include the purchase price, commission and total payable.
+- Installment purchases and expense conversions support a one-time fixed or percentage commission, paid with the first installment or spread across the plan (#97). Both endpoints accept an optional `commission` object with decimal string `input` and booleans `percent` and `upfront`. Plan details include the purchase price, commission and total payable.
 
 ### Upgrading
 

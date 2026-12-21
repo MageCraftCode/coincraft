@@ -44,7 +44,7 @@ pub(crate) fn split(total: Decimal, n: i32) -> Result<(Decimal, Decimal), AppErr
 #[serde(deny_unknown_fields)]
 pub struct Commission {
     /// Nonnegative decimal in account currency, or percentage points (3 means 3%).
-    pub value: String,
+    pub input: String,
     pub percent: bool,
     /// Charge on payment one instead of distributing across the plan.
     pub upfront: bool,
@@ -52,7 +52,7 @@ pub struct Commission {
 
 impl Commission {
     fn calculate(&self, price: Decimal) -> Result<(Decimal, Decimal), AppError> {
-        let input = money::plain(&self.value)?;
+        let input = money::plain(&self.input)?;
         let amount = if self.percent {
             price
                 .checked_mul(input)
@@ -296,7 +296,7 @@ async fn plan_out(tx: &mut sqlx::PgConnection, id: Uuid, tz: &str) -> Result<Pla
         purchase_price: money::fmt(p.total - p.commission_amount),
         commission_amount: money::fmt(p.commission_amount),
         commission: Commission {
-            value: p.commission_input.normalize().to_string(),
+            input: p.commission_input.normalize().to_string(),
             percent: p.commission_percent,
             upfront: p.commission_upfront,
         },
@@ -653,7 +653,7 @@ mod tests {
     #[test]
     fn commission_rounding_and_limits() {
         let percent = |v: &str| Commission {
-            value: v.into(),
+            input: v.into(),
             percent: true,
             upfront: false,
         };
@@ -663,8 +663,8 @@ mod tests {
         for bad in ["-1", "", "1e5", "1.00001", &"9".repeat(16), "0."] {
             assert!(percent(bad).calculate(d("100")).is_err());
         }
-        for value in ["1", "999999999999999"] {
-            assert!(percent(value).calculate(d("999999999999999")).is_err());
+        for input in ["1", "999999999999999"] {
+            assert!(percent(input).calculate(d("999999999999999")).is_err());
         }
         assert!(cuota_amount(d("1.01"), d("1"), 2, 1).is_err());
     }
@@ -678,7 +678,7 @@ mod tests {
         ] {
             let mut body = purchase(&fx, key, 12);
             body["amount"] = json!("1200");
-            body["commission"] = json!({"value":"36","percent":false,"upfront":upfront});
+            body["commission"] = json!({"input":"36","percent":false,"upfront":upfront});
             let (status, entry) =
                 go(&app, Method::POST, "/api/entries", &o, Some(body.clone())).await;
             assert_eq!(status, StatusCode::CREATED, "{entry}");
@@ -898,7 +898,7 @@ mod tests {
         .await
         .unwrap();
         let uri = format!("/api/entries/{}/installments", fx.entry);
-        let b = json!({"installments": 4, "idempotency_key": "c1", "commission": {"value":"3","percent":true,"upfront":true}});
+        let b = json!({"installments": 4, "idempotency_key": "c1", "commission": {"input":"3","percent":true,"upfront":true}});
         assert_eq!(
             go(&app, Method::POST, &uri, &s, Some(b.clone())).await.0,
             StatusCode::NOT_FOUND

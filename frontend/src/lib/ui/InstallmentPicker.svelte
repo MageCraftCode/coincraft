@@ -32,7 +32,7 @@
 	<p class="text-xs text-muted">{t('inst.hint')}</p>
 	{@render children?.()}
 	<label class="flex min-h-11 items-center gap-2 text-sm font-semibold">
-		<input type="checkbox" class="size-5 accent-acc" checked={!!commission} onchange={(e) => commission = e.currentTarget.checked ? { value: '', percent: false, upfront: false } : undefined} />
+		<input type="checkbox" class="size-5 accent-acc" checked={!!commission} onchange={(e) => commission = e.currentTarget.checked ? { input: '', percent: false, upfront: false } : undefined} />
 		{t('inst.add_fee')}
 	</label>
 	{#if commission}
@@ -41,7 +41,7 @@
 				<option value={false}>{t('inst.fixed', { currency })}</option>
 				<option value={true}>{t('inst.percent')}</option>
 			</select>
-			<input class="num min-h-11 min-w-0 rounded-lg bg-surface2 px-3" inputmode="decimal" aria-label={t('inst.fee_value')} placeholder={commission.percent ? '%' : currency} value={commission.value} oninput={(e) => { if (commission) commission.value = e.currentTarget.value.replace(',', '.'); }} />
+			<input class="num min-h-11 min-w-0 rounded-lg bg-surface2 px-3" inputmode="decimal" aria-label={t('inst.fee_value')} placeholder={commission.percent ? '%' : currency} value={commission.input} oninput={(e) => { if (commission) commission.input = e.currentTarget.value.replace(',', '.'); }} />
 			<select class="col-span-2 min-h-11 rounded-lg bg-surface2 px-2" aria-label={t('inst.timing')} bind:value={commission.upfront}>
 				<option value={false}>{t('inst.spread')}</option>
 				<option value={true}>{t('inst.upfront')}</option>
