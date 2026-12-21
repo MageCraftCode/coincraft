@@ -40,12 +40,47 @@ pub(crate) fn split(total: Decimal, n: i32) -> Result<(Decimal, Decimal), AppErr
     Ok((cuota, last))
 }
 
+#[derive(Deserialize, Serialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Commission {
+    /// Nonnegative decimal in account currency, or percentage points (3 means 3%).
+    pub input: String,
+    pub percent: bool,
+    /// Charge on payment one instead of distributing across the plan.
+    pub upfront: bool,
+}
+
+impl Commission {
+    fn calculate(&self, price: Decimal) -> Result<(Decimal, Decimal), AppError> {
+        let input = money::plain(&self.input)?;
+        let amount = if self.percent {
+            price
+                .checked_mul(input)
+                .and_then(|v| v.checked_div(Decimal::ONE_HUNDRED))
+                .ok_or(AppError::Validation("invalid_amount"))?
+                .round_dp(2)
+        } else {
+            input
+        };
+        if price + amount >= Decimal::from(1_000_000_000_000_000_i64) {
+            return Err(AppError::Validation("invalid_amount"));
+        }
+        Ok((input, amount))
+    }
+}
+
 /// Cuota `k` (1-based) of a plan, as a negative expense amount.
-fn cuota_amount(total: Decimal, n: i32, k: i32) -> Result<Decimal, AppError> {
-    let (cuota, last) = split(total, n)?;
+fn cuota_amount(total: Decimal, upfront: Decimal, n: i32, k: i32) -> Result<Decimal, AppError> {
+    let (cuota, last) = split(total - upfront, n)?;
     Ok(money::signed(
         money::Kind::Expense,
-        if k == n { last } else { cuota },
+        if k == n {
+            last
+        } else if k == 1 {
+            cuota + upfront
+        } else {
+            cuota
+        },
     ))
 }
 
@@ -121,6 +156,7 @@ pub(crate) async fn attach(
     n: i32,
     first: Option<Date>,
     key: &str,
+    commission: Option<&Commission>,
 ) -> Result<Option<Uuid>, AppError> {
     let e = sqlx::query!(
         "SELECT account_id, currency, occurred_at, -amount AS \"total!\" FROM entry WHERE id = $1",
@@ -130,18 +166,28 @@ pub(crate) async fn attach(
     .await?;
     let first = first.unwrap_or_else(|| state::local_date(e.occurred_at, &u.timezone));
     let time = local_time(e.occurred_at, &u.timezone);
+    let (input, fee) = commission
+        .map(|c| c.calculate(e.total))
+        .transpose()?
+        .unwrap_or_default();
+    let percent = commission.is_some_and(|c| c.percent);
+    let upfront = commission.is_some_and(|c| c.upfront);
+    let first_fee = if upfront { fee } else { Decimal::ZERO };
+    let total = e.total + fee;
+    let first_amount = cuota_amount(total, first_fee, n, 1)?;
     let plan = sqlx::query_scalar!(
-        "INSERT INTO installment_plan (account_id, total, currency, n, first_date, idempotency_key, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO installment_plan (account_id, total, currency, n, first_date, idempotency_key, created_by,
+            commission_input, commission_amount, commission_percent, commission_upfront)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT (created_by, idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
          RETURNING id",
         e.account_id,
-        e.total,
+        total,
         e.currency,
         n,
         first,
         key,
-        u.id
+        u.id, input, fee, percent, upfront
     )
     .fetch_optional(&mut *tx)
     .await?;
@@ -150,13 +196,13 @@ pub(crate) async fn attach(
         "UPDATE entry SET installment_plan_id = $2, installment_no = 1, amount = $3, occurred_at = $4 WHERE id = $1",
         src,
         plan,
-        cuota_amount(e.total, n, 1)?,
+        first_amount,
         due(first, time, 1, &u.timezone)?
     )
     .execute(&mut *tx)
     .await?;
     for k in 2..=n {
-        let amount = cuota_amount(e.total, n, k)?;
+        let amount = cuota_amount(total, first_fee, n, k)?;
         clone_entry(
             tx,
             src,
@@ -175,6 +221,10 @@ pub(crate) async fn attach(
 pub struct PlanOut {
     pub id: Uuid,
     pub account_id: Uuid,
+    pub purchase_price: String,
+    pub commission: Commission,
+    pub commission_amount: String,
+    /// Total payable including commission.
     pub total: String,
     pub currency: String,
     pub n: i32,
@@ -189,6 +239,7 @@ pub struct PlanOut {
 struct Plan {
     account_id: Uuid,
     total: Decimal,
+    upfront: Decimal,
     n: i32,
     first_date: Date,
     paid_off_on: Option<Date>,
@@ -209,7 +260,7 @@ async fn writable_plan(tx: &mut sqlx::PgConnection, id: Uuid) -> Result<Plan, Ap
     }
     // Separate statement so a viewer still gets 403, not FOR UPDATE's empty 404.
     let r = sqlx::query!(
-        "SELECT account_id, total, n, first_date, paid_off_on FROM installment_plan WHERE id = $1 FOR UPDATE",
+        "SELECT account_id, total, commission_upfront, commission_amount, n, first_date, paid_off_on FROM installment_plan WHERE id = $1 FOR UPDATE",
         id
     )
     .fetch_optional(&mut *tx)
@@ -218,6 +269,11 @@ async fn writable_plan(tx: &mut sqlx::PgConnection, id: Uuid) -> Result<Plan, Ap
     Ok(Plan {
         account_id: r.account_id,
         total: r.total,
+        upfront: if r.commission_upfront {
+            r.commission_amount
+        } else {
+            Decimal::ZERO
+        },
         n: r.n,
         first_date: r.first_date,
         paid_off_on: r.paid_off_on,
@@ -226,7 +282,7 @@ async fn writable_plan(tx: &mut sqlx::PgConnection, id: Uuid) -> Result<Plan, Ap
 
 async fn plan_out(tx: &mut sqlx::PgConnection, id: Uuid, tz: &str) -> Result<PlanOut, AppError> {
     let p = sqlx::query!(
-        "SELECT account_id, total, currency, n, first_date, paid_off_on FROM installment_plan WHERE id = $1",
+        "SELECT account_id, total, commission_input, commission_amount, commission_upfront, commission_percent, currency, n, first_date, paid_off_on FROM installment_plan WHERE id = $1",
         id
     )
     .fetch_one(&mut *tx)
@@ -237,6 +293,13 @@ async fn plan_out(tx: &mut sqlx::PgConnection, id: Uuid, tz: &str) -> Result<Pla
     Ok(PlanOut {
         id,
         account_id: p.account_id,
+        purchase_price: money::fmt(p.total - p.commission_amount),
+        commission_amount: money::fmt(p.commission_amount),
+        commission: Commission {
+            input: p.commission_input.normalize().to_string(),
+            percent: p.commission_percent,
+            upfront: p.commission_upfront,
+        },
         total: money::fmt(p.total),
         currency: p.currency,
         n: p.n,
@@ -271,6 +334,7 @@ pub async fn get_plan(
 pub struct ConvertIn {
     /// 2-60.
     pub installments: i32,
+    pub commission: Option<Commission>,
     /// `YYYY-MM-DD` of the first cuota; default the expense's own date.
     pub first_date: Option<String>,
     pub idempotency_key: String,
@@ -326,7 +390,6 @@ pub async fn convert(
     if t.split_parent.is_some() || t.is_parent {
         return Err(AppError::Conflict("split_entry"));
     }
-    split(t.amount.abs(), r.installments)?;
     // Cuotas are in the account's currency: the original the form set is dropped (an imported one in another currency stays).
     sqlx::query!(
         "UPDATE entry SET original_amount = NULL, original_currency = NULL
@@ -335,9 +398,17 @@ pub async fn convert(
     )
     .execute(&mut *tx)
     .await?;
-    let plan = attach(&mut tx, &u, id, r.installments, first, &r.idempotency_key)
-        .await?
-        .ok_or(AppError::Internal)?;
+    let plan = attach(
+        &mut tx,
+        &u,
+        id,
+        r.installments,
+        first,
+        &r.idempotency_key,
+        r.commission.as_ref(),
+    )
+    .await?
+    .ok_or(AppError::Internal)?;
     let out = plan_out(&mut tx, plan, &u.timezone).await?;
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(out)))
@@ -461,7 +532,7 @@ pub async fn undo_payoff(
             off.id,
             id,
             k,
-            cuota_amount(p.total, p.n, k)?,
+            cuota_amount(p.total, p.upfront, p.n, k)?,
             due(p.first_date, time, k, &u.timezone)?,
             u.id,
         )
@@ -577,6 +648,78 @@ mod tests {
 
     fn d(s: &str) -> Decimal {
         Decimal::from_str(s).unwrap()
+    }
+
+    #[test]
+    fn commission_rounding_and_limits() {
+        let percent = |v: &str| Commission {
+            input: v.into(),
+            percent: true,
+            upfront: false,
+        };
+        for (price, fee) in [("0.50", "0"), ("1.50", "0.02"), ("2.50", "0.02")] {
+            assert_eq!(percent("1").calculate(d(price)).unwrap().1, d(fee));
+        }
+        for bad in ["-1", "", "1e5", "1.00001", &"9".repeat(16), "0."] {
+            assert!(percent(bad).calculate(d("100")).is_err());
+        }
+        for input in ["1", "999999999999999"] {
+            assert!(percent(input).calculate(d("999999999999999")).is_err());
+        }
+        assert!(cuota_amount(d("1.01"), d("1"), 2, 1).is_err());
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn commission_survives_retry_payoff_and_undo(pool: PgPool) {
+        let (app, fx, o, ..) = setup(pool).await;
+        for (key, upfront, first, remaining) in [
+            ("first", true, "-136.0000", "-1100.0000"),
+            ("spread", false, "-103.0000", "-1133.0000"),
+        ] {
+            let mut body = purchase(&fx, key, 12);
+            body["amount"] = json!("1200");
+            body["commission"] = json!({"input":"36","percent":false,"upfront":upfront});
+            let (status, entry) =
+                go(&app, Method::POST, "/api/entries", &o, Some(body.clone())).await;
+            assert_eq!(status, StatusCode::CREATED, "{entry}");
+            assert_eq!(entry["amount"], first);
+            assert_eq!(entry["installment"]["total"], "1236.0000");
+            let plan: Uuid = entry["installment"]["plan_id"]
+                .as_str()
+                .unwrap()
+                .parse()
+                .unwrap();
+            let (status, retry) =
+                go(&app, Method::POST, "/api/entries", &o, Some(body.clone())).await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(retry["id"], entry["id"]);
+            let before = plan_entries(&app, &o, plan).await;
+            assert_eq!(before.len(), 12);
+            let uri = format!("/api/installment-plans/{plan}/payoff");
+            let (status, paid) = go(
+                &app,
+                Method::POST,
+                &uri,
+                &o,
+                Some(json!({"date":"2026-01-31"})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{paid}");
+            assert_eq!(paid["purchase_price"], "1200.0000");
+            assert_eq!(paid["commission"], body["commission"]);
+            assert_eq!(paid["commission_amount"], "36.0000");
+            assert_eq!(plan_entries(&app, &o, plan).await[0]["amount"], remaining);
+            assert_eq!(
+                go(&app, Method::DELETE, &uri, &o, None).await.0,
+                StatusCode::OK
+            );
+            let after = plan_entries(&app, &o, plan).await;
+            assert_eq!(after.len(), before.len());
+            for (a, b) in before.iter().zip(after) {
+                assert_eq!(a["amount"], b["amount"]);
+                assert_eq!(a["when"], b["when"]);
+            }
+        }
     }
 
     #[test]
@@ -755,7 +898,7 @@ mod tests {
         .await
         .unwrap();
         let uri = format!("/api/entries/{}/installments", fx.entry);
-        let b = json!({"installments": 4, "idempotency_key": "c1"});
+        let b = json!({"installments": 4, "idempotency_key": "c1", "commission": {"input":"3","percent":true,"upfront":true}});
         assert_eq!(
             go(&app, Method::POST, &uri, &s, Some(b.clone())).await.0,
             StatusCode::NOT_FOUND
@@ -771,7 +914,7 @@ mod tests {
         let first = es.iter().find(|e| e["installment"]["no"] == 1).unwrap();
         assert_eq!(
             (first["id"].as_str(), first["amount"].as_str()),
-            (Some(fx.entry.to_string().as_str()), Some("-250.0000"))
+            (Some(fx.entry.to_string().as_str()), Some("-280.0000"))
         );
         assert_eq!(first["tags"].as_array().unwrap().len(), 1);
         let key = sqlx::query_scalar!("SELECT idempotency_key FROM entry WHERE id = $1", fx.entry)

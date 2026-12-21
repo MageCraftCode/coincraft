@@ -84,7 +84,7 @@ test('require 2FA: the admin switches it on, a signed-in user without 2FA is sen
 		await expect(p2.getByTestId('headline')).toBeVisible(HASH_WAIT);
 		expect((await p2.request.get('/api/accounts')).ok()).toBe(true);
 		await panel.getByRole('tab', { name: 'Users' }).click();
-		await expect(panel.getByText(email).first()).toBeVisible();
+		await expect(panel.getByText(email, { exact: true }).filter({ visible: true })).toBeVisible();
 	} finally {
 		// the switch is instance-wide: never leave it on for the next spec
 		// (the switch itself needs a fresh authenticator code, so reset it where global-setup does)

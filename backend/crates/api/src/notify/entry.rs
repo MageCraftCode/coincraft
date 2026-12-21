@@ -122,8 +122,10 @@ async fn notify(
         .await?;
     let mut tx = as_user(&st.pool, to).await?;
     let rows = sqlx::query!(
-        r#"SELECT e.id, e.kind, e.amount, e.currency, e.description, a.name AS account
+        r#"SELECT e.id, e.kind, e.amount, e.currency, e.description, a.name AS account,
+                  p.total AS "commission_plan_total?"
            FROM entry e JOIN account a ON a.id = e.account_id
+           LEFT JOIN installment_plan p ON p.id = e.installment_plan_id AND p.commission_amount > 0
            WHERE e.id = ANY($1) ORDER BY e.amount"#,
         ids
     )
@@ -135,12 +137,21 @@ async fn notify(
     };
     let es = lang == "es";
     let amount = money::fmt_locale(first.amount, &first.currency, es);
-    let head = match (plan, first.kind.as_str()) {
-        (Some(n), _) if es => format!("Compra a plazos {n} \u{d7} {amount}"),
-        (Some(n), _) => format!("Installment purchase {n} \u{d7} {amount}"),
-        (None, "expense") => format!("\u{2212}{amount}"),
-        (None, "income") => format!("+{amount}"),
-        (None, _) => amount,
+    let head = if let (Some(n), Some(total)) = (plan, first.commission_plan_total) {
+        let total = money::fmt_locale(total, &first.currency, es);
+        if es {
+            format!("Compra a plazos {total} ({n} cuotas)")
+        } else {
+            format!("Installment purchase {total} ({n} payments)")
+        }
+    } else {
+        match (plan, first.kind.as_str()) {
+            (Some(n), _) if es => format!("Compra a plazos {n} \u{d7} {amount}"),
+            (Some(n), _) => format!("Installment purchase {n} \u{d7} {amount}"),
+            (None, "expense") => format!("\u{2212}{amount}"),
+            (None, "income") => format!("+{amount}"),
+            (None, _) => amount,
+        }
     };
     let desc = cut(first.description.trim(), 40);
     let accounts: Vec<String> = rows.iter().map(|r| cut(&r.account, 28)).collect();
@@ -355,6 +366,21 @@ mod tests {
         assert_eq!(
             texts(&st, fx.owner).await,
             ["Compra a plazos 12 × ₡42\u{a0}666,67 · Auto Mercado · Casa"]
+        );
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn commission_alert_uses_total_instead_of_multiplying_first_payment(pool: PgPool) {
+        let (app, st, fx, [o, ..]) = setup(pool).await;
+        patch_me(&app, &o, json!({"notify_entries": true, "language": "en"})).await;
+        let mut body = expense(&fx, "plan");
+        body["amount"] = json!("1200");
+        body["installments"] = json!(12);
+        body["commission"] = json!({"input": "3", "percent": true, "upfront": true});
+        post(&app, &o, "/api/entries", body).await;
+        assert_eq!(
+            texts(&st, fx.owner).await,
+            ["Installment purchase ₡1,236 (12 payments) · Auto Mercado · Casa"]
         );
     }
 

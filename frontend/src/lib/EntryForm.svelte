@@ -7,7 +7,7 @@
 	import { localInputNow } from '#lib/date.ts';
 	import { errorText, i18n, t } from '#lib/i18n.svelte.ts';
 	import { currencySymbol, difference, formatMoney, groupAmount, parseGrouped, parseKeypad, rate as ratio } from '#lib/money.ts';
-	import { splitCuotas } from '#lib/installments.ts';
+	import { installmentPreview } from '#lib/installments.ts';
 	import { connectivity } from '#lib/connectivity.svelte.ts';
 	import { me } from '#lib/me.svelte.ts';
 	import { rangeQuery } from '#lib/period.svelte.ts';
@@ -96,6 +96,7 @@
 		repeatVariable = $state(false),
 		plazos = $state(false),
 		instN = $state(12),
+		commission = $state<Schemas['Commission']>(),
 		plan = $state<Schemas['PlanOut'] | null>(null),
 		planDialog = $state<'convert' | 'payoff' | 'edit' | 'delete' | 'transfer' | null>(null),
 		splitting = $state(false),
@@ -225,7 +226,7 @@
 	let parentFree = $state(false);
 	// Wider than `writable`: adjustments and split parts are read-only here but can be deleted. Installments go from their plan.
 	const deletable = $derived(loaded && !offlineMode && !!entry && entry.kind !== 'transfer' && !entry.installment && (!entry.split_parent_id || parentFree) && accounts.some((a) => a.id === entry.account_id && a.access !== 'view'));
-	const canSave = $derived(writable && !saving && !deleting && !!accountId && !!date && !!time && validAmount && repeatOk && (!splitting || splitOk) && (!(showPago && plazos) || !!splitCuotas(amount ?? '', instN)));
+	const canSave = $derived(writable && !saving && !deleting && !!accountId && !!date && !!time && validAmount && repeatOk && (!splitting || splitOk) && (!(showPago && plazos) || !!installmentPreview(amount, instN, commission)));
 	const acctFinal = $derived(foreign ? acctValue : amount);
 	const originalPatch = $derived(foreign ? (origCurrency !== seedOriginal?.original_currency || amount !== origTyped ? { original_amount: amount!, original_currency: origCurrency } : {}) : originalCleared ? { original_amount: null, original_currency: null } : {});
 	const occurredLocal = $derived(`${date}T${time}`);
@@ -320,7 +321,7 @@
 			} else if (entry) {
 				result = await ok(client.PATCH('/entries/{id}', { params: { path: { id: entry.id } }, body: { amount: acctFinal === startAcct ? undefined : acctFinal, ...(originalPatch), ...(accountId === entry.account_id ? {} : { account_id: accountId }), category_id: categoryId || null, tag_ids: tagIds, ...(date === seed.date && time === seed.time ? {} : { occurred_at }), ...(reminderChanged ? { remind_at: reminderLocal || null } : {}), description, location: locationChanged ? locationBody() : undefined } }));
 			} else {
-				result = await ok(client.POST('/entries', { body: { kind, amount: acctFinal!, ...(foreign ? { original_amount: amount!, original_currency: origCurrency } : {}), account_id: accountId, category_id: categoryId || undefined, tag_ids: tagIds, occurred_at, ...(reminderLocal ? { remind_at: reminderLocal } : {}), ...(repeat ? { repeat: { freq: repeatFreq, interval: repeatInterval, end_date: repeatEnd || null, variable: repeatVariable } } : {}), description, location: locationBody(), idempotency_key: key, ...(showPago && plazos ? { installments: instN } : {}) } }));
+				result = await ok(client.POST('/entries', { body: { kind, amount: acctFinal!, ...(foreign ? { original_amount: amount!, original_currency: origCurrency } : {}), account_id: accountId, category_id: categoryId || undefined, tag_ids: tagIds, occurred_at, ...(reminderLocal ? { remind_at: reminderLocal } : {}), ...(repeat ? { repeat: { freq: repeatFreq, interval: repeatInterval, end_date: repeatEnd || null, variable: repeatVariable } } : {}), description, location: locationBody(), idempotency_key: key, ...(showPago && plazos ? { installments: instN, commission } : {}) } }));
 			}
 			await onsaved(result);
 			dialog.close();
@@ -481,7 +482,7 @@
 									<CalendarClock class="size-5 text-acct" aria-hidden="true" /><span class="flex-1 font-semibold">{t('inst.toggle')} <span class="font-normal text-muted">· {t('inst.rate0')}</span></span>
 									<span class="relative h-6 w-11 shrink-0 rounded-full {plazos ? 'bg-incf' : 'border border-line bg-surface'}" aria-hidden="true"><span class="absolute top-0.5 size-5 rounded-full bg-white shadow {plazos ? 'right-0.5' : 'left-0.5'}"></span></span>
 								</button>
-								{#if plazos}<InstallmentPicker bind:n={instN} total={amount} {currency} first={date} range="range_new" />{/if}
+								{#if plazos}<InstallmentPicker bind:commission bind:n={instN} total={amount} {currency} first={date} range="range_new" />{/if}
 							</div>{/if}
 						</div>
 					{:else if canConvert && foreign}

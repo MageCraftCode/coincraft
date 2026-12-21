@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT account_id, total, currency, n, first_date, paid_off_on FROM installment_plan WHERE id = $1",
+  "query": "SELECT account_id, total, commission_input, commission_amount, commission_upfront, commission_percent, currency, n, first_date, paid_off_on FROM installment_plan WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,50 @@
       },
       {
         "ordinal": 2,
+        "name": "commission_input",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "commission_input"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "commission_amount",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "commission_amount"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "commission_upfront",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "commission_upfront"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "commission_percent",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "installment_plan",
+            "name": "commission_percent"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "currency",
         "type_info": "Text",
         "origin": {
@@ -37,7 +81,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 7,
         "name": "n",
         "type_info": "Int4",
         "origin": {
@@ -48,7 +92,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 8,
         "name": "first_date",
         "type_info": "Date",
         "origin": {
@@ -59,7 +103,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 9,
         "name": "paid_off_on",
         "type_info": "Date",
         "origin": {
@@ -81,8 +125,12 @@
       false,
       false,
       false,
+      false,
+      false,
+      false,
+      false,
       true
     ]
   },
-  "hash": "c26e4c6953ca395b1de0bc4da5f0a95656f5d6d236dd11ea42a983e70b731d78"
+  "hash": "38751ac4fc4f6d6c2a5274106006e3a49bf8f2f4e60fa3f3007662bf3587a440"
 }
